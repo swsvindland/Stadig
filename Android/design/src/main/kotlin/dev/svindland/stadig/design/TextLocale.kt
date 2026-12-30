@@ -80,6 +80,10 @@ fun numberLocale(): Locale {
     return remember(language, locales) { numberLocale(phoneLocale(language, locales.all())) }
 }
 
+/** The same for what has no composition, of its own context or one that's [inTextLocale]. */
+fun Context.numberLocale(): Locale =
+    numberLocale(phoneLocale(getString(R.string.text_language), resources.configuration.locales.all()))
+
 /**
  * What a window goes by once its text is settled, on a phone with the languages [phone]: the text's locale, and after it the phone's own
  * for [phoneLocale] to find, which is the first of them. The rest say nothing of what the person reads here.

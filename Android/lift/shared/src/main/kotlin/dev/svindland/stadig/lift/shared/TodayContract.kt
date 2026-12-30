@@ -47,6 +47,15 @@ data class TodayScreen(
     val recovery: RecoveryQuestionView?,
     /** Later today: the day's own, then what moved out of today's session ([QuestView.moved]). */
     val quests: List<QuestView>,
+    /** The steps against their aim; null without one. */
+    val steps: StepsView?,
+    /**
+     * Why there's none, where there's something to say of it: "week" (they're read, and there's no week of them yet), "connect" (Health
+     * Connect isn't connected) or "notAllowed".
+     */
+    val stepsWaiting: String?,
+    /** Whether they may still come: Health Connect hasn't been looked at since the app was opened, or what was asked for isn't in. */
+    val stepsPending: Boolean,
     /** Outside the gym: the classes declared for today. */
     val declared: List<DeclaredView>,
     /** What else is logged today. */
@@ -264,7 +273,7 @@ data class LiftNamesView(
 /** The one line under the hero, when the day needs it. */
 @Serializable
 data class TodayNote(
-    /** "restDay" (with [nextDay]), "nothingExpected" or "plan" (with [text]). */
+    /** "restDay" (with [nextDay], but for one before a trip), "nothingExpected" or "plan" (with [text]). */
     val kind: String,
     val nextDay: String?,
     val text: String?,

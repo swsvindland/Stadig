@@ -1,0 +1,108 @@
+{
+  "board" : {
+    "pane" : "rest",
+    "rest" : {
+      "exercise" : 2,
+      "exercises" : 3,
+      "name" : "Romanian deadlift",
+      "nextPlates" : {
+        "bar" : 45,
+        "kilograms" : [
+          20.41
+        ],
+        "perSide" : [
+          45
+        ],
+        "side" : 45,
+        "unit" : "lb"
+      }
+    },
+    "sessionID" : "8D1E6A42-5B73-4C09-9F2D-71A0C4E8B35D",
+    "tape" : {
+      "checkIn" : true,
+      "doneByMillis" : 1792425600000,
+      "restAfterSeconds" : 105,
+      "resting" : true,
+      "rows" : [
+        {
+          "current" : false,
+          "done" : true,
+          "itemID" : "2F6C0B1A-93D4-4E57-A8B1-0C5E7D9F1423",
+          "line" : {
+            "fast" : false,
+            "kind" : "done",
+            "warmup" : false
+          },
+          "name" : "Bench press",
+          "shown" : false,
+          "ticks" : [
+            {
+              "fast" : false,
+              "rating" : "green",
+              "state" : "done"
+            },
+            {
+              "fast" : true,
+              "state" : "skipped"
+            }
+          ],
+          "warmups" : [
+            true
+          ]
+        },
+        {
+          "current" : true,
+          "done" : false,
+          "itemID" : "B47A9E30-1C5F-4D82-8E66-D2F3A1B09C74",
+          "line" : {
+            "count" : 2,
+            "fast" : false,
+            "kind" : "restThenSet",
+            "number" : 2,
+            "style" : "dropSet",
+            "warmup" : false
+          },
+          "name" : "Romanian deadlift",
+          "shown" : true,
+          "ticks" : [
+            {
+              "fast" : false,
+              "rating" : "red",
+              "state" : "done"
+            },
+            {
+              "fast" : false,
+              "state" : "next"
+            }
+          ],
+          "warmups" : [
+            true,
+            true
+          ]
+        },
+        {
+          "current" : false,
+          "done" : true,
+          "itemID" : "61D5F8C2-7A0E-4B39-B5C4-3E9812AF6D07",
+          "line" : {
+            "fast" : false,
+            "kind" : "skipped",
+            "warmup" : false
+          },
+          "name" : "Plank",
+          "shown" : false,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        }
+      ],
+      "stage" : "deload"
+    }
+  }
+}

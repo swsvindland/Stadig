@@ -1,0 +1,34 @@
+{
+  "block" : {
+    "confidence" : "Based on three weeks of sessions.",
+    "days" : [
+      {
+        "dayID" : "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28",
+        "extras" : [
+
+        ],
+        "lifts" : [
+          {
+            "name" : "Barbell Back Squat",
+            "reps" : "3–6",
+            "sets" : 4
+          }
+        ],
+        "minutes" : 41,
+        "name" : "Full body A",
+        "next" : false
+      }
+    ],
+    "deload" : true,
+    "headline" : "Your legs get the extra sets.",
+    "kind" : "Training block",
+    "loadingWeeks" : 4,
+    "reasons" : [
+      "Three days fit a full body split."
+    ],
+    "split" : "Full body"
+  },
+  "canPlan" : false,
+  "start" : "2027-01-11",
+  "title" : "starts"
+}

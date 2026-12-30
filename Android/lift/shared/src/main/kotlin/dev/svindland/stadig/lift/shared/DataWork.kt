@@ -90,12 +90,19 @@ class DataWork internal constructor(
     private val made = MutableStateFlow(Files())
     private val message = MutableStateFlow<DataMessage?>(null)
     private val underWay = MutableStateFlow(false)
+    private val inSwift = MutableStateFlow(false)
 
     /**
      * While a restore runs, what failed before it isn't to be tried again: the restore lets go of it, and one that was sent again meanwhile
      * would never be saved, with nobody told. The root's Try again waits until it's over.
      */
     val restoring: StateFlow<Boolean> = underWay.asStateFlow()
+
+    /**
+     * Swift's own part of a restore, when what there is gives way to what's in the file. A session that's asked for then would be started over
+     * those. Before that the file is only coming in, from a cloud say, and the app is as it was.
+     */
+    val replacing: StateFlow<Boolean> = inSwift.asStateFlow()
 
     /** What was made is offered for as long as the records are the ones it was made of: nobody is to save yesterday's for today's. */
     private val current: Files
@@ -220,7 +227,13 @@ class DataWork internal constructor(
     ) {
         val wasSetUp = model.isSetUp
         try {
-            val answer = model.restoreBackup(picked.copy.path)
+            inSwift.value = true
+            val answer =
+                try {
+                    model.restoreBackup(picked.copy.path)
+                } finally {
+                    inSwift.value = false
+                }
             val refused = answer is BridgeResult.Ok && answer.value.refused != null
             if (answer is BridgeResult.Ok && !refused) {
                 made.value = Files()

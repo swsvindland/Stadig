@@ -23,22 +23,11 @@ enum SampleData {
         store.save(life.activities.map { ActivityRecord(log: $0) })
         store.save(life.mobility.map { MobilityRecord($0) })
         store.save(BenchmarkRecord(life.benchmark))
-        model.steps = steps()
+        model.steps = SampleLifter.steps(today: .today)
         model.reload()
         // The scores day by day since they began, arriving at today's.
         store.save(SampleLifter.scores(arrivingAt: model.stats, since: life.start, today: model.today, timeZone: .current))
         model.recompute()
-    }
-
-    /// Steps when Health has none (the simulator): about 5,700 a day for ten weeks, busier at
-    /// weekends, and this morning's so far.
-    static func steps(today: Day = .today) -> [StepDay] {
-        (0...70).reversed().map { back in
-            let day = today.adding(days: -back)
-            let wobble = (day.ordinal * 7_919) % 2_400 - 1_200
-            let weekend = day.weekday == .saturday || day.weekday == .sunday ? 1_800 : 0
-            return StepDay(day: day, steps: back == 0 ? 3_150 : 5_200 + weekend + wobble)
-        }
     }
 
     /// `-sessionAt summary`: today's session, begun by `-startSession`, done the whole way through as

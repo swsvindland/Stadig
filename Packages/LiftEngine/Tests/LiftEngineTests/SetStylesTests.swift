@@ -61,6 +61,15 @@ import Testing
         #expect(SetStyles.plan([candidate(change)], circumstances(change)).isEmpty)
     }
 
+    /// As a damaged backup can have it: the first counts.
+    @Test func aSlotThereTwiceIsStyledOnce() {
+        let first = candidate()
+        var second = candidate("lat-pulldown", "")
+        #expect(SetStyles.plan([second], day) == [second.slotID: .restPause])
+        second.slotID = first.slotID
+        #expect(SetStyles.plan([first, second], day) == [first.slotID: .dropSet])
+    }
+
     @Test func aHardWeekIsOneAndAHalfOrLess() {
         #expect(!SetStyles.plan([candidate()], with(day, rir: 1.5)).isEmpty)
         let hard: [Int: [Int]] = [3: [2], 4: [2, 3], 5: [3, 4], 6: [3, 4, 5]]

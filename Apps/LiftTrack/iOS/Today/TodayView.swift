@@ -264,8 +264,9 @@ struct TodayView: View {
     /// notes open the session's whole list; what moved to later is a row of its own.
     private func dayNote(plan: SessionPlan, next: NextSession, life: LifeModeEffects) -> String? {
         switch DayNote.note(plan: plan, next: next, life: life) {
-        case .restDay(let day):
+        case .restDay(let day?):
             "Rest day. Next planned: \(Format.day(day, style: .dateTime.weekday(.wide))). Train today if you like; the plan just moves along."
+        case .restDay(nil): "Rest day. Train today if you like; the plan just moves along."
         case .nothingExpected: "Nothing is expected today. If you train anyway, keep it easy."
         case .plan(let note): note
         case nil: nil
@@ -817,58 +818,52 @@ struct SessionContents: View {
     let plan: SessionPlan
 
     var body: some View {
-        let lifts = plan.items.filter { $0.block == .main || $0.block == .accessory }
-        let heat = plan.items.filter { $0.block == .recovery }
-        let mobility = plan.items.filter { $0.block == .cooldown }
-        let rest = plan.items.filter { $0.block != .main && $0.block != .accessory && $0.block != .recovery && $0.block != .cooldown }
-        RowCard(title: "In today's session", detail: "\(plan.estimatedMinutes) min", minHeight: 44) {
-            ForEach(lifts) { item in
-                let exercise = model.catalog.resolve(item.exerciseID)
+        let contents = SessionContentsFacts.of(plan, catalog: model.catalog)
+        RowCard(title: "In today's session", detail: "\(contents.minutes) min", minHeight: 44) {
+            ForEach(contents.lifts) { lift in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
-                        Text(item.block.singular).font(.caption).foregroundStyle(Ink.text3)
+                        Text(lift.exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                        Text(lift.block.singular).font(.caption).foregroundStyle(Ink.text3)
                     }
                     Spacer(minLength: 8)
-                    if let line = Self.line(item, exercise: exercise, unit: model.gym.unit) {
+                    if let line = Self.line(lift.item, exercise: lift.exercise, unit: model.gym.unit) {
                         Text(line)
                             .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
                             .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier(item.workSets.contains { $0.style != nil } ? "today.styleLine" : "today.liftLine")
+                            .accessibilityIdentifier(lift.styled ? "today.styleLine" : "today.liftLine")
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
-            // One row for the whole block, and none when it's off: mobility is offered after the hour, not part of it,
-            // and comes before the sauna as the session runs them.
-            if !mobility.isEmpty, plan.mobilityMinutes > 0 {
+            if let minutes = contents.mobilityMinutes {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(SessionBlockKind.cooldown.label).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
                         Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
                     }
                     Spacer(minLength: 8)
-                    Text("\(plan.mobilityMinutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                    Text("\(minutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("today.mobility")
             }
-            ForEach(heat) { item in
+            ForEach(contents.heat) { heat in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.catalog.resolve(item.exerciseID).name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
+                        Text(heat.exercise.name).font(.callout.weight(.semibold)).foregroundStyle(Ink.text)
                         Text("Optional, after").font(.caption).foregroundStyle(Ink.text3)
                     }
                     Spacer(minLength: 8)
-                    if let seconds = item.seconds {
-                        Text("\(seconds / 60) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
+                    if let minutes = heat.minutes {
+                        Text("\(minutes) min").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Ink.text2)
                     }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("today.heat")
             }
-            if !rest.isEmpty {
-                Text(Dictionary(grouping: rest, by: \.block).keys.sorted().map(\.label).joined(separator: " · "))
+            if !contents.others.isEmpty {
+                Text(contents.others.map(\.label).joined(separator: " · "))
                     .font(.caption).foregroundStyle(Ink.text3)
             }
         }
@@ -881,15 +876,7 @@ extension SessionContents {
     /// "3 × 5, then 2 fast · 80 kg" with a strength block's fast sets.
     /// Nil for an item with no work sets.
     static func line(_ item: PlannedItem, exercise: Exercise, unit: WeightUnit) -> String? {
-        let work = item.workSets
-        guard let first = work.first else { return nil }
-        if let seconds = first.seconds { return "\(work.count) × \(Format.duration(seconds))" }
-        let load = first.loadKg.map { exercise.loadBasis == .none ? "" : " · \(Format.load($0, unit: unit, basis: exercise.loadBasis))" } ?? ""
-        if let style = work.compactMap(\.style).first {
-            let sets = work.reduce(0) { $0 + $1.volumeSets }
-            return SetStyles.summary(sets: sets, reps: "\(first.targetReps)", style: style) + load
-        }
-        return FastSets.summary("\(work.count) × \(first.targetReps)", fast: item.fastSets.count) + load
+        ItemLine.planned(item, exercise: exercise, unit: unit).map { Format.words($0, unit: unit) }
     }
 }
 

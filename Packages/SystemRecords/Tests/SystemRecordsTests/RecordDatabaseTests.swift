@@ -98,6 +98,37 @@ struct RecordDatabaseTests {
         #expect(try backup(database).records.first?.updatedAt == ms(t, 101))
     }
 
+    /// Records of two kinds, deleted together and put back together, each stamped as one alone is.
+    @Test func severalKindsGoAndComeBackTogether() throws {
+        let database = try RecordDatabase.inMemory()
+        let (one, two, left) = (lift("one", at: t), lift("two", at: ms(t, 1000)), lift("left", at: t))
+        let day = ScoreDayRecord(day: Day(year: 2026, month: 11, day: 2), scores: [.strength: 62], updatedAt: t)
+        try database.save([one, two, left])
+        try database.save([day])
+        let rows =
+            try [one.id, two.id].map { try #require(try database.row(kind: Lift.kind, id: $0)) }
+            + [try #require(try database.row(kind: ScoreDayRecord.kind, id: day.id))]
+        let batch: [(type: any StoredRecord.Type, ids: Set<UUID>)] = [(Lift.self, [one.id, two.id, UUID()]), (ScoreDayRecord.self, [day.id])]
+
+        // The day's scores, the last of them, can't be written.
+        let stop = "CREATE TRIGGER stop BEFORE UPDATE ON record WHEN NEW.kind = '\(ScoreDayRecord.kind)' BEGIN SELECT RAISE(ABORT, 'no'); END"
+        try database.connection.exec(stop)
+        #expect(throws: SystemStoreError.self) { try database.delete(batch, now: ms(t, 100)) }
+        #expect(try database.ids(Lift.self).count == 3 && database.ids(ScoreDayRecord.self).count == 1, "none of them")
+        try database.connection.exec("DROP TRIGGER stop")
+        try database.delete(batch, now: ms(t, 100))
+        #expect(try database.ids(Lift.self) == [left.id] && database.ids(ScoreDayRecord.self).isEmpty)
+        #expect(try rows.map { try database.row(kind: $0.kind, id: $0.uuid)?.updatedAt } == [ms(t, 100), ms(t, 1001), ms(t, 100)])
+
+        try database.connection.exec(stop)
+        #expect(throws: SystemStoreError.self) { try database.putBack(rows, now: ms(t, 200)) }
+        #expect(try database.ids(Lift.self) == [left.id], "none of them")
+        try database.connection.exec("DROP TRIGGER stop")
+        #expect(try database.putBack(rows, now: ms(t, 200)))
+        #expect(try database.ids(Lift.self).count == 3 && database.ids(ScoreDayRecord.self) == [day.id])
+        #expect(try !database.putBack(rows, now: ms(t, 300)), "there already")
+    }
+
     @Test func aRowThatIsntARecordIsntPutBack() throws {
         let database = try RecordDatabase.inMemory()
         for payload in ["", "[1]", "no"] {
@@ -780,6 +811,23 @@ struct RecordDatabaseTests {
                     #expect(try Data(contentsOf: url) == whole, "\(count) records")
                     #expect(receipt.bytes == whole.count && receipt.records == count, "\(count) records")
                 }
+            }
+        }
+    }
+
+    /// The app that restores it makes some of them again itself, and has none of those until then. A path no app writes is no backup's all the same.
+    @Test func aSharedFileCanBeLeftInTheBackup() throws {
+        try withFolders { here, there in
+            let database = try RecordDatabase.inMemory()
+            let files = [Self.path: sharedFile("mine", at: t), "apps/macro.json": sharedFile("theirs", at: t)]
+            try here.merge(files)
+            let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+            let summary = try database.importBackup(backup, app: .liftTrack, shared: there, leavingOut: [Self.path])
+            #expect(summary.sharedFiles == 1 && there.allFiles() == files.filter { $0.key != Self.path })
+            var bad = try BackupFile(data: backup)
+            bad.shared["../out.json"] = sharedFile("out", at: t)
+            #expect(throws: SystemStoreError.invalidPath("../out.json")) {
+                try database.importBackup(SystemJSON.encoder().encode(bad), app: .liftTrack, shared: there, leavingOut: ["../out.json"])
             }
         }
     }

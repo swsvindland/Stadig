@@ -3,4 +3,10 @@
     <!-- Ink.ground, light: the window's colour until the first frame, and the launcher icon's ground. -->
     <color name="ground">#F4F2ED</color>
     <color name="icon_background">#5E79E6</color>
+    <!-- Ink's, for the widget's preview before Android 15 (next_session_preview.xml). WidgetPreviewTest holds them to Ink. -->
+    <color name="widget_text">#16171A</color>
+    <color name="widget_text2">#55575A</color>
+    <color name="widget_text3">#6C6E70</color>
+    <color name="widget_track">#E4E1DA</color>
+    <color name="widget_accent">#3355E0</color>
 </resources>

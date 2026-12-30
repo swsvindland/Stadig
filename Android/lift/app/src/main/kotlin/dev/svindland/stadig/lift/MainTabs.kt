@@ -137,6 +137,10 @@ internal class MainStacks(
     val atRoot: Boolean
         get() = over.isEmpty() && ofTheTab.size == 1
 
+    /** Whether a tab's page is what shows, and none that's over them. */
+    val tabsShow: Boolean
+        get() = over.isEmpty()
+
     /** Shows [next] as it was left; the one shown already goes back to its first page. */
     fun select(next: MainTab) {
         if (next == tab) {
@@ -161,6 +165,15 @@ internal class MainStacks(
     /** Opens [page] over the tabs, once. */
     fun openOver(page: NavKey) {
         if (page !in over) over.add(page)
+    }
+
+    /**
+     * Shows the session: the page there is of it, with the exercises' that were opened over it closed, or a new one over all there is. Nothing
+     * is typed on an exercise's page, so nothing is lost with it.
+     */
+    fun showSession() {
+        openOver(SessionKey)
+        while (over.last() is ExerciseKey) over.removeAt(over.lastIndex)
     }
 
     /** Closes [page] while it's the one on top. Its likes further down, or in a tab nobody sees, stay for whoever opened them. */
@@ -250,7 +263,7 @@ internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
 internal val NavKey.tab: MainTab?
     get() =
         MainTab.entries.firstOrNull { it.root == this } ?: when (this) {
-            is AssessmentKey -> MainTab.TODAY
+            is AssessmentKey, is StepsKey -> MainTab.TODAY
             is SettingsKey, is ProfileKey, is OutsideKey, is GymKey, is FocusKey, is SourcesKey -> MainTab.TODAY
             is PlanWhyKey, is PlanDaysKey, is PlanDayKey, is ExerciseKey -> MainTab.PLAN
             is ShapeKey, is ScoreKey, is RatingsKey, is HistoryKey -> MainTab.PROGRESS

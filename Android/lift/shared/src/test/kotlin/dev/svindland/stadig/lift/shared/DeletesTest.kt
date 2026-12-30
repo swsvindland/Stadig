@@ -30,6 +30,7 @@ class DeletesTest {
     private fun TestScope.open() {
         world = PlanWorld(StandardTestDispatcher(testScheduler))
         fake.recordNow = { answer(done = true) }
+        fake.batchNow = { answer(done = true) }
         model
         advanceUntilIdle()
     }
@@ -371,6 +372,88 @@ class DeletesTest {
             advanceUntilIdle()
             assertNull(model.problem.value)
             assertNull(model.deleted.value)
+        }
+
+    private val batches
+        get() =
+            fake.batchCalls.map { call ->
+                val ids = call.items.map { it.id }
+                "${call.action} ${ids.joinToString("+")}"
+            }
+
+    /** The ids the batches went under. */
+    private val batchIDs get() = fake.batchCalls.map { it.batchID }.toSet()
+
+    /** Three from the table and one alone after it: each is one call, one message and one Undo, whichever is pressed first. */
+    @Test
+    fun severalAndOneHaveAnUndoEach() =
+        runTest {
+            open()
+            model.delete(listOf(RecordItem("session", "a"), RecordItem("activity", "b"), RecordItem("session", "c")))
+            assertEquals(setOf("a", "b", "c"), model.away.value)
+            advanceUntilIdle()
+            val several = assertNotNull(model.deleted.value)
+            assertEquals(listOf("a", "b", "c"), several.items.map { it.id })
+            val one = delete("d")
+            assertEquals(listOf("d"), one.items.map { it.id })
+
+            model.undo(one)
+            advanceUntilIdle()
+            assertEquals(setOf("a", "b", "c"), model.away.value)
+            // Its message is over, as any is once a newer one has come.
+            model.undo(several)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a+b+c"), batches)
+            assertEquals(listOf("delete d", "undo d"), sent)
+        }
+
+    @Test
+    fun severalComeBackTogether() =
+        runTest {
+            open()
+            model.delete(listOf(RecordItem("session", "a"), RecordItem("activity", "b")))
+            advanceUntilIdle()
+            model.undo(assertNotNull(model.deleted.value))
+            assertEquals(emptySet(), model.away.value)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a+b", "undo a+b"), batches)
+            assertEquals(1, batchIDs.size, "the Undo names its delete")
+            assertNull(model.problem.value)
+        }
+
+    /** The Delete key pressed twice, or held: what's away already isn't asked for again. */
+    @Test
+    fun aSecondPressDeletesNothingMore() =
+        runTest {
+            open()
+            val items = listOf(RecordItem("session", "a"), RecordItem("session", "b"))
+            model.delete(items)
+            model.delete(items)
+            advanceUntilIdle()
+            model.delete(items)
+            advanceUntilIdle()
+            assertEquals(listOf("delete a+b"), batches)
+            // One that's left of a selection goes as one.
+            model.delete(items + RecordItem("activity", "c"))
+            advanceUntilIdle()
+            assertEquals(listOf("delete c"), sent)
+        }
+
+    @Test
+    fun severalThatFailAreAllWhereTheyWere() =
+        runTest {
+            open()
+            fake.batchAnswers += STORAGE
+            model.delete(listOf(RecordItem("session", "a"), RecordItem("session", "b")))
+            advanceUntilIdle()
+            assertEquals(emptySet(), model.away.value)
+            assertEquals(true, model.problem.value?.canTryAgain)
+            model.tryAgain()
+            advanceUntilIdle()
+            assertEquals(listOf("delete a+b", "delete a+b"), batches)
+            assertEquals(1, batchIDs.size, "the same one again")
+            assertNull(model.problem.value)
+            assertEquals(2, assertNotNull(model.deleted.value).items.size)
         }
 
     private companion object {

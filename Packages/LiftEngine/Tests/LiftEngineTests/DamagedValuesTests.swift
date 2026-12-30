@@ -58,7 +58,6 @@ struct DamagedValuesTests {
             let weeks = (0..<loading).map(BlockWeek.loading)
             let sets = ProgramLayout.setsByWeek(slot, block: block)
             #expect(sets.map(\.week) == weeks + [.deload] && sets.map(\.sets) == weeks.indices.map { slot.sets(week: $0) } + [2], "\(loading)")
-            #expect(ProgramLayout.weeks(of: block) == (loading == 0 ? [.loading(0)] : weeks) + [.deload], "\(loading)")
             #expect(PlanFacts.weekBars(block, today: Fixture.start, vacations: []).count == loading + 1, "\(loading)")
             #expect(calendar(block).map(\.start) == (0...loading).map { Fixture.start.adding(weeks: $0) }, "\(loading)")
         }
@@ -96,10 +95,10 @@ struct DamagedValuesTests {
     func aBlockOfNoSuchLengthIsStillDrawn(loading: Int, deload: Int) {
         let block = block(loading: loading, deload: deload)
         let most = TrainingBlock.mostWeeks
-        #expect((1...most + 1).contains(ProgramLayout.setsByWeek(slot, block: block).count))
-        #expect((1...most + 1).contains(ProgramLayout.weeks(of: block).count))
-        // One with no days of its own has no bars. Its calendar has the row it would begin in.
-        #expect((block.end < block.start ? 0...0 : 1...most + 1).contains(PlanFacts.weekBars(block, today: Fixture.start, vacations: []).count))
+        // One with no days of its own has no weeks and no bars. Its calendar has the row it would begin in.
+        let weeks = block.end < block.start ? 0...0 : 1...most + 1
+        #expect(weeks.contains(ProgramLayout.setsByWeek(slot, block: block).count))
+        #expect(weeks.contains(PlanFacts.weekBars(block, today: Fixture.start, vacations: []).count))
         #expect((1...most).contains(calendar(block).count))
     }
 

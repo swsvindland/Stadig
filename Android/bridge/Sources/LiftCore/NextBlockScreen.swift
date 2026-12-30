@@ -43,7 +43,7 @@ extension LiftApp {
         } else if let shown {
             if preview?.block.id == shown {
                 if action == .start { try startPreview(moment) }
-                if let preview { return BridgeJSON.string(NextBlockScreen(preview, today: moment.today, status: status(moment))) }
+                if let preview { return BridgeJSON.string(screen(preview, moment)) }
             }
             let state = try current(moment)
             if let snapshot = state.snapshot, let started = state.mesocycles.first(where: { $0.id == shown }) {
@@ -63,9 +63,9 @@ extension LiftApp {
         // A page behind the store can still ask for one: a second would follow the first, whether that's waiting or was started here and
         // is running now. That one's own next block is planned once it's due.
         if target == nil {
-            if let waiting = analysis.upcoming { return planned(waiting, snapshot, moment) }
+            if let waiting = analysis.waiting { return planned(waiting, snapshot, moment) }
             if let held = preview, held.saved, held.block.id == analysis.mesocycle?.id, !analysis.nextBlockOffered(today: moment.today) {
-                return NextBlockScreen(held, today: moment.today, status: status(moment))
+                return screen(held, moment)
             }
         }
         let decision = Assessment.nextBlock(nutrition: snapshot.nutrition, selfReported: state.settings.selfReportedPhase)
@@ -76,13 +76,17 @@ extension LiftApp {
             block: block, target: target, reason: target == nil ? decision.reason : nil,
             view: NextBlockPlanView(block, snapshot: snapshot, catalog: catalog))
         preview = made
-        return NextBlockScreen(made, today: moment.today, status: status(moment))
+        return screen(made, moment)
+    }
+
+    private func screen(_ preview: BlockPreview, _ moment: Moment) -> NextBlockScreen {
+        NextBlockScreen(preview, analysis: read?.analysis, today: moment.today, status: status(moment))
     }
 
     /// A block that's in the store already: there's nothing to start.
     private func planned(_ block: Mesocycle, _ snapshot: LiftSnapshot, _ moment: Moment) -> NextBlockScreen {
         let view = NextBlockPlanView(block, snapshot: snapshot, catalog: catalog)
-        return NextBlockScreen(BlockPreview(block: block, view: view, saved: true), today: moment.today, status: status(moment))
+        return screen(BlockPreview(block: block, view: view, saved: true), moment)
     }
 
     /// The question's answer, saved before anything is planned from it, as iOS saves it. The one there already isn't saved again.
@@ -138,17 +142,18 @@ extension NextBlockScreen {
             reason: nil, replan: nil, plan: nil, status: status, done: false)
     }
 
-    fileprivate init(_ preview: LiftApp.BlockPreview, today: Day, status: AppStatus) {
+    fileprivate init(_ preview: LiftApp.BlockPreview, analysis: LiftAnalysis?, today: Day, status: AppStatus) {
         self.init(
-            kind: Kind.plan.rawValue, phases: [], reason: preview.reason, replan: preview.target.map { ReplanEffectView($0, today: today) },
-            plan: preview.view, status: status, done: preview.saved)
+            kind: Kind.plan.rawValue, phases: [], reason: preview.reason,
+            replan: preview.target.map { ReplanEffectView($0, start: analysis?.shownStart(of: $0) ?? $0.start, today: today) }, plan: preview.view,
+            status: status, done: preview.saved)
     }
 }
 
 extension ReplanEffectView {
-    fileprivate init(_ target: ReplanTarget, today: Day) {
-        self.init(
-            title: target.offer.rawValue, effect: target.effect.rawValue, start: target.start.iso, startsToday: target.startsToday(today))
+    /// `start` is the day that's said (`LiftAnalysis.shownStart`).
+    fileprivate init(_ target: ReplanTarget, start: Day, today: Day) {
+        self.init(title: target.offer.rawValue, effect: target.effect.rawValue, start: start.iso, startsToday: target.startsToday(today))
     }
 }
 

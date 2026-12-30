@@ -41,6 +41,13 @@ class AllowedGroupsTest {
     }
 
     @Test
+    fun aWatchHasNoHealthConnect() {
+        val groups = listOf("androidx.core", "androidx.health.connect", "androidx.health")
+        assertEquals(listOf("androidx.health.connect"), phonesAlone(":lift:wear", groups))
+        assertEquals(emptyList<String>(), phonesAlone(":lift:app", groups))
+    }
+
+    @Test
     fun resultIsSortedAndUnique() {
         assertEquals(listOf("a.b", "z.y"), disallowed(listOf("z.y", "a.b", "z.y")))
     }

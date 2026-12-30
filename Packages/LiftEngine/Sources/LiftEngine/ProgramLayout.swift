@@ -16,14 +16,18 @@ public enum ProgramLayout {
         public var isDeload: Bool { week.isDeload }
     }
 
-    /// A slot's working sets in each week of the block: the loading weeks as planned, then the
-    /// deload's. Empty for work that isn't counted in sets (drills, conditioning, the sauna).
+    /// A slot's working sets in each week of the block (`TrainingBlock.weeks`): the loading weeks it
+    /// gets to as planned, then the deload's. Empty for work that isn't counted in sets (drills,
+    /// conditioning, the sauna).
     /// `styles` are the slot's from `SetStyles.byWeek`, by loading week; a deload is never styled.
     public static func setsByWeek(_ slot: SlotPlan, block: TrainingBlock, styles: [Int: SetStyle] = [:]) -> [WeekSets] {
         guard slot.role == .main || slot.role == .accessory else { return [] }
-        let loading = (0..<block.countedLoadingWeeks).map { WeekSets(week: .loading($0), sets: slot.sets(week: $0), style: styles[$0]) }
-        guard block.deloadWeeks > 0 || block.deloadStart != nil else { return loading }
-        return loading + [WeekSets(week: .deload, sets: deloadSets(lastLoadingWeek: slot.sets(week: block.loadingWeeks - 1)))]
+        return block.weeks.map { week in
+            guard case .loading(let index) = week.week else {
+                return WeekSets(week: week.week, sets: deloadSets(lastLoadingWeek: slot.sets(week: block.loadingWeeks - 1)))
+            }
+            return WeekSets(week: week.week, sets: slot.sets(week: index), style: styles[index])
+        }
     }
 
     /// The deload's working sets: half the last loading week's, rounded up, at least one, as

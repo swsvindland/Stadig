@@ -96,7 +96,8 @@ public enum SetStyles {
             else { return nil }
             return (candidate.slotID, style)
         }
-        return Dictionary(uniqueKeysWithValues: eligible.suffix(room))
+        // A damaged backup can hold a slot twice.
+        return Dictionary(eligible.suffix(room), uniquingKeysWith: { first, _ in first })
     }
 
     /// The rule for the Plan screens: each strength slot's style in each loading week of the block, by

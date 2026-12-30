@@ -109,7 +109,8 @@ class SharedReadingTest {
                 FakeRestAlarm(),
                 { inFront },
                 front,
-                if (reads) { take -> Link(take).also { link = it.apply { this.there = there } } } else null,
+                linkToMacro =
+                    if (reads) { take -> Link(take).also { link = it.apply { this.there = there } } } else null,
             )
         if (drawn) model.firstScreenIsDrawn()
     }
@@ -145,7 +146,11 @@ class SharedReadingTest {
             // Neither does the activity coming to the front bring it on, nor a change Stadig Macro tells of.
             comesToFront()
             link.changes.tryEmit(Unit)
+            // Every start asks for the status twice, as the app is made and as it comes to the front: the second begins no reading of its own.
+            fake.statusAnswers += BridgeResult.Ok(status(onboarded = true))
+            model.refresh()
             advanceTimeBy(1_999)
+            assertEquals(2, fake.statusCalls.size)
             assertEquals(0, link.asked)
             model.firstScreenIsDrawn()
             runCurrent()
@@ -275,11 +280,13 @@ class SharedReadingTest {
             ).copy(step = "welcome", reusedProfile = reused, isLast = false),
         )
 
+    private val health = MutableStateFlow(false)
+
     private fun TestScope.welcomed(): OnboardingViewModel {
         opened(onboarded = false)
         advanceTimeBy(1_001)
         fake.onboardingAnswers += welcome(reused = false)
-        return OnboardingViewModel(model, null, { "en-GB" }).also { runCurrent() }
+        return OnboardingViewModel(model, null, { "en-GB" }, health).also { runCurrent() }
     }
 
     private suspend fun TestScope.aProfileComes() {
@@ -306,6 +313,25 @@ class SharedReadingTest {
             )
             assertEquals(2, fake.onboardingCalls.size)
             assertEquals(fake.onboardingCalls.first(), fake.onboardingCalls.last(), "The first request, as it was")
+        }
+
+    /** Whether there's Health Connect is setup's own question and nothing the person has sent: the profile still has its first page to say. */
+    @Test
+    fun aLateProfileReachesTheWelcomeOnceHealthConnectIsKnown() =
+        runTest(dispatcher) {
+            val setup = welcomed()
+            fake.onboardingAnswers += welcome(reused = false)
+            health.value = true
+            runCurrent()
+            fake.onboardingAnswers += welcome(reused = true)
+            aProfileComes()
+            assertEquals(
+                true,
+                setup.state.value.screen
+                    ?.reusedProfile,
+            )
+            assertEquals(listOf(false, true, true), fake.onboardingCalls.map { it.healthAvailable })
+            assertEquals(listOf(null, null, null), fake.onboardingCalls.map { it.answers }, "Nobody has answered")
         }
 
     /** "Get started" before Swift has answered again would send the blank answers there were, over the profile that came. */

@@ -1,0 +1,102 @@
+{
+  "desk" : {
+    "days" : [
+      {
+        "cardio" : [
+
+        ],
+        "dayID" : "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28",
+        "extras" : [
+
+        ],
+        "lifts" : 1,
+        "minutes" : 41,
+        "name" : "Full body A",
+        "rows" : [
+          {
+            "aside" : false,
+            "bars" : [
+              1,
+              0.5
+            ],
+            "cells" : [
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "3–6",
+                "sets" : 4,
+                "state" : "planned"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "3–6",
+                "sets" : 2,
+                "state" : "planned"
+              }
+            ],
+            "estimate" : {
+              "amount" : 128.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "exerciseID" : "barbell-back-squat",
+            "name" : "Barbell Back Squat",
+            "score" : 62,
+            "slotID" : "6F0E9D24-B5A7-4183-8C3D-7A1B4E6F9250"
+          }
+        ],
+        "weeks" : [
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          }
+        ],
+        "workSets" : 4
+      }
+    ],
+    "editable" : true,
+    "end" : "2027-01-24",
+    "headline" : "Your legs get the extra sets.",
+    "kind" : "Training block",
+    "mesocycleID" : "7E1F4A93-2C5B-4D80-9E37-3B8C5E7A0214",
+    "minutes" : 45,
+    "order" : [
+      "6F0E9D24-B5A7-4183-8C3D-7A1B4E6F9250"
+    ],
+    "split" : "Full body",
+    "start" : "2027-01-11",
+    "starts" : "2027-01-11",
+    "weeks" : [
+      {
+        "current" : false,
+        "done" : false,
+        "end" : "2027-01-17",
+        "kind" : "week",
+        "load" : 1,
+        "number" : 1,
+        "start" : "2027-01-11",
+        "state" : "heaviest"
+      },
+      {
+        "current" : false,
+        "done" : false,
+        "end" : "2027-01-24",
+        "kind" : "deload",
+        "load" : 0.5,
+        "start" : "2027-01-18",
+        "state" : "deload"
+      }
+    ]
+  },
+  "hasNext" : true,
+  "kind" : "next",
+  "nextPlanned" : true,
+  "offersNextBlock" : false
+}

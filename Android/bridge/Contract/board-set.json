@@ -1,0 +1,216 @@
+{
+  "board" : {
+    "pane" : "set",
+    "sessionID" : "8D1E6A42-5B73-4C09-9F2D-71A0C4E8B35D",
+    "set" : {
+      "block" : "Main lifts",
+      "count" : 2,
+      "exercise" : 1,
+      "exercises" : 5,
+      "fast" : false,
+      "itemID" : "2F6C0B1A-93D4-4E57-A8B1-0C5E7D9F1423",
+      "lastTime" : {
+        "kind" : "load",
+        "load" : {
+          "amount" : 70,
+          "kind" : "external",
+          "unit" : "kg"
+        },
+        "parts" : [
+
+        ],
+        "plus" : false,
+        "reps" : 7
+      },
+      "muscle" : "Chest",
+      "name" : "Bench press",
+      "number" : 2,
+      "plates" : {
+        "bar" : 20,
+        "kilograms" : [
+          25,
+          1.25
+        ],
+        "perSide" : [
+          25,
+          1.25
+        ],
+        "side" : 26.25,
+        "unit" : "kg"
+      },
+      "prompt" : "rate",
+      "setID" : "C3A81F56-04E7-49DB-A2C9-5D7E10B6F384",
+      "strip" : [
+        "done",
+        "now"
+      ],
+      "superset" : false,
+      "warmup" : false
+    },
+    "tape" : {
+      "blockWeek" : 2,
+      "checkIn" : false,
+      "doneByMillis" : 1792427220000,
+      "restAfterSeconds" : 180,
+      "resting" : false,
+      "rows" : [
+        {
+          "current" : true,
+          "done" : false,
+          "itemID" : "2F6C0B1A-93D4-4E57-A8B1-0C5E7D9F1423",
+          "line" : {
+            "count" : 2,
+            "fast" : false,
+            "kind" : "set",
+            "number" : 2,
+            "target" : {
+              "kind" : "load",
+              "load" : {
+                "amount" : 72.5,
+                "kind" : "external",
+                "unit" : "kg"
+              },
+              "parts" : [
+
+              ],
+              "plus" : false,
+              "reps" : 8
+            },
+            "warmup" : false
+          },
+          "name" : "Bench press",
+          "shown" : true,
+          "ticks" : [
+            {
+              "fast" : false,
+              "rating" : "orange",
+              "state" : "done"
+            },
+            {
+              "fast" : false,
+              "state" : "now"
+            },
+            {
+              "fast" : true,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+            true,
+            true
+          ]
+        },
+        {
+          "current" : false,
+          "done" : false,
+          "itemID" : "B47A9E30-1C5F-4D82-8E66-D2F3A1B09C74",
+          "line" : {
+            "fast" : false,
+            "kind" : "sets",
+            "load" : {
+              "amount" : 45,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "reps" : 12,
+            "sets" : 2,
+            "styled" : "2 × 12, then a drop set",
+            "warmup" : false
+          },
+          "name" : "Seated leg curl",
+          "shown" : false,
+          "startMillis" : 1792425060000,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "open"
+            },
+            {
+              "fast" : false,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        },
+        {
+          "current" : false,
+          "done" : false,
+          "itemID" : "61D5F8C2-7A0E-4B39-B5C4-3E9812AF6D07",
+          "line" : {
+            "fast" : false,
+            "kind" : "sets",
+            "reps" : 1,
+            "seconds" : 45,
+            "sets" : 2,
+            "warmup" : false
+          },
+          "name" : "Plank",
+          "shown" : false,
+          "startMillis" : 1792425600000,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "open"
+            },
+            {
+              "fast" : false,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        },
+        {
+          "current" : false,
+          "done" : false,
+          "itemID" : "E90B3D7F-2846-4A1C-9D53-8F6A70C1B2E5",
+          "line" : {
+            "fast" : false,
+            "kind" : "cardio",
+            "warmup" : false,
+            "words" : "20 min · steady"
+          },
+          "name" : "Stair climber, zone 2",
+          "shown" : false,
+          "startMillis" : 1792425900000,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        },
+        {
+          "current" : false,
+          "done" : false,
+          "itemID" : "0A7C4E19-D3B6-4F28-8512-B6E9F0D47A3C",
+          "line" : {
+            "fast" : false,
+            "kind" : "block",
+            "warmup" : false,
+            "words" : "Mobility"
+          },
+          "name" : "Couch stretch",
+          "shown" : false,
+          "startMillis" : 1792427100000,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "open"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        }
+      ],
+      "stage" : "week"
+    }
+  }
+}

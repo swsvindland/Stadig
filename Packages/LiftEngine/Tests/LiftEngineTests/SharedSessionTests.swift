@@ -425,7 +425,7 @@ struct SharedSessionTests {
     func followingDay() {
         let profile = Fixture.profile(days: 3)
         let m = ProgramGenerator.generate(Fixture.input(profile))
-        let next = Analyst.nextSession(m, sessions: [], profile: profile, today: Fixture.start)
+        let next = Analyst.nextSession(m, sessions: [], profile: profile, vacations: [], today: Fixture.start)
         #expect(next.followingDay.id == m.days[1].id)
         var last = next
         last.dayIndex = m.days.count - 1

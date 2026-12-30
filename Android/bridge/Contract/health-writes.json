@@ -1,0 +1,36 @@
+{
+  "writes" : [
+    {
+      "fromMillis" : 1792884600000,
+      "fromOffsetSeconds" : 7200,
+      "id" : "9f2c1d3e-4b5a-4678-8a9b-0c1d2e3f4a5b",
+      "kind" : "saveSession",
+      "number" : 3,
+      "title" : "Upper A",
+      "toMillis" : 1792891800000,
+      "toOffsetSeconds" : 3600,
+      "version" : 2
+    },
+    {
+      "id" : "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+      "kind" : "deleteSession",
+      "number" : 4,
+      "version" : 0
+    },
+    {
+      "fromMillis" : 1797411600000,
+      "fromOffsetSeconds" : 3600,
+      "id" : "3d816c0e-529b-4a77-9e10-642f8ab3c5d1",
+      "kind" : "saveBodyFat",
+      "number" : 5,
+      "percent" : 17.5,
+      "version" : 1797411600000
+    },
+    {
+      "id" : "3d816c0e-529b-4a77-9e10-642f8ab3c5d1",
+      "kind" : "deleteBodyFat",
+      "number" : 6,
+      "version" : 0
+    }
+  ]
+}

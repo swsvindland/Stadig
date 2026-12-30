@@ -135,7 +135,7 @@ public struct NextSession: Hashable, Sendable {
     public var scheduledToday: Bool
     public var doneThisWeek: Int
     public var plannedThisWeek: Int
-    /// The next training weekday, when today isn't one.
+    /// The next training day, when today isn't one: in the week to come, and not in a trip. Nil when a trip has them all.
     public var nextDay: Day?
 
     /// The day after this one in rotation: what's next once this one is done.
@@ -159,7 +159,8 @@ public struct LiftAnalysis: Sendable {
     public var mesocycle: Mesocycle?
     /// The current block after vacations: what the calendar, the Plan screen and today's session follow.
     public var block: TrainingBlock?
-    /// A block accepted to start after the current one.
+    /// A block accepted to start after the current one, as stored: what's rebuilt, compared and saved. What's said of its days is
+    /// `waiting`'s.
     public var upcoming: Mesocycle?
     /// The stored block with its deload moved to today, when the Fatigue Budget calls for one after two
     /// loading weeks: what "Deload now" saves as the mesocycle's block (or its deload start, end and
@@ -187,9 +188,24 @@ public struct LiftAnalysis: Sendable {
     public var learnedRests: [String: LearnedRest] = [:]
     /// The day each mobility drill was last done, so a session's are the ones that have waited longest.
     public var drillsDone: [String: Day] = [:]
+    /// The trips the blocks are reshaped around, an open one up to today.
+    public var vacations: [DayRange] = []
     /// Each lift's best estimate in every session, oldest first, by its own load basis and `trust`
     /// (`StrengthEstimator.sessionBests`), so nothing that follows reads the whole history again.
     public var bests: [String: [(day: Day, e1rm: Double)]] = [:]
+
+    /// A stored block as its trips leave it, by the rule the block running now goes by.
+    public func reshaped(_ mesocycle: Mesocycle) -> Mesocycle { mesocycle.reshaped(around: vacations) }
+
+    /// The block that waits for its start, as its trips leave it. Every date that's said of it is this one's: a trip over its first days
+    /// has it start after them.
+    public var waiting: Mesocycle? { upcoming.map(reshaped) }
+
+    /// The day a replan's sheet says its block starts. For the waiting block, rebuilt for its start, that's `waiting`'s. Any other starts
+    /// where the block running now stops, which the same sentence says, so it's the target's own.
+    public func shownStart(of target: ReplanTarget) -> Day {
+        target.effect == .waiting ? waiting?.block.start ?? target.start : target.start
+    }
 
     /// Whether "Plan the next block" is offered on `today`: the assessment is done (or can finish early), or
     /// the block is over or in the last days of its deload, and no next block is waiting already.
@@ -198,6 +214,15 @@ public struct LiftAnalysis: Sendable {
         let assessmentDone = assessment.map { $0.complete || $0.canFinishEarly } ?? false
         let ending = today > block.end || block.week(of: today) == .deload && today.days(until: block.end) <= 2
         return assessmentDone || ending
+    }
+}
+
+extension Mesocycle {
+    /// As the trips leave it (`BlockScheduler.reflow`): its dates, and why when they moved. All else of it stays.
+    func reshaped(around vacations: [DayRange]) -> Mesocycle {
+        var reshaped = self
+        reshaped.block = BlockScheduler.reflow(block, vacations: vacations)
+        return reshaped
     }
 }
 
@@ -270,25 +295,15 @@ public enum Analyst {
         let phase = state.phase
         let life = LifeModes.effects(on: today, periods: state.lifeModes)
 
-        // The current mesocycle: the latest one started, so a next block accepted during the deload
-        // waits for its start (and keeps the deload and check-in). Before any has started, the first
-        // one coming. Planned twice for one start, the later plan wins.
-        let ordered = state.mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
-        let mesocycle = ordered.last { $0.block.start <= today } ?? ordered.last { $0.block.start == ordered.first?.block.start }
+        let ordered = inOrder(state.mesocycles)
+        let mesocycle = current(ordered, on: today)
         // The next start after that, by the same rule: an earlier plan for that start is superseded.
         let later = ordered.filter { $0.block.start > max(today, mesocycle?.block.start ?? today) }
         let upcoming = later.last { $0.block.start == later.first?.block.start }
         // Reshaped around vacations. The planner, the widget and the assessment read the block from
         // the mesocycle, so they get the reshaped one too and agree with the calendar.
-        let vacations = state.lifeModes.compactMap { period -> DayRange? in
-            if case .vacation = period.kind { return period.range(openUntil: today) }
-            return nil
-        }
-        let reshaped = mesocycle.map { mesocycle in
-            var reshaped = mesocycle
-            reshaped.block = BlockScheduler.reflow(mesocycle.block, vacations: vacations)
-            return reshaped
-        }
+        let vacations = PlanFacts.vacations(state.lifeModes, today: today)
+        let reshaped = mesocycle?.reshaped(around: vacations)
         let block = reshaped?.block
 
         // Stalls, read by phase and fatigue.
@@ -330,7 +345,10 @@ public enum Analyst {
 
         var next: NextSession?
         if let reshaped, !reshaped.days.isEmpty {
-            next = nextSession(reshaped, sessions: sessions, profile: state.profile, today: today)
+            // A trip with no end yet runs on past the days looked at.
+            next = nextSession(
+                reshaped, sessions: sessions, profile: state.profile,
+                vacations: PlanFacts.vacations(state.lifeModes, today: today.adding(days: 7)), today: today)
         }
         var assessment: AssessmentStatus?
         if let reshaped, reshaped.block.kind == .assessment {
@@ -351,13 +369,13 @@ public enum Analyst {
             if BlockScheduler.reflow(taken, vacations: vacations).week(of: today) == .deload { suggestedDeload = taken }
         }
 
-        let upcomingBlock = upcoming.map { BlockScheduler.reflow($0.block, vacations: vacations) }
-        let calendar = BlockScheduler.calendar(blocks: [block, upcomingBlock].compactMap { $0 }, today: today)
+        let calendar = BlockScheduler.calendar(blocks: [block, upcoming?.reshaped(around: vacations).block].compactMap { $0 }, today: today)
         var analysis = LiftAnalysis(
             trust: trust, history: history, strength: strength, stalls: stalls, fatigue: fatigue, discipline: discipline,
             physique: physique, agility: agility, endurance: endurance, phase: phase, life: life, mesocycle: mesocycle,
             block: block, upcoming: upcoming, suggestedDeload: suggestedDeload, next: next, assessment: assessment,
             actions: [], quests: [], calendar: calendar, adherence: adherence)
+        analysis.vacations = vacations
         analysis.heat = sessions.flatMap { $0.heat ?? [] }.sorted { $0.date < $1.date }
         analysis.cardio = Dictionary(grouping: sessions.flatMap(\.conditioning), by: \.exerciseID)
         analysis.steps = stepAim
@@ -396,26 +414,61 @@ public enum Analyst {
 
     // MARK: Schedule
 
-    /// The next day of the program in rotation: missed days don't skip ahead, they wait.
-    public static func nextSession(_ mesocycle: Mesocycle, sessions: [SessionRecord], profile: SharedProfile, today: Day) -> NextSession {
+    /// By their start, and those planned for one start by when they were.
+    static func inOrder(_ mesocycles: [Mesocycle]) -> [Mesocycle] {
+        mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
+    }
+
+    /// The mesocycle in force on `day`, of those in order: the latest one started, so a next block
+    /// accepted during the deload waits for its start (and keeps the deload and check-in). Before any
+    /// has started, the first one coming. Planned twice for one start, the later plan wins.
+    static func current(_ ordered: [Mesocycle], on day: Day) -> Mesocycle? {
+        ordered.last { $0.block.start <= day } ?? ordered.last { $0.block.start == ordered.first?.block.start }
+    }
+
+    /// The planned sessions done in the week of `day`, up to it. They're the person's, whichever block
+    /// they were in: a block starting midweek (replanned, or after an assessment finished early)
+    /// doesn't ask for the whole week again.
+    static func doneThisWeek(_ sessions: [SessionRecord], on day: Day) -> Int {
+        let weekStart = day.startOfWeek
+        return sessions.filter { $0.planned && $0.day >= weekStart && $0.day <= day }.count
+    }
+
+    /// The next day of the program in rotation: missed days don't skip ahead, they wait. None is expected on the days of `vacations`.
+    public static func nextSession(
+        _ mesocycle: Mesocycle, sessions: [SessionRecord], profile: SharedProfile, vacations: [DayRange], today: Day
+    ) -> NextSession {
         let done = sessions.filter { $0.mesocycleID == mesocycle.id && $0.planned }
         let index = done.count % mesocycle.days.count
-        let weekStart = today.startOfWeek
-        // The week's sessions and today's are the person's, whichever block they were in: a block
-        // starting midweek (replanned, or after an assessment finished early) doesn't ask for the
-        // whole week again.
         let planned = sessions.filter(\.planned)
-        let doneThisWeek = planned.filter { $0.day >= weekStart && $0.day <= today }.count
+        let doneThisWeek = Self.doneThisWeek(sessions, on: today)
         let trainingDays = profile.schedule.trainingDays
         let doneToday = planned.contains { $0.day == today }
         let scheduledToday = trainingDays.contains(today.weekday) && doneThisWeek < profile.schedule.daysPerWeek && !doneToday
         var nextDay: Day?
         if !scheduledToday {
-            nextDay = (1...7).map { today.adding(days: $0) }.first { trainingDays.contains($0.weekday) }
+            // Within a week: it's said by its weekday alone, and one further on would read as this week's.
+            nextDay = trainingDay(from: today.adding(days: 1), on: trainingDays, vacations: vacations)
+                .flatMap { $0 <= today.adding(days: 7) ? $0 : nil }
         }
         return NextSession(
             mesocycle: mesocycle, day: mesocycle.days[index], dayIndex: index, scheduledToday: scheduledToday,
             doneThisWeek: doneThisWeek, plannedThisWeek: profile.schedule.daysPerWeek, nextDay: nextDay)
+    }
+
+    /// The first training day from `day` on that isn't in a trip. It goes past a whole trip at once, however long.
+    static func trainingDay(from day: Day, on trainingDays: [Weekday], vacations: [DayRange]) -> Day? {
+        guard !trainingDays.isEmpty else { return nil }
+        var day = day
+        while true {
+            if let trip = vacations.first(where: { $0.contains(day) }) {
+                day = trip.end.adding(days: 1)
+            } else if trainingDays.contains(day.weekday) {
+                return day
+            } else {
+                day = day.adding(days: 1)
+            }
+        }
     }
 
     /// Planned sessions and declared classes, day by day. A missed session dents the average;

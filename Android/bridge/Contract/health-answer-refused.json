@@ -1,0 +1,16 @@
+{
+  "keep" : "{\"asked\":true,\"disconnected\":false}",
+  "link" : {
+    "notAllowed" : [
+
+    ],
+    "saves" : true,
+    "state" : "refused"
+  },
+  "status" : {
+    "onboarded" : true,
+    "revision" : 5,
+    "summary" : "6B1F3C52-2D4E-4F0A-9C77-2E1A5B8D0F13",
+    "today" : "2026-12-12"
+  }
+}

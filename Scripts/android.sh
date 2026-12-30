@@ -17,7 +17,7 @@
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [lift|macro|module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
-#                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :sharing :alerts :health :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
 #                         and the first line of why; fails when one failed, or a module ran none
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
@@ -31,6 +31,7 @@
 #                         Stadig Macro, how long it reads Stadig Macro for, and its memory. Both are removed from it before and after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
+#   android_watch_check [<address>]  Stadig Lift's watch app on a real watch, start to finish (Scripts/watch-check.sh, which says how)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
 #                         with args, one run with them given to swift test
 #   android_bridge_build LiftCore|MacroCore <abi> debug|release|optimized <jni-folder> [<java-folder>]  one app's core for
@@ -573,20 +574,27 @@ android_lint() {
   gradle_run lint ktlintCheck
 }
 
+# The folder a module's path stands for: :lift:app is Android/lift/app. What both apps do with the platform is in Android/platform, which
+# settings.gradle.kts leaves out of the path (:alerts, :health).
+android_module_dir() {
+  local dir=Android/${${1#:}//:/\/}
+  [[ -f $dir/build.gradle.kts ]] || dir=Android/platform/${${1#:}//:/\/}
+  print -r -- $dir
+}
+
 # The device tests each module's last connected run ran, from its results XML: every TEST-*.xml at any depth under
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
 # module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
 # the results have a failure or a crash in them: Gradle has passed a run with 0 tests, and one whose process crashed too, so a
 # green Gradle run alone proves nothing. A crash is a suite of its own there, "android-test", which is no test of ours. Each
-# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them (:lift:app is
-# Android/lift/app, as settings.gradle.kts gives every module its folder).
+# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them.
 android_connected_counts() {
   local module dir file suite ran skipped failures errors total failed crashed rc=0
   local -a files
-  (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
+  (( $# )) || set -- :sharing :alerts :health :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
-    dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
+    dir=$(android_module_dir $module)/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
     files=(${files:#})
     if (( ! ${#files} )); then
@@ -691,7 +699,7 @@ android_boxed() { # <serial>
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) && android_unboxed $serial || return 1
-  local -a modules=() lift=(:sharing :swift :lift:app) macro=(:macro:swift :macro:app)
+  local -a modules=() lift=(:sharing :alerts :health :swift :lift:app) macro=(:macro:swift :macro:app)
   (( $# )) || set -- lift macro
   for module in "$@"; do
     case $module in
@@ -704,7 +712,7 @@ android_connected() {
   for module in $modules; do
     builds+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
     tasks+=("${module}:connectedDebugAndroidTest")
-    rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
+    rm -rf "$(android_module_dir $module)/build/outputs/androidTest-results/connected"
   done
   # What they install is built first, by itself. Gradle gives the phone two seconds to say which Android it is, and while Swift compiles
   # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
@@ -791,8 +799,10 @@ android_shot() {
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
-  # Ctrl-C and kill would end the run without what's below under `always`, and the next shot would take this one's size for the device's own.
+  # Ctrl-C, kill and a terminal that's closed would end the run without what's below under `always`, and the next shot would take this
+  # one's size for the device's own.
   setopt localoptions localtraps
+  trap 'return 129' HUP
   trap 'return 130' INT
   trap 'return 143' TERM
   {
@@ -817,6 +827,8 @@ android_shot() {
     $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1
     print "== $dir/$name.png"
   } always {
+    # Not to be stopped by a second Ctrl-C.
+    trap '' HUP INT TERM
     if [[ $was_scale == null || -z $was_scale ]]; then
       $adb -s $serial shell settings delete system font_scale >/dev/null
     else
@@ -1599,6 +1611,9 @@ android_size() {
   done
 }
 
+# With the SDK and the JDK found above. In this process's place, so that a Ctrl-C reaches it alone and it can take the app off the watch.
+android_watch_check() { exec $HERE/watch-check.sh "$@" }
+
 # size_check_splits <apks-folder> <abi>...: fails, naming each ABI that has no split APK in the folder bundletool's
 # .apks unpacked to. bundletool names a split after its ABI with "-" as "_" (splits/base-arm64_v8a.apk).
 size_check_splits() {
@@ -1965,6 +1980,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_start_times|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_start_times|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

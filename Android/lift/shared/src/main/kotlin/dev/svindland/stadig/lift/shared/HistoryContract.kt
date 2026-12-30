@@ -47,7 +47,7 @@ data class HistoryRowView(
     val device: String?,
     /** An activity's effort, 1 to 10. */
     val effort: Int?,
-    /** The app an activity came from by way of a health store. Null for one logged here. */
+    /** The app an activity came from by way of a health store, empty for one without a name there. Null for one logged here. */
     val source: String?,
     /** The kind of activity, "climbing", for its mark. */
     val activity: String?,

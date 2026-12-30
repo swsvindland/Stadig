@@ -162,6 +162,26 @@ public struct LiftSnapshot: Sendable {
         inSessionOrder(day, minutes: minutes).showingSupersets(settings.pairsSupersets)
     }
 
+    /// The slot a row of a shown day stands for, by its id, and the stored day it's in. Looked up in the days as they're shown: a lift
+    /// keeps its id there, but mobility is worked out for today, so the program's own drill in the same place is another exercise. The
+    /// day is the stored one, which is what's fitted to another length and what a swap is saved to. With `dayID` it's looked for in that
+    /// day alone: a damaged block can have one id on two.
+    public func slot(_ id: UUID, in mesocycle: Mesocycle, day dayID: UUID? = nil) -> (day: PlannedDay, slot: SlotPlan)? {
+        let days = mesocycle.days.filter { dayID == nil || $0.id == dayID }
+        // A lift is shown as it's stored but for its pair. So its day's mobility, which is picked out of the whole catalog, isn't worked
+        // out to find one, and a screen can ask as it draws. Where a drill of the first day with this id has it too, the days say whose it is.
+        if let day = days.first(where: { $0.slots.contains { $0.id == id } }),
+            let block = day.showingSupersets(settings.pairsSupersets).blocks.first(where: { $0.slots.contains { $0.id == id } }),
+            block.kind == .main || block.kind == .accessory, let lift = block.slots.first(where: { $0.id == id })
+        {
+            return (day, lift)
+        }
+        for day in days {
+            if let slot = shown(day, minutes: mesocycle.minutesPerSession).slots.first(where: { $0.id == id }) { return (day, slot) }
+        }
+        return nil
+    }
+
     /// The weeks each of a day's lifts ends in a rest-pause or drop set, by slot and then loading
     /// week, as the session planner will style them (`SetStyles.byWeek`). It's the day's few slots
     /// over the block's weeks, with each lift's history a lookup in what the analysis already
@@ -191,6 +211,27 @@ public struct LiftSnapshot: Sendable {
         var lines = styleLines(for: day, of: mesocycle)
         for slot in day.strengthSlots where lines[slot.id] == nil { lines[slot.id] = FastSets.line(slot) }
         return lines
+    }
+
+    /// The next block as Plan's sheet would build it now, to look at beside this one. Nil while none is offered, as when one
+    /// is waiting already, and when the phase has to be asked first.
+    public func offeredNextBlock(sessions: [SessionRecord]) -> Mesocycle? {
+        guard let analysis, analysis.nextBlockOffered(today: today) else { return nil }
+        let decision = Assessment.nextBlock(nutrition: nutrition, selfReported: settings.selfReportedPhase)
+        guard !decision.askPhase else { return nil }
+        return generate(kind: decision.kind, start: analysis.nextBlockStart(sessions: sessions, today: today), phase: decision.phase)
+    }
+
+    /// A day of a block fitted to other minutes, for a look at it before the day comes: the same
+    /// fatigue and priorities a new block weighs, in the person's usual gym.
+    /// Nothing is saved; Today's "Short on time?" is what refits a session.
+    public func refitted(_ day: PlannedDay, of mesocycle: Mesocycle, minutes: Int) -> PlannedDay? {
+        guard let analysis else { return nil }
+        var input = generatorInput(
+            profile: profile, gym: gym, kind: mesocycle.block.kind, start: mesocycle.block.start, loadingWeeks: mesocycle.block.loadingWeeks,
+            phase: analysis.phase)
+        input.profile.schedule.minutesPerSession = minutes
+        return ProgramGenerator.refit(day, minutes: minutes, input: input)
     }
 
     /// Replacements for a slot's exercise for the rest of the block: the same movement first,

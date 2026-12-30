@@ -9,11 +9,15 @@ import dev.svindland.stadig.lift.onboarding.OutsideActivities
 import dev.svindland.stadig.lift.shared.ProfileEditViewModel
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** What's done every week outside the gym: setup's list and its sheet, saved as the page is left. [adding] has the sheet open on a new one. */
+/**
+ * What's done every week outside the gym: setup's list and its sheet, saved as the page is left. [adding] has the sheet open on a new one, and
+ * [canHaveHealth] is whether Health Connect may bring more in.
+ */
 @Composable
 internal fun OutsidePage(
     model: ProfileEditViewModel,
     adding: Boolean,
+    canHaveHealth: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -40,6 +44,7 @@ internal fun OutsidePage(
             screen.activities,
             // Until Swift has answered the last one that was added, the new one's id is that one's.
             canAdd = recurring.none { it.id == screen.activities.newActivity.id },
+            canHaveHealth = canHaveHealth,
             adding = adding,
         ) { change -> model.change { it.copy(recurring = change(it.recurring)) } }
     }

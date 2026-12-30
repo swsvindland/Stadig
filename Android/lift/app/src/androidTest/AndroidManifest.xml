@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The tests' own app is the other app that saves workouts, and one that reads out of sight (OtherApp), in HealthRoundsDeviceTest. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+
+    <application android:label="Sample Runner">
+        <!-- For the shell alone, which the tests ask through. -->
+        <provider
+            android:name="dev.svindland.stadig.lift.health.OtherApp"
+            android:authorities="dev.svindland.stadig.lift.test.health"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <activity
+            android:name="dev.svindland.stadig.lift.health.OtherScreen"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Health Connect takes nothing from an app that doesn't name a page that says what for. It looks at the name alone, and nothing opens
+             this, so there's no such class. -->
+        <activity
+            android:name="dev.svindland.stadig.lift.health.ReasonsActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

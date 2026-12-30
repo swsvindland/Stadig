@@ -138,7 +138,13 @@ private fun Sizes(
     Group(screen, TORSO, SharedR.string.measurements_torso, SharedR.string.measurements_torso_footer, field)
     Group(screen, SIDES, SharedR.string.measurements_limbs, SharedR.string.measurements_limbs_footer, field)
     Group(screen, UNSIDED, SharedR.string.measurements_unsided, footer = null, field)
-    Group(screen, WHOLE, title = null, SharedR.string.measurements_weight_footer, field)
+    val weight =
+        if (screen.weightFromHealth) {
+            SharedR.string.measurements_weight_from_health
+        } else {
+            SharedR.string.measurements_weight_footer
+        }
+    Group(screen, WHOLE, title = null, weight, field)
     if (!screen.isNew) {
         InkSecondaryButton(
             stringResource(SharedR.string.body_delete),
