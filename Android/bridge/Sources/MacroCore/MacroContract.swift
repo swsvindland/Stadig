@@ -17,6 +17,8 @@ struct MacroAppStatus: Codable, Equatable {
     var analysis: Int
     /// Today in the zone the call named, as "2026-12-14".
     var today: String
+    /// Whether supplements have a tab of their own.
+    var supplements: Bool
 }
 
 /// What setup's ViewModel asks for: the step it is on, how far to move, and the answers as they stand.
@@ -249,6 +251,14 @@ struct MacroDebugSeed: Codable, Equatable {
     var trip: Bool
     /// `-seedPhase`: on a phase of their own from today, a `PhaseKind` raw value; nil without the argument.
     var phase: String?
+    /// `-seedSupplements`: with four supplements, two weeks of them taken, and drinks.
+    var supplements: Bool
+    /// `-seedOverLimit`: with one whose vitamin D is over the safe upper limit, taken daily for two weeks. iOS has no such argument.
+    var overLimit: Bool
+    /// `-seedMealTiming`: with meal timing on, and a night's fast of 16 hours earlier in the week.
+    var mealTiming: Bool
+    /// `-seedFast`: the same, with a fast of 24 hours running since the last meal.
+    var fast: Bool
     /// `-seedLongHistory`: the person with this many years of log, in place of the sample; nil without the argument.
     var longHistoryYears: Int?
 }

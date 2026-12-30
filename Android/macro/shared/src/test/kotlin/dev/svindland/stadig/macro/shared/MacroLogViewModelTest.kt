@@ -47,7 +47,15 @@ class MacroLogViewModelTest {
         revision: Long = 3,
         analysis: Long = 2,
         today: String = TODAY,
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today))
+    ) = BridgeResult.Ok(
+        MacroAppStatus(
+            onboarded = true,
+            revision = revision,
+            analysis = analysis,
+            today = today,
+            supplements = false,
+        ),
+    )
 
     /** A day as Swift would send it, told from another answer for the same day by its [kcal]. */
     private fun day(

@@ -14,6 +14,7 @@ import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroCaffeineRequest
 import dev.svindland.stadig.macro.shared.MacroChooserRequest
 import dev.svindland.stadig.macro.shared.MacroDoseMark
 import dev.svindland.stadig.macro.shared.MacroDoseStates
@@ -48,7 +49,15 @@ import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementDraft
+import dev.svindland.stadig.macro.shared.MacroSupplementEdit
+import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementEdits
+import dev.svindland.stadig.macro.shared.MacroSupplementRemove
+import dev.svindland.stadig.macro.shared.MacroSupplementSave
 import dev.svindland.stadig.macro.shared.MacroTrackersRequest
+import dev.svindland.stadig.macro.shared.MacroTrackingChange
+import dev.svindland.stadig.macro.shared.MacroTrackingKinds
 import dev.svindland.stadig.macro.shared.MacroWaterRequest
 import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
@@ -111,7 +120,14 @@ class MacroAppDeviceTest {
         runBlocking {
             val done =
                 bridge(inMemory = false) { bridge ->
-                    val fresh = MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = TODAY)
+                    val fresh =
+                        MacroAppStatus(
+                            onboarded = false,
+                            revision = 0,
+                            analysis = 1,
+                            today = TODAY,
+                            supplements = false,
+                        )
                     assertEquals(fresh, bridge.status(NOW, OSLO).ok())
                     val welcome = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok()
                     val answers = welcome.answers.copy(goals = listOf("leaner"), weightText = "82")
@@ -276,7 +292,7 @@ class MacroAppDeviceTest {
     fun whatsTrackedEndToEnd() =
         runBlocking {
             bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
-            trackEverything()
+            bridge(inMemory = false) { it.trackEverything(NOW, OSLO) }
             bridge(inMemory = false) { bridge ->
                 suspend fun page() = bridge.trackers(MacroTrackersRequest(day = null), NOW, OSLO).ok()
                 val before = page()
@@ -332,7 +348,7 @@ class MacroAppDeviceTest {
     fun aFastEndToEnd() =
         runBlocking {
             bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
-            trackEverything()
+            bridge(inMemory = false) { it.trackEverything(NOW, OSLO) }
             bridge(inMemory = false) { bridge ->
                 suspend fun page(draft: MacroFastDraft? = null) = bridge.fast(MacroFastRequest(draft), NOW, OSLO).ok()
                 val new = page().new!!
@@ -371,15 +387,83 @@ class MacroAppDeviceTest {
             }
         }
 
-    /** Turns on water, caffeine, doses and meal times, which have no switches of their own yet. */
-    private suspend fun trackEverything() {
-        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(file.path, "", false, arena) })
-        try {
-            swiftCall("trackEverything") { app.use { it.debugSave("trackers", NOW, OSLO) } }.ok()
-        } finally {
-            withContext(SwiftThread.dispatcher) { app.close() }
+    /** The stack with a supplement typed, changed and taken out, and Settings' Tracking and the cut-back on caffeine, each in the page after it. */
+    @Test
+    fun theStackEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+
+                suspend fun editor(
+                    id: String? = null,
+                    draft: MacroSupplementDraft? = null,
+                    edit: MacroSupplementEdit? = null,
+                ) = bridge.supplementEditor(MacroSupplementEditorRequest(id, draft, edit), NOW, OSLO).ok().editor
+
+                val typed = editor()!!.draft.copy(name = "Vitamin D", brand = "", unit = "tablet", mark = ",")
+                val lined =
+                    editor(
+                        draft = typed,
+                        edit = MacroSupplementEdit(MacroSupplementEdits.ADD_LINE, id = null),
+                    )!!
+                val last = lined.draft.lines.last()
+                val lines = lined.draft.lines - last + last.copy(name = "Vitamin D3", amount = "2,5", unit = "mcg")
+                // A comma is this draft's decimal mark, and Android's own number parsing isn't asked.
+                val read = editor(draft = lined.draft.copy(lines = lines))!!
+                assertEquals(
+                    2.5,
+                    read.counted
+                        .single()
+                        .amount.value,
+                    0.0,
+                )
+                assertTrue(read.canSave)
+                val saved = bridge.saveSupplement(MacroSupplementSave(newAction(), read.draft), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED to true, saved.kind to saved.status.supplements)
+
+                val kept =
+                    bridge
+                        .supplements(NOW, OSLO)
+                        .ok()
+                        .active
+                        .single { it.id == read.draft.id }
+                assertEquals("Vitamin D", kept.name)
+                val paused = MacroSupplementSave(newAction(), editor(kept.id)!!.draft.copy(paused = true))
+                assertEquals(MacroReceipts.SAVED, bridge.saveSupplement(paused, NOW, OSLO).ok().kind)
+                assertEquals(
+                    listOf(kept.id),
+                    bridge
+                        .supplements(NOW, OSLO)
+                        .ok()
+                        .paused
+                        .map { it.id },
+                )
+                val gone = bridge.removeSupplement(MacroSupplementRemove(newAction(), kept.id), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED, gone.kind)
+                assertEquals(null, editor(kept.id))
+
+                suspend fun change(
+                    kind: String,
+                    on: Boolean? = null,
+                    value: Double? = null,
+                    goal: Double? = null,
+                ) {
+                    val change = MacroTrackingChange(newAction(), kind, on, value, goal)
+                    assertEquals(MacroReceipts.SAVED, bridge.changeTracking(change, NOW, OSLO).ok().kind)
+                }
+                change(MacroTrackingKinds.DRINKS, on = true)
+                val water = bridge.tracking(NOW, OSLO).ok().water!!
+                change(MacroTrackingKinds.WATER, value = water.more)
+                // By where − goes: the volume itself has one decimal, which a step of a quarter of a litre is more than.
+                val poured = bridge.tracking(NOW, OSLO).ok().water!!
+                assertEquals(water.less!! + 250, poured.less!!, 0.001)
+                val sheet = bridge.caffeine(MacroCaffeineRequest(from = 300, goal = 150), NOW, OSLO).ok()
+                assertTrue(sheet.canStart && sheet.weeks.first().day == TODAY)
+                change(MacroTrackingKinds.CUT_BACK, value = 300.0, goal = 150.0)
+                val runs = bridge.caffeine(MacroCaffeineRequest(from = null, goal = null), NOW, OSLO).ok()
+                assertEquals(150 to sheet.weeks.first().limit, runs.running!!.goal to runs.running!!.thisWeek)
+            }
         }
-    }
 
     /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
     @Test

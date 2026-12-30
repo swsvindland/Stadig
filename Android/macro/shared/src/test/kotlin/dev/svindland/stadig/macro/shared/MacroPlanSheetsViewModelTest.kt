@@ -50,7 +50,7 @@ class MacroPlanSheetsViewModelTest {
     private fun status(
         revision: Long = 1,
         today: String = "2026-12-16",
-    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today)
+    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today, supplements = false)
 
     private fun answer(
         result: String,

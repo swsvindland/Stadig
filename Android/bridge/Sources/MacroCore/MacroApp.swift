@@ -266,7 +266,8 @@ public final class MacroApp {
         // would leave setup before its retry. A store set up before this handle reads as it is.
         let halfDone = settingUp.savedSettings && !settingUp.isFinished
         return MacroAppStatus(
-            onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso)
+            onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso,
+            supplements: records?.tracksSupplements ?? false)
     }
 
     static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {

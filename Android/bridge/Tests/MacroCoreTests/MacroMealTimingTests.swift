@@ -133,6 +133,32 @@ extension MacroCoreSuites {
             #expect(MacroMealTimingCard(report, runs: [], try HandLog.moment()).advice == card.advice)
         }
 
+        /// It began on the evening before them. None of the other nights has both its days in full.
+        @Test func theWeeksFirstNightCounts() throws {
+            let app = try HandTrackers.app(entries: HandTiming.meals([8, 19], daysAgo: 3...8), complete: [3, 5, 7, 8])
+            #expect(try HandTiming.card(app).overnight == MacroDuration(hours: 13))
+        }
+
+        /// The bedtime is the one there is now, before the change has settled: the analysis is of the one before.
+        @Test func aBedtimeMovedCountsAtOnce() throws {
+            let app = try HandTrackers.app(entries: HandTiming.meals([8, 13, 19]), complete: Array(1...7)) { $0.doseTimes = Self.bed }
+            let before = try HandTiming.card(app)
+            #expect(before.toBed == MacroDuration(hours: 3, minutes: 30) && !before.isAfterBed)
+            let analyses = app.analyses
+            try HandTracking.change(app, "bedtime", 21 * 60)
+            #expect(try HandTiming.card(app).toBed == MacroDuration(hours: 2))
+            try HandTracking.change(app, "bedtime", 18 * 60)
+            let after = try HandTiming.card(app)
+            #expect(after.toBed == MacroDuration(hours: 1) && after.isAfterBed)
+            #expect(app.analyses == analyses, "nothing is analysed for it")
+            // The analysis comes to the same, once it's made.
+            _ = try HandLog.settle(app)
+            let moment = try HandLog.moment()
+            let report = try #require(app.analysed?.analysis?.mealTiming)
+            let runs = try #require(app.records).fastRuns(at: moment.now)
+            #expect(try app.analyses > analyses && HandTiming.card(app) == after && MacroMealTimingCard(report, runs: runs, moment) == after)
+        }
+
         @Test func threeFastsAtMost() throws {
             let app = try HandTrackers.app(
                 fasts: [

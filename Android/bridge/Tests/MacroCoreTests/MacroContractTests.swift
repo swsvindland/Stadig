@@ -252,12 +252,12 @@ extension MacroCoreSuites {
             let name = NutritionExport.backupName(on: day)
             let made = MacroBackupMade(path: "/cache/share/backup/\(name)", name: name, bytes: 1_048_576, records: 412)
             try check(made, against: "macro-backup-made.json")
-            let status = MacroAppStatus(onboarded: true, revision: 8, analysis: 3, today: day.iso)
+            let status = MacroAppStatus(onboarded: true, revision: 8, analysis: 3, today: day.iso, supplements: false)
             try check(MacroRestoreAnswer(refused: nil, records: 412, status: status), against: "macro-restore-answer.json")
             try check(MacroRestoreAnswer(refused: nil, records: 412, status: nil), against: "macro-restore-unread.json")
             let refused = MacroRestoreAnswer(
                 refused: SystemStoreError.backupFromOtherApp(.liftTrack).errorDescription, records: 0,
-                status: MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: day.iso))
+                status: MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: day.iso, supplements: false))
             try check(refused, against: "macro-restore-refused.json")
             let folder = "/cache/share/\(NutritionExport.folderName(on: day))"
             let files = ["diary.csv", "weight.csv"].map { MacroCSVFile(name: $0, path: "\(folder)/\($0)") }
@@ -565,6 +565,28 @@ extension MacroCoreSuites {
             try check(MacroFastRequests.contractEach, against: "macro-fast-requests.json")
         }
 
+        /// Every optional is in one of the files, so Kotlin's mirror has to name each of them.
+        @Test func theStackMatchesTheContract() throws {
+            try check(MacroSupplementsScreen.contractThree, against: "macro-supplements.json")
+            let editor = try MacroSupplementEditorScreen.contractTyped()
+            try check(editor, against: "macro-supplement-editor.json")
+            try check(MacroSupplementEditorScreen(), against: "macro-supplement-editor-gone.json")
+            try check(MacroSupplementRequests.contractEach, against: "macro-supplement-requests.json")
+            // One of each note, and of each kind of days but rest days, which are said as training days are.
+            let open = try #require(editor.editor)
+            #expect(Set(open.lineNotes.map(\.kind)) == Set(MacroLineNoteKind.allCases.map(\.rawValue)))
+            #expect(Set(open.draft.doses.map(\.days.kind)) == Set(MacroDoseDaysKind.allCases.map(\.rawValue)).subtracting(["restDays"]))
+            #expect(open.kcal != nil && !open.counted.isEmpty && !open.canSave && open.usesTrainingDays)
+        }
+
+        @Test func whatsTrackedMatchesTheContract() throws {
+            try check(MacroCaffeineScreen.contractNew, against: "macro-caffeine.json")
+            try check(MacroCaffeineScreen.contractRunning, against: "macro-caffeine-running.json")
+            try check(MacroTracking.contractOn, against: "macro-tracking.json")
+            try check(MacroTracking.contractOff, against: "macro-tracking-off.json")
+            try check(MacroTrackingRequests.contractEach, against: "macro-tracking-requests.json")
+        }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
@@ -772,6 +794,10 @@ extension MacroCoreSuites {
             try check(MacroFastEditKind.allCases.map(\.rawValue), against: "macro-fast-edits.json")
             try check(MacroFastChangeKind.allCases.map(\.rawValue), against: "macro-fast-changes.json")
             try check(GapBand.allCases.map(\.rawValue), against: "macro-gap-bands.json")
+            try check(MacroSupplementEditKind.allCases.map(\.rawValue), against: "macro-supplement-edits.json")
+            try check(MacroLineNoteKind.allCases.map(\.rawValue), against: "macro-line-notes.json")
+            try check(MacroDoseDaysKind.allCases.map(\.rawValue), against: "macro-dose-days.json")
+            try check(MacroTrackingKind.allCases.map(\.rawValue), against: "macro-tracking-kinds.json")
             try check(QuickDrink.standard.map(\.id), against: "macro-quick-drinks.json")
         }
 
@@ -785,7 +811,7 @@ extension MacroCoreSuites {
 
 extension MacroAppStatus {
     /// A person who has set up, three writes in: `macro-app-status.json`, and Kotlin's fixture too.
-    static let contractOnboarded = MacroAppStatus(onboarded: true, revision: 3, analysis: 2, today: "2026-12-14")
+    static let contractOnboarded = MacroAppStatus(onboarded: true, revision: 3, analysis: 2, today: "2026-12-14", supplements: false)
 }
 
 extension MacroDebugSeed {
@@ -795,7 +821,7 @@ extension MacroDebugSeed {
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
         upcoming: true, ownFoods: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
-        planCheck: false, trip: false, phase: "leanBulk", longHistoryYears: 5)
+        planCheck: false, trip: false, phase: "leanBulk", supplements: true, overLimit: false, mealTiming: true, fast: false, longHistoryYears: 5)
 }
 
 extension MacroLogRequest {
@@ -1227,7 +1253,7 @@ extension MacroLoggerScreen {
 }
 
 /// An id that's the same in every run: "00000000-0000-0000-0000-000000000001".
-private func contractID(_ number: Int) -> UUID {
+func contractID(_ number: Int) -> UUID {
     UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(number)))
 }
 
@@ -1502,7 +1528,7 @@ extension MacroOnboardingFinish {
 }
 
 /// The id of an action, and of what it's for, in the files.
-private let contractAction = "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21"
+let contractAction = "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21"
 
 extension MacroShapeRow {
     /// Vitality and Discipline, which Stadig Macro measures, and Stadig Lift's four with no score.

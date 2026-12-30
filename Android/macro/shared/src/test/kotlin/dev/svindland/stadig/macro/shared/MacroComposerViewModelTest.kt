@@ -50,7 +50,7 @@ class MacroComposerViewModelTest {
         revision: Long = 3,
         analysis: Long = 2,
         today: String = "2026-12-14",
-    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today)
+    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today, supplements = false)
 
     private var checkZone: suspend () -> Unit = {}
     private val zone = MutableStateFlow("Europe/Oslo")

@@ -47,6 +47,10 @@ class LaunchArgumentsTest {
                 planCheck = false,
                 trip = false,
                 phase = null,
+                supplements = false,
+                overLimit = false,
+                mealTiming = false,
+                fast = false,
                 longHistoryYears = null,
             )
         val parts =
@@ -69,6 +73,10 @@ class LaunchArgumentsTest {
                 "-seedPlanCheck" to nothing.copy(planCheck = true),
                 "-seedTrip" to nothing.copy(trip = true),
                 "-seedPhase leanBulk" to nothing.copy(phase = "leanBulk"),
+                "-seedSupplements" to nothing.copy(supplements = true),
+                "-seedOverLimit" to nothing.copy(overLimit = true),
+                "-seedMealTiming" to nothing.copy(mealTiming = true),
+                "-seedFast" to nothing.copy(fast = true),
                 "-seedLongHistory" to nothing.copy(longHistoryYears = 5),
             )
         for ((flag, seed) in parts) {
@@ -94,6 +102,10 @@ class LaunchArgumentsTest {
                 planCheck = true,
                 trip = true,
                 phase = "leanBulk",
+                supplements = true,
+                overLimit = true,
+                mealTiming = true,
+                fast = true,
                 longHistoryYears = 5,
             )
         assertEquals(all, debug(*parts.keys.flatMap { it.split(" ") }.toTypedArray()).seed)

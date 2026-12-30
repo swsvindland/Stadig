@@ -45,7 +45,7 @@ class MacroChangePlanViewModelTest {
     fun resetMain() = Dispatchers.resetMain()
 
     private fun status(revision: Long) =
-        MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = "2026-12-16")
+        MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = "2026-12-16", supplements = false)
 
     private fun came(
         to: String,

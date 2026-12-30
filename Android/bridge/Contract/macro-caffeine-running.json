@@ -1,0 +1,16 @@
+{
+  "analysis" : 2,
+  "bedtimeMinutes" : 30,
+  "canStart" : false,
+  "revision" : 3,
+  "running" : {
+    "goal" : 200,
+    "reaches" : "2026-12-20",
+    "start" : "2026-12-06",
+    "thisWeek" : 240
+  },
+  "today" : "2026-12-14",
+  "weeks" : [
+
+  ]
+}

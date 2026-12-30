@@ -411,29 +411,15 @@ extension MacroCoreSuites {
         @Test func offEndsTheFast() throws {
             let app = try Hand.app([Self.dinner])
             _ = try Hand.start(app, Hand.draft(16))
-            // With the fast's end not saved it stays on, and with the switch not saved the fast is over: it never runs unseen.
-            app.breakWrites(of: Fast.self)
-            #expect(throws: MacroCoreError.self) {
-                _ = try app.trackMealTimes(false, try HandLog.moment(HandLog.at(9, 20)))
-            }
-            app.mend()
-            #expect(try HandSettings.stored(app).tracksMealTiming == true && Hand.stored(app).map(\.end) == [nil])
-            app.breakWrites(of: MacroSettings.self)
-            #expect(throws: MacroCoreError.self) {
-                _ = try app.trackMealTimes(false, try HandLog.moment(HandLog.at(9, 30)))
-            }
-            app.mend()
-            #expect(try Hand.stored(app).map(\.end) == [MacroAppTests.date(HandLog.at(9, 30))])
-            #expect(try app.trackMealTimes(false, try HandLog.moment(HandLog.at(9, 50))))
-            #expect(try Hand.stored(app).map(\.end) == [MacroAppTests.date(HandLog.at(9, 30))], "when it was turned off")
-            #expect(try HandSettings.stored(app).tracksMealTiming == false)
+            _ = try HandTracking.change(app, "mealTiming", on: false, at: HandLog.at(9, 50))
+            #expect(try Hand.stored(app).map(\.end) == [MacroAppTests.date(HandLog.at(9, 50))])
 
             // There's no page of it then, and none starts unseen.
             let page = try Hand.page(app, at: HandLog.at(10))
             #expect(page.new == nil && page.running == nil && page.past.isEmpty && page.asksAgainMillis == nil)
             #expect(try Hand.start(app, at: HandLog.at(10)).kind == "tooLate")
 
-            #expect(try app.trackMealTimes(true, try HandLog.moment(HandLog.at(11))))
+            _ = try HandTracking.change(app, "mealTiming", on: true, at: HandLog.at(11))
             #expect(try Hand.page(app, at: HandLog.at(11)).past.count == 1)
         }
 
@@ -442,7 +428,7 @@ extension MacroCoreSuites {
             let app = try Hand.app([Self.dinner])
             _ = try Hand.start(app, Hand.draft(16))
             let ended = try Hand.end(app, try #require(try Hand.stored(app).first).id)
-            #expect(try app.trackMealTimes(false, try HandLog.moment(HandLog.at(9, 1))))
+            _ = try HandTracking.change(app, "mealTiming", on: false, at: HandLog.at(9, 1))
             let undone = try HandLog.undo(app, ended.undo, at: HandLog.at(9, 2))
             #expect(undone.kind == "tooLate" && undone.canRetry != true)
             #expect(try Hand.stored(app).map(\.end) == [MacroAppTests.date(HandLog.now)])

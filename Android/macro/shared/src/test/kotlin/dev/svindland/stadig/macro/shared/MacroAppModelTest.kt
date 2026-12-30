@@ -68,13 +68,13 @@ class MacroAppModelTest {
         revision: Long = 0,
         today: String = "2026-12-13",
         analysis: Long = 1,
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, analysis, today))
+    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, analysis, today, supplements = false))
 
     /** The day of the clock in the zone it was given, as Swift answers. */
     private fun answerTheDay() {
         fake.statusOf = { call ->
             val day = Instant.ofEpochMilli(call.nowMillis).atZone(ZoneId.of(call.zoneId)).toLocalDate()
-            MacroAppStatus(onboarded = true, revision = 0, analysis = 1, today = day.toString())
+            MacroAppStatus(onboarded = true, revision = 0, analysis = 1, today = day.toString(), supplements = false)
         }
     }
 
@@ -174,7 +174,16 @@ class MacroAppModelTest {
     @Test
     fun setupsCallsWaitForTheZoneToBeChecked() =
         runTest {
-            fake.statusOf = { MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = "2026-12-13") }
+            fake.statusOf =
+                {
+                    MacroAppStatus(
+                        onboarded = false,
+                        revision = 0,
+                        analysis = 1,
+                        today = "2026-12-13",
+                        supplements = false,
+                    )
+                }
             fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome"))
             fake.completeAnswers += ok(onboarded = true)
             val model = model()
@@ -284,7 +293,10 @@ class MacroAppModelTest {
             val model = model()
             assertEquals(MacroAppState.Opening, model.state.value)
             advanceUntilIdle()
-            assertEquals(MacroAppState.Ready(MacroAppStatus(false, 0, 1, "2026-12-13")), model.state.value)
+            assertEquals(
+                MacroAppState.Ready(MacroAppStatus(false, 0, 1, "2026-12-13", supplements = false)),
+                model.state.value,
+            )
         }
 
     @Test
@@ -1575,7 +1587,16 @@ class MacroAppModelTest {
     @Test
     fun aWriteAndItsAnalysisWaitForTheZoneToBeChecked() =
         runTest {
-            fake.statusOf = { MacroAppStatus(onboarded = true, revision = 4, analysis = 1, today = "2026-12-13") }
+            fake.statusOf =
+                {
+                    MacroAppStatus(
+                        onboarded = true,
+                        revision = 4,
+                        analysis = 1,
+                        today = "2026-12-13",
+                        supplements = false,
+                    )
+                }
             val model = model().also { runCurrent() }
             fake.receipts += receipt(revision = 4)
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
@@ -1823,6 +1844,10 @@ class MacroAppModelTest {
             planCheck = false,
             trip = false,
             phase = null,
+            supplements = false,
+            overLimit = false,
+            mealTiming = false,
+            fast = false,
             longHistoryYears = null,
         )
 

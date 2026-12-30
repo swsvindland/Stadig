@@ -250,6 +250,14 @@ class MacroContractTest {
         assertEquals(fastChanges.toSet(), names(MacroFastChanges::class.java))
         val gaps = BridgeJson.decodeFromString<List<String>>(resource("macro-gap-bands.json"))
         assertEquals(gaps.toSet(), names(MacroGapBands::class.java))
+        val lineNotes = BridgeJson.decodeFromString<List<String>>(resource("macro-line-notes.json"))
+        assertEquals(lineNotes.toSet(), names(MacroLineNotes::class.java))
+        val doseDays = BridgeJson.decodeFromString<List<String>>(resource("macro-dose-days.json"))
+        assertEquals(doseDays.toSet(), names(MacroDoseDaysKinds::class.java))
+        val stackEdits = BridgeJson.decodeFromString<List<String>>(resource("macro-supplement-edits.json"))
+        assertEquals(stackEdits.toSet(), names(MacroSupplementEdits::class.java))
+        val tracked = BridgeJson.decodeFromString<List<String>>(resource("macro-tracking-kinds.json"))
+        assertEquals(tracked.toSet(), names(MacroTrackingKinds::class.java))
         val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
         assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
         val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
@@ -390,6 +398,23 @@ class MacroContractTest {
 
     @Test
     fun theTapsOnAFastMatch() = assertMatches("macro-fast-requests.json", FastFixtures.REQUESTS)
+
+    @Test
+    fun theStackMatches() {
+        assertMatches("macro-supplements.json", StackFixtures.THREE)
+        assertMatches("macro-supplement-editor.json", StackFixtures.EDITOR)
+        assertMatches("macro-supplement-editor-gone.json", MacroSupplementEditorScreen(editor = null))
+        assertMatches("macro-supplement-requests.json", StackFixtures.REQUESTS)
+    }
+
+    @Test
+    fun whatsTrackedMatches() {
+        assertMatches("macro-caffeine.json", StackFixtures.CUT_BACK_TO_START)
+        assertMatches("macro-caffeine-running.json", StackFixtures.CUT_BACK_RUNS)
+        assertMatches("macro-tracking.json", StackFixtures.TRACKED)
+        assertMatches("macro-tracking-off.json", StackFixtures.UNTRACKED)
+        assertMatches("macro-tracking-requests.json", StackFixtures.CHANGES)
+    }
 
     @Test
     fun theTapsOnTrackersMatch() {
@@ -566,6 +591,10 @@ class MacroContractTest {
                 planCheck = false,
                 trip = false,
                 phase = "leanBulk",
+                supplements = true,
+                overLimit = false,
+                mealTiming = true,
+                fast = false,
                 longHistoryYears = 5,
             ),
         )
@@ -814,6 +843,15 @@ class MacroContractTest {
                 "macro-fast-long.json" to typeOf<MacroFastScreen>(),
                 "macro-fast-running.json" to typeOf<MacroFastScreen>(),
                 "macro-fast-requests.json" to typeOf<MacroFastRequests>(),
+                "macro-supplements.json" to typeOf<MacroSupplementsScreen>(),
+                "macro-supplement-editor.json" to typeOf<MacroSupplementEditorScreen>(),
+                "macro-supplement-editor-gone.json" to typeOf<MacroSupplementEditorScreen>(),
+                "macro-supplement-requests.json" to typeOf<MacroSupplementRequests>(),
+                "macro-caffeine.json" to typeOf<MacroCaffeineScreen>(),
+                "macro-caffeine-running.json" to typeOf<MacroCaffeineScreen>(),
+                "macro-tracking.json" to typeOf<MacroTracking>(),
+                "macro-tracking-off.json" to typeOf<MacroTracking>(),
+                "macro-tracking-requests.json" to typeOf<MacroTrackingRequests>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
                 "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
                 "macro-setting-change.json" to typeOf<MacroSettingChange>(),

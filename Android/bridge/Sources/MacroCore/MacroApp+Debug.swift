@@ -17,10 +17,12 @@ extension MacroApp {
     ///   nothing is saved;
     /// - `plan`, `ownTargets`, and the others that put them on a plan (`seedPlans`);
     /// - `ownFoods`: with `sample`, foods of their own, stars and a correction (`seedOwnFoods`);
+    /// - `supplements` and `overLimit`, with `sample`: a stack, two weeks of it taken, and drinks; and one that's too much (`seedStack`);
     /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`), and with
     ///   `ownFoods` two foods they've corrected on each day of it (`seedDailyFoods`);
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
-    /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
+    /// - `today`: yesterday's food from before 17:00, today, as far as the day has got;
+    /// - `mealTiming` and `fast`, with `sample`: a night's fast that's over, and one that runs (`seedMealTiming`).
     ///
     /// A store with a profile or any food in it is somebody's, and is left as it is. A phase that isn't one is refused before anything
     /// is saved, or the launch after, with the slip put right, would find somebody's store.
@@ -33,12 +35,14 @@ extension MacroApp {
                 try saveSample(arguments, moment)
                 try seedPlans(arguments, moment)
                 if arguments.ownFoods { try seedOwnFoods(moment) }
+                try seedStack(arguments, moment)
             } else if let years = arguments.longHistoryYears {
                 try saveLongHistory(years, moment)
                 if arguments.ownFoods { try seedDailyFoods(years, moment) }
             }
             if arguments.upcoming { try logAhead(moment) }
             if arguments.sample, arguments.today { try eatToday(moment) }
+            if arguments.sample, arguments.mealTiming || arguments.fast { try seedMealTiming(running: arguments.fast, moment) }
         }
         try analysed(at: moment, settling: true)
         return BridgeJSON.string(status(moment))
@@ -75,9 +79,8 @@ extension MacroApp {
         return optimized
     }
 
-    /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), marks yesterday
-    /// finished and then partly logged by turns ("mark"), or turns on all that's tracked ("trackers"), with a supplement for somebody who
-    /// has none, as those calls will. Returns the status, as a write does.
+    /// For the timings (`LogTimingTest`), until these have calls of their own: saves a weigh-in at the moment ("weighIn"), or marks yesterday
+    /// finished and then partly logged by turns ("mark"), as those calls will. Returns the status, as a write does.
     public func debugSave(_ kind: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         #if DEBUG
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
@@ -90,14 +93,6 @@ extension MacroApp {
             if let mark = DayStateEdit.change(to: state, on: day, today: moment.today, now: moment.now, stored: held.dayStatus)?.save {
                 _ = try save([mark], moment)
             }
-        case "trackers":
-            var settings = held.settings
-            (settings.tracksDrinks, settings.tracksSupplements, settings.tracksMealTiming) = (true, true, true)
-            settings.updatedAt = moment.now
-            _ = try save([settings], moment)
-            guard held.supplements.isEmpty else { break }
-            let facts = SupplementFacts(id: "custom:Fish oil", name: "Fish oil", unit: "softgel", ingredients: [], source: .custom)
-            _ = try save([Supplement(facts: facts, doses: [Dose(time: .morning)], updatedAt: moment.now)], moment)
         default: throw .invalidRequest("There's no saving a '\(kind)'")
         }
         return BridgeJSON.string(status(moment))

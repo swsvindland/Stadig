@@ -30,6 +30,9 @@ struct MacroRecords: Equatable {
 
     var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
 
+    /// The person's choice, or until they've made one, whether there's a stack: paused ones count, as a pause is a break.
+    var tracksSupplements: Bool { settings.supplements(hasStack: !supplements.isEmpty) }
+
     /// The records as NutritionEngine takes them for `moment`, without what Stadig Lift publishes on iOS: no training calendar
     /// and no strength or measurements until the Android apps share them. Nil without a profile.
     func macroState(_ moment: MacroApp.Moment) -> MacroState? {

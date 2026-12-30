@@ -1,0 +1,24 @@
+{
+  "allPaused" : false,
+  "analysis" : 2,
+  "caffeineLimit" : {
+    "less" : 375,
+    "more" : 425,
+    "value" : 400
+  },
+  "drinks" : true,
+  "fasting" : true,
+  "mealTiming" : true,
+  "revision" : 3,
+  "stackCount" : 3,
+  "supplements" : true,
+  "today" : "2026-12-14",
+  "water" : {
+    "less" : 2750,
+    "more" : 3250,
+    "volume" : {
+      "unit" : "L",
+      "value" : 3
+    }
+  }
+}

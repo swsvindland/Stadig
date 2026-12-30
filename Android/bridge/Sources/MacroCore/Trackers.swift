@@ -36,7 +36,7 @@ extension MacroTrackers {
         if settings.drinks {
             drinks = MacroDrinks(day: day, records: records, person: person, eaten: eaten, known: known, offered: offered, moment: moment)
         }
-        if settings.supplements(hasStack: !records.supplements.isEmpty) {
+        if records.tracksSupplements {
             doses = MacroDoses(day: day, records: records, profile: profile, moment: moment)
         }
         let clock = isToday && settings.mealTiming ? MealClock(records, eaten: eaten, moment) : nil
@@ -86,6 +86,30 @@ extension MacroRecords {
             on: day, stack: supplements, logs: supplementLogs, training: SupplementPlan.isTrainingDay(day, profile: profile, lift: nil),
             calendar: calendar)
     }
+
+    /// The person as bedtimes and targets go by, without what was logged. Nil without a profile.
+    func person(_ moment: MacroApp.Moment) -> MacroState? {
+        profile.map { MacroState(profile: $0, settings: settings, today: moment.today, now: moment.now) }
+    }
+
+    /// A day's caffeine and the average of the week before it, by the food `eaten` in both and the days `known` to be logged in full. Not the
+    /// analysis's own: after a dose, or another bedtime, that one is of before it until it has settled.
+    func caffeine(on day: Day, _ person: MacroState, eaten: [FoodEntry], known: Set<Day>, _ calendar: Calendar) -> CaffeineReport {
+        let week = day.adding(days: -7)...day
+        return Caffeine.report(
+            day: day, entries: eaten, supplements: supplementLogs.filter { week.contains($0.day) },
+            bedtime: person.bedtime(on: day, calendar: calendar), limit: settings.caffeineLimit ?? Caffeine.defaultLimit,
+            cutBack: settings.caffeineCutBack, complete: known)
+    }
+
+    /// When the last week's meals were, by the phase and the weight in `analysis`. Not its own, for the same reason.
+    func mealTiming(_ person: MacroState, _ analysis: MacroAnalysis, _ calendar: Calendar) -> MealTimingReport {
+        // As far back as the analysis looks: a fast that ended in the week can have begun days before it.
+        MealTiming.report(
+            eaten(on: person.today.adding(days: -11)...person.today), today: person.today, known: Set(analysis.usable.keys).union([person.today]),
+            bedtime: { person.bedtime(on: $0, calendar: calendar) }, phase: analysis.phase?.kind, referenceKg: analysis.referenceKg,
+            calendar: calendar)
+    }
 }
 
 // MARK: - Drinks
@@ -110,12 +134,7 @@ extension MacroDrinks {
             caffeineTaken = taken.isEmpty ? nil : Int(whole: taken.map(\.mg).reduce(0, +))
             return
         }
-        // From the records, not the analysis: after a dose, or another bedtime, that one is of before it until it has settled.
-        let week = day.adding(days: -7)...day
-        let report = Caffeine.report(
-            day: day, entries: eaten, supplements: records.supplementLogs.filter { week.contains($0.day) },
-            bedtime: person.bedtime(on: day, calendar: moment.calendar), limit: settings.caffeineLimit ?? Caffeine.defaultLimit,
-            cutBack: settings.caffeineCutBack, complete: known)
+        let report = records.caffeine(on: day, person, eaten: eaten, known: known, moment.calendar)
         caffeine = MacroCaffeineDay(report)
         advice = report.advice.map(MacroCaffeineAdvice.init)
     }

@@ -138,6 +138,14 @@ extension Dose {
     }
 }
 
+/// As many at some times of day, on the same days: "1 tablet, morning and evening".
+public struct SupplementSchedule: Hashable, Sendable {
+    public var count: Double
+    public var days: DoseDays
+    /// Morning first, and never none.
+    public var times: [DoseTime]
+}
+
 /// A supplement in the person's stack: its label, and when and how much they take of it.
 public struct Supplement: Hashable, Codable, Sendable, Identifiable {
     public var id: UUID
@@ -165,18 +173,23 @@ public struct Supplement: Hashable, Codable, Sendable, Identifiable {
 
     public func nutrients(count: Double) -> Nutrients? { facts.nutrients?.scaled(count / facts.servingCount) }
 
-    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
-    public var scheduleLabel: String {
-        guard !paused else { return "Paused" }
-        var groups: [(count: Double, days: DoseDays, times: [DoseTime])] = []
+    /// Its doses as they're said: those of as many on the same days together, morning first.
+    public var schedule: [SupplementSchedule] {
+        var groups: [SupplementSchedule] = []
         for dose in doses.sorted(by: { $0.time < $1.time }) {
             if let i = groups.firstIndex(where: { $0.count == dose.count && $0.days == dose.days }) {
                 groups[i].times.append(dose.time)
             } else {
-                groups.append((dose.count, dose.days, [dose.time]))
+                groups.append(SupplementSchedule(count: dose.count, days: dose.days, times: [dose.time]))
             }
         }
-        return groups.map { group in
+        return groups
+    }
+
+    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
+    public var scheduleLabel: String {
+        guard !paused else { return "Paused" }
+        return schedule.map { group in
             let times = group.times.map { $0.label.lowercased() }
             let when = times.count > 1 ? times.dropLast().joined(separator: ", ") + " and " + times.last! : times[0]
             return "\(facts.amountLabel(group.count)) · \(when)\(group.days == .everyDay ? "" : ", \(group.days.label.lowercased())")"

@@ -23,5 +23,9 @@ val NO_SEED =
         planCheck = false,
         trip = false,
         phase = null,
+        supplements = false,
+        overLimit = false,
+        mealTiming = false,
+        fast = false,
         longHistoryYears = null,
     )

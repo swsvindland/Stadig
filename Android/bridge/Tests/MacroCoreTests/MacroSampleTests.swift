@@ -32,7 +32,7 @@ extension MacroCoreSuites {
             var seed = MacroDebugSeed(
                 sample: true, plan: false, today: false, ownTargets: false, imperial: false, processed: false, emptyYesterday: false,
                 noMeals: false, upcoming: false, ownFoods: false, checkIn: false, managedCut: false, cutDecision: false, finishLine: false,
-                goalsChanged: false, planCheck: false, trip: false)
+                goalsChanged: false, planCheck: false, trip: false, supplements: false, overLimit: false, mealTiming: false, fast: false)
             change(&seed)
             return seed
         }
@@ -305,7 +305,7 @@ extension MacroCoreSuites {
                     $0.today = true
                     $0.ownTargets = true
                 }, on: app)
-            #expect(status == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: Self.monday.iso))
+            #expect(status == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: Self.monday.iso, supplements: false))
             #expect(try counts(app).allSatisfy { $0 == 0 })
         }
 

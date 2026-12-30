@@ -27,7 +27,8 @@ data class LaunchArguments(
      * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
      * `-sampleNoMeals`, `-seedUpcoming` (food for later) and Android's own `-seedOwnFoods`; for Plan, `-seedCheckIn`,
      * `-seedPhase <kind>`, `-seedManagedCut`, `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and
-     * Android's own `-seedPlanCheck`; or
+     * Android's own `-seedPlanCheck`; for what else is tracked, `-seedSupplements`, `-seedMealTiming`, `-seedFast` and Android's own
+     * `-seedOverLimit`; or
      * `-seedLongHistory [years]`, a person with that many years of log, five without a number. Null when none is given. What each does,
      * and that the others do nothing alone, is Swift's.
      */
@@ -109,6 +110,10 @@ data class LaunchArguments(
                 planCheck = "-seedPlanCheck" in args,
                 trip = "-seedTrip" in args,
                 phase = valueAfter(PHASE, args),
+                supplements = "-seedSupplements" in args,
+                overLimit = "-seedOverLimit" in args,
+                mealTiming = "-seedMealTiming" in args,
+                fast = "-seedFast" in args,
                 longHistoryYears =
                     if (LONG_HISTORY in args) valueAfter(LONG_HISTORY, args)?.toIntOrNull() ?: HISTORY_YEARS else null,
             )
@@ -133,6 +138,10 @@ data class LaunchArguments(
                 "-seedGoalsChanged",
                 "-seedPlanCheck",
                 "-seedTrip",
+                "-seedSupplements",
+                "-seedOverLimit",
+                "-seedMealTiming",
+                "-seedFast",
                 PHASE,
                 LONG_HISTORY,
             )

@@ -37,6 +37,22 @@ struct SupplementDraftTests {
         #expect(!draft.canSave)
     }
 
+    /// Android's page has the draft while it's typed in, and gives it back with each question. A line's id goes on being its own.
+    @Test func oneThatWasGivenOutGoesOnWhereItWas() {
+        var here = draft([("EPA", 650, "mg"), ("DHA", 450, "mg")])
+        here.addLine()
+        here.lines.removeAll { $0.id == 2 }
+        here.lines[1].name = "Zinc"
+        var back = SupplementDraft(here.supplement, lines: here.lines, nextLine: here.nextLine)
+        #expect(back == here && back.tidied == here.tidied)
+        back.addLine()
+        #expect(back.lines.map(\.id) == [0, 1, 3], "the one that was deleted had 2")
+        // A number that's behind the lines themselves would give one of them a second time.
+        var behind = SupplementDraft(here.supplement, lines: here.lines, nextLine: 0)
+        behind.addLine()
+        #expect(behind.lines.map(\.id) == [0, 1, 2])
+    }
+
     // MARK: What's saved
 
     /// Saving tidies what was typed and leaves the rest: the id it's kept under, when it's taken, whether it's paused, every line, and

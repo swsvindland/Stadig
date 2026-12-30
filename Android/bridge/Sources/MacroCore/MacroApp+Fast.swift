@@ -215,16 +215,14 @@ extension MacroApp {
         }
     }
 
-    /// Turns meal timing on or off. Turned off, a fast that runs ends now, and before the switch: nothing would show it, and it would go on
-    /// quieting the app and holding the check-in. Whether the store has it so.
-    func trackMealTimes(_ on: Bool, _ moment: Moment) throws(MacroCoreError) -> Bool {
-        if !on {
-            let records = try records(at: moment)
-            for fast in records.fasts where records.run(of: fast, at: moment.now).isRunning {
-                guard try write(.save(FastEdits.ended(fast, at: moment.now)), moment) else { return false }
-            }
+    /// Ends every fast that runs, before meal timing is turned off: nothing would show it, and it would go on quieting the app and holding
+    /// the check-in. Whether the store has it so.
+    func endFasts(_ moment: Moment) throws(MacroCoreError) -> Bool {
+        let records = try records(at: moment)
+        for fast in records.fasts where records.run(of: fast, at: moment.now).isRunning {
+            guard try write(.save(FastEdits.ended(fast, at: moment.now)), moment) else { return false }
         }
-        return try putSettings(moment) { $0.tracksMealTiming = on }
+        return true
     }
 
     // MARK: - Taking back

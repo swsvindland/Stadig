@@ -21,7 +21,7 @@ object LogFixtures {
         )
 
     /** A person who has set up, three writes in. */
-    val STATUS = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14")
+    val STATUS = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14", supplements = false)
 
     val YESTERDAYS_REQUEST = MacroLogRequest(day = "2026-12-13", visit = 4)
 
