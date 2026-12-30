@@ -95,9 +95,15 @@ class ReadersFocus internal constructor(
             }
     }
 
-    /** A keyboard's focus alone to the [place] that opened a page, once that page has gone. */
-    internal fun sendTheKeysTo(place: String) {
-        scope.launch { takeTheKeysTo(place) }
+    /** A keyboard's focus alone to the [place] that opened a page, once that page has gone, if the focus went with it. */
+    internal fun sendTheKeysToIfLost(place: String) {
+        val had = keysAreOn(rootThatStays())
+        scope.launch {
+            // Until the page is drawn without it, Compose still has what has gone.
+            withFrameNanos {}
+            withFrameNanos {}
+            if (had == null || !isThereStill(had, rootThatStays())) takeTheKeysTo(place)
+        }
     }
 
     /**
@@ -125,10 +131,14 @@ class ReadersFocus internal constructor(
         if (!view.isInTouchMode && !isThereStill(on)) takes()
     }
 
-    /** By its number, as Compose has it, also on a page that's on its way out. */
-    private fun keysAreOn(): Int? = root()?.first { it.config.getOrNull(SemanticsProperties.Focused) == true }?.id
+    /** By its number, as Compose has it, and as [root] does also on a page that's on its way out. */
+    private fun keysAreOn(page: SemanticsNode? = root()): Int? =
+        page?.first { it.config.getOrNull(SemanticsProperties.Focused) == true }?.id
 
-    private fun isThereStill(number: Int): Boolean = root()?.first { it.id == number } != null
+    private fun isThereStill(
+        number: Int,
+        page: SemanticsNode? = root(),
+    ): Boolean = page?.first { it.id == number } != null
 
     /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
     private suspend fun takeTheKeysTo(place: String) {
@@ -347,6 +357,9 @@ class ReadersFocus internal constructor(
         view.accessibilityNodeProvider?.createAccessibilityNodeInfo(there.id)?.isAccessibilityFocused == true
 
     private fun root(): SemanticsNode? = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
+
+    /** The same without a page on its way out, whose semantics are cleared ([StackPage]). [root] has what was on it until it's gone. */
+    private fun rootThatStays(): SemanticsNode? = (view as? RootForTest)?.semanticsOwner?.rootSemanticsNode
 
     private fun find(place: String): SemanticsNode? = root()?.first { it.place() == place }
 

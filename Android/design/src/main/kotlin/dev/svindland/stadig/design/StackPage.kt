@@ -74,11 +74,11 @@ fun StackPage(
 
 /**
  * Back from a page that has been closed: a screen reader's focus went with that page, and a keyboard's too. Both go to the [row] of the one
- * under it that opened it, by its [readersPlace]. A reader's that's on something there is still, a tab beside the pages say, stays there.
+ * under it that opened it, by its [readersPlace]. One that's on something there is still, a tab beside the pages say, stays there.
  */
 fun ReadersFocus.comesBackFromAPage(row: String) {
     // First, as TalkBack follows a keyboard's focus: with both on, the row is where it is already.
-    sendTheKeysTo(row)
+    sendTheKeysToIfLost(row)
     goToIfLost(row)
 }
 

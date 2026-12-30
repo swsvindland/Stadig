@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 
 /**
- * What an app's window holds: the [page] with its tab bar, if it has one ([InkTabBar], inside [page]); [problem], what couldn't be saved
+ * What an app's window holds: the [page] with its tab bar, if it has one ([InkNavigation], inside [page]); [problem], what couldn't be saved
  * or read, under them; and [undo], what the last action did, over the page. An app's root is this, and says both by handing them over:
  * null is nothing to say.
  *

@@ -99,6 +99,9 @@ class ShapePageTest {
 
     private val restoring by lazy { StateRestorationTester(rule) }
 
+    /** The window's size, across and down in dp; without one it's the emulator's own. */
+    private var window: Pair<Int, Int>? = null
+
     /** The app on [tab], with the sample person in a cut. */
     private fun open(
         tab: String = "progress",
@@ -113,7 +116,11 @@ class ShapePageTest {
         vararg arguments: String,
     ) {
         val parsed = LaunchArguments.parse(listOf("-tab", tab, *arguments), debug = true)
-        restoring.setContent { American { MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) } } }
+        restoring.setContent {
+            American {
+                InAWindow(window) { MacroTheme { RootScreen(app.model, parsed, clock = { app.now }) } }
+            }
+        }
         waitFor(if ("-showShape" in arguments) "progress.shapeScreen" else "$tab.shape")
         rule.letADoubleTapPass()
     }
@@ -340,9 +347,13 @@ class ShapePageTest {
     /** The app with a keyboard's focus on the row, a key at a time. */
     private fun tabToTheRow() {
         useTheKeys()
+        tabTo("progress.shape")
+    }
+
+    private fun tabTo(place: String) {
         var keys = 0
-        while (focused() != "progress.shape" && keys++ < 20) press(KeyEvent.KEYCODE_TAB)
-        assertEquals("progress.shape", focused())
+        while (focused() != place && keys++ < 20) press(KeyEvent.KEYCODE_TAB)
+        assertEquals(place, focused())
     }
 
     /** The phone by itself has it on the first thing there is. */
@@ -362,6 +373,61 @@ class ShapePageTest {
         press(KeyEvent.KEYCODE_TAB)
         assertEquals("On from the row", next, focused())
     }
+
+    /** Beside the tabs, one of which is the first thing there is: along to the page all the same, and back to the row. */
+    @Test
+    fun aKeyboardGoesWithThePageBesideTheTabsToo() {
+        window = 900 to 700
+        open()
+        tabToTheRow()
+        press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        waitUntil { focused() == "shape.back" }
+        press(KeyEvent.KEYCODE_BACK)
+        waitForBack("progress")
+        waitUntil { focused() == "progress.shape" }
+    }
+
+    /** They're there while the page is open, and somebody who has gone to one is about to press it. */
+    @Test
+    fun aKeyboardOnATabStaysThereAsThePageCloses() {
+        window = 900 to 700
+        open()
+        tabToTheRow()
+        press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        waitUntil { focused() == "shape.back" }
+        tabTo("tab.plan")
+        press(KeyEvent.KEYCODE_BACK)
+        waitForBack("progress")
+        assertStaysOn("tab.plan")
+        press(KeyEvent.KEYCODE_ENTER)
+        waitFor("plan.screen")
+    }
+
+    /** It's the tab that was pressed, not a row, and the next one is a key away. */
+    @Test
+    fun aKeyboardOnATabStaysThereAsItsPageIsBack() {
+        window = 900 to 700
+        open()
+        tabToTheRow()
+        press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        waitUntil { focused() == "shape.back" }
+        for ((tab, page) in listOf("tab.today" to "today.screen", "tab.progress" to "shape.figure")) {
+            tabTo(tab)
+            press(KeyEvent.KEYCODE_ENTER)
+            waitFor(page)
+            assertStaysOn(tab)
+        }
+    }
+
+    /** For longer than a row or a page would be waited for. */
+    private fun assertStaysOn(place: String) =
+        repeat(50) {
+            rule.mainClock.advanceTimeBy(50)
+            assertEquals(place, focused())
+        }
 
     /** A ring around the row would say nothing to somebody who tapped it. */
     @Test

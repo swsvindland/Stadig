@@ -133,7 +133,7 @@ val LocalUndoHeight = compositionLocalOf<() -> Int> { { 0 } }
 val LocalUndoAction = compositionLocalOf<() -> CustomAccessibilityAction?> { { null } }
 
 /**
- * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkTabBar] holds, so most pages need no
+ * Where the snackbar stands: over [content], on its foot. [RootPage] is one, and so is what [InkNavigation] holds, so most pages need no
  * other. A page with something of its own at the foot, a field, puts what's above that in one, and the field after it:
  *
  *     Column { UndoPlace(Modifier.weight(1f)) { Rows() }; Field() }

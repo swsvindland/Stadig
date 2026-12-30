@@ -3,6 +3,10 @@ package dev.svindland.stadig.macro
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,13 +15,16 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
@@ -59,6 +66,9 @@ class MainTabsTest {
     private val screen by lazy { StateRestorationTester(rule) }
     private val scenario get() = rule.activityRule.scenario
 
+    /** The window's size, across and down in dp; without one it's the emulator's own. */
+    private var window by mutableStateOf<Pair<Int, Int>?>(null)
+
     /** Before a test too: one that was killed forgot nothing. */
     @Before
     @After
@@ -70,7 +80,9 @@ class MainTabsTest {
     ) {
         app.seed("-seedSampleData", "-seedPlan", "-seedToday")
         val parsed = LaunchArguments.parse(arguments.toList(), debug = true)
-        screen.setContent { MacroTheme { RootScreen(app.model, parsed, left, clock = { app.now }) } }
+        screen.setContent {
+            InAWindow(window) { MacroTheme { RootScreen(app.model, parsed, left, clock = { app.now }) } }
+        }
         waitFor(waitFor)
     }
 
@@ -99,6 +111,24 @@ class MainTabsTest {
     }
 
     private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    /** Your shape, over Progress. */
+    private fun openTheShape() {
+        rule.letADoubleTapPass()
+        rule.reachOnProgress("progress.shape").performClick()
+        waitFor("shape.figure")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("progress.screen") }
+        rule.letADoubleTapPass()
+    }
+
+    private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** [page] begins where the tabs at the side end, and they're one under the other. */
+    private fun assertBesideTheTabs(vararg page: String) {
+        val tabs = PAGES.keys.map(::bounds)
+        assertEquals("One under the other: $tabs", 1, tabs.map { it.left }.distinct().size)
+        for (tag in page) assertTrue("$tag at ${bounds(tag)}, $tabs", bounds(tag).left >= tabs.maxOf { it.right })
+    }
 
     @Test
     fun theBarHasTheTabsThereAre() {
@@ -358,6 +388,95 @@ class MainTabsTest {
         assertTrue("$said over $tab", said.bottom <= tab.top)
         choose("tab.log")
         assertTrue("It's said on whichever tab is shown", exists("toast.undo"))
+    }
+
+    @Test
+    fun aWideWindowHasItsTabsBesideEachPage() {
+        window = 900 to 700
+        open("-tab", "progress", waitFor = "progress.shape")
+        assertBesideTheTabs("progress.screen", "tab.composer")
+        openTheShape()
+        rule.onNodeWithTag("tab.progress").assertIsSelected()
+        assertBesideTheTabs("progress.shapeScreen")
+        rule.onNodeWithTag("nav.sidebar").performClick()
+        assertBesideTheTabs("progress.shapeScreen")
+        rule.letADoubleTapPass()
+        choose("tab.plan")
+        assertBesideTheTabs("plan.screen", "tab.composer")
+        rule.letADoubleTapPass()
+        rule.reachOnPlan("plan.checkIn").performClick()
+        waitFor("checkIns.list")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("plan.screen") }
+        assertBesideTheTabs("checkIns.screen")
+    }
+
+    /** What's open on a tab and what's typed there stay, whatever the window turns into. */
+    @Test
+    fun aFoldKeepsThePagesAndTheWords() {
+        window = 900 to 700
+        open("-tab", "progress", waitFor = "progress.shape")
+        rule.onNodeWithTag("tab.composer").performTextInput("two eggs")
+        back()
+        openTheShape()
+        for (size in listOf(411 to 800, 800 to 360)) {
+            window = size
+            rule.waitForIdle()
+            assertTrue("Your shape at $size", exists("shape.figure"))
+            assertFalse("The tabs at $size", exists("tab.progress"))
+            val whole = rule.onRoot().fetchSemanticsNode().boundsInRoot
+            assertEquals("In the middle at $size", whole.center.x, bounds("progress.shapeScreen").center.x, 1f)
+        }
+        back()
+        waitFor("tab.composer")
+        assertBesideTheTabs("tab.composer")
+        rule.onNodeWithTag("tab.composer").assertTextContains("two eggs")
+        window = 900 to 700
+        rule.waitForIdle()
+        assertBesideTheTabs("progress.screen", "tab.composer")
+        rule.onNodeWithTag("tab.composer").assertTextContains("two eggs")
+    }
+
+    /** Neither tab is further in than the other, whichever of its pages it was left on. */
+    @Test
+    fun theTabsChangePlacesAtOnceFromAPageOverOneToo() {
+        window = 900 to 700
+        open("-tab", "progress", waitFor = "progress.shape")
+        openTheShape()
+        // One that's over another has no tag of its own any more while it fades, but StackPage's mark.
+        for ((tab, page, before) in listOf(
+            Triple("tab.today", "today.screen", "page.leaving"),
+            Triple("tab.progress", "progress.shapeScreen", "today.screen"),
+            Triple("tab.log", "log.date", "page.leaving"),
+        )) {
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag(tab).performClick()
+            rule.waitUntil("$page is there", READY_MILLIS) {
+                exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            assertFalse("$before has gone for $tab", exists(before))
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    /** It's the tabs that change at once, and not the pages: one that opens over another still comes as Navigation has it. */
+    @Test
+    fun aPageOverOneFadesInBesideTheTabs() {
+        window = 900 to 700
+        open("-tab", "progress", waitFor = "progress.shape")
+        rule.letADoubleTapPass()
+        val row = rule.reachOnProgress("progress.shape")
+        rule.mainClock.autoAdvance = false
+        row.performClick()
+        rule.waitUntil("Your shape is there", READY_MILLIS) {
+            exists("progress.shapeScreen").also { if (!it) rule.mainClock.advanceTimeByFrame() }
+        }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("Progress is still seen", exists("progress.screen"))
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("progress.screen") }
     }
 
     private companion object {
