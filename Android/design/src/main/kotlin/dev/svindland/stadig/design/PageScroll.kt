@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -46,14 +47,18 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.unit.IntSize
@@ -240,11 +245,12 @@ private data class HoldsStillElement(
 /** Something to be brought in sight, and where it is on the page now. */
 private typealias Place = () -> Rect?
 
-/** A finger that has left a page: when and where, and where the page stood. */
+/** A finger that has left a page: when and where, where the page stood, and what it was [on], if a tap does something to that. */
 private class Lift(
     val touch: PointerInputChange,
     val stood: Any,
     val times: Int,
+    val on: Int?,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -261,6 +267,9 @@ private class HoldsStillNode(
     private val focus = delegate(FocusTargetModifierNode(Focusability.Never))
     private var room = IntSize.Zero
 
+    /** How far [bring] has moved the page since it was last laid out. What's on it says where it was until then. */
+    private var ahead = 0f
+
     /** What the app is moving the page to, until it's there. */
     private var asked: Place? = null
 
@@ -270,7 +279,13 @@ private class HoldsStillNode(
     /** From the lift until that can't be the first half of a double tap any more. */
     private var wait: Job? = null
     private var timesBefore = 0
+
+    /** How high the page was as the first of what it's owed came up. */
+    private var roomBefore = 0
     private var lift: Lift? = null
+
+    /** A second tap that's on something else than the first was, for as long as it can be a tap. */
+    private var second: PointerId? = null
 
     val isWaiting get() = wait != null
 
@@ -295,6 +310,7 @@ private class HoldsStillNode(
         owed = null
         wait = null
         lift = null
+        second = null
         room = IntSize.Zero
     }
 
@@ -312,18 +328,42 @@ private class HoldsStillNode(
         pass: PointerEventPass,
         bounds: IntSize,
     ) {
-        // Before what's on the page hears of it: a tap's own doing goes on from a page that may move again.
-        if (pass != PointerEventPass.Initial) return
         val touch = pointerEvent.changes.first()
-        if (pointerEvent.changes.none { it.pressed }) {
-            if (Fingers.goes(this)) lift = Lift(touch, stands(), byHand.times)
-            return
+        when (pass) {
+            // Before what's on the page hears of it: a tap's own doing goes on from a page that may move again.
+            PointerEventPass.Initial -> {
+                if (pointerEvent.changes.none { it.pressed }) {
+                    leaves(touch)
+                } else {
+                    if (touch.changedToDown() && isASecondTapElsewhere(touch)) second = touch.id
+                    Fingers.comesDown(this)
+                }
+            }
+
+            PointerEventPass.Main -> {}
+
+            // By the last, whatever drags has taken the move. It's no tap then, and its release is what ends that, with its fling.
+            PointerEventPass.Final -> {
+                if (touch.pressed && touch.previousPressed && touch.isConsumed) second = null
+            }
         }
-        if (touch.changedToDown() && isASecondTapElsewhere(touch)) touch.consume()
-        Fingers.comesDown(this)
+    }
+
+    private fun leaves(touch: PointerInputChange) {
+        val isTaken = touch.id == second
+        second = null
+        // A mouse is told of here too that only goes over the page.
+        if (!Fingers.goes(this)) return
+        // What it's on has yet to hear of the tap, and is as it was tapped.
+        val on = if (byHand.times == timesBefore) whatsAt(touch.position)?.id else null
+        // A third is held against the first too: what the second was on is nothing they aimed at.
+        val first = lift.takeIf { isTaken }
+        lift = first?.let { Lift(touch, it.stood, it.times, it.on) } ?: Lift(touch, stands(), byHand.times, on)
+        if (isTaken) touch.consume()
     }
 
     override fun onCancelPointerInput() {
+        second = null
         val _ = Fingers.goes(this)
     }
 
@@ -335,16 +375,36 @@ private class HoldsStillNode(
         }
 
     /**
-     * The first tap of a double tap put the focus in a field, and by the second the page is on its way to have that over the keyboard: what's
-     * under the finger now isn't what was tapped, and a number would go in the wrong field. Compose too has it only stop the page.
+     * The first tap of a double tap put the focus in a field, and by the second the page is on its way to have that over the keyboard: another
+     * field is under the finger, and a number would go in that one. Its release is taken, so that it presses nothing. A touch that's held or
+     * drags is no tap, and goes on.
+     *
+     * That the page has moved isn't enough. One at its foot is lowered by a line that goes from it, and somebody who taps + twice has it
+     * under the finger both times. Where it can't be told what the first was on, or that has gone since, the second counts.
      */
     private fun isASecondTapElsewhere(touch: PointerInputChange): Boolean {
         val first = lift ?: return false
         val how = currentValueOf(LocalViewConfiguration)
-        return touch.uptimeMillis - first.touch.uptimeMillis < how.doubleTapTimeoutMillis &&
-            (touch.position - first.touch.position).getDistance() < 2 * how.touchSlop &&
-            byHand.times == first.times && stands() != first.stood
+        val isSecond =
+            touch.uptimeMillis - first.touch.uptimeMillis < how.doubleTapTimeoutMillis &&
+                (touch.position - first.touch.position).getDistance() < 2 * how.touchSlop &&
+                byHand.times == first.times && stands() != first.stood
+        if (!isSecond || first.on == null || first.on == whatsAt(touch.position)?.id) return false
+        return screen()?.last { it.id == first.on } != null
     }
+
+    private fun screen() = (requireView() as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
+
+    /** What a tap there presses or puts the caret in: the innermost, and of two over one another the one that's drawn over the other. */
+    private fun whatsAt(position: Offset): SemanticsNode? {
+        val at = requireLayoutCoordinates().localToRoot(position)
+        return screen()?.last {
+            at in it.boundsInRoot && (SemanticsActions.OnClick in it.config || SemanticsActions.SetText in it.config)
+        }
+    }
+
+    private fun SemanticsNode.last(isIt: (SemanticsNode) -> Boolean): SemanticsNode? =
+        children.asReversed().firstNotNullOfOrNull { it.last(isIt) } ?: takeIf(isIt)
 
     /** A finger has come down, on this page or on another. */
     fun hold(isUnderIt: Boolean) {
@@ -352,6 +412,7 @@ private class HoldsStillNode(
         wait = null
         if (byHand.times != timesBefore) owed = null
         timesBefore = byHand.times
+        if (owed == null) roomBefore = room.height
         if (byHand.isScrollInProgress) return
         asked?.let { owed = it }
         if (!isUnderIt || !state.isScrollInProgress) return
@@ -361,27 +422,41 @@ private class HoldsStillNode(
 
     /** The last of them has gone. */
     fun letGo() {
+        // A drag has the page from then on, and there's nothing to wait for.
+        if (byHand.times != timesBefore) owed = null
         val place = owed?.whereItIs()
         if (place == null || distance(place, room) == 0f) owed = null else goOnLater()
     }
 
-    /** Not before a second tap can't come any more: it's one on what the first was on. What's asked for meanwhile takes the old place's. */
+    /**
+     * Not before a second tap can't come any more: it's one on what the first was on. Nor while the keyboard is on its way up, which has the
+     * page get shorter with each frame: a place brought over it would be behind it again. What's asked for meanwhile takes the old place's.
+     */
     private fun goOnLater() {
         wait =
             coroutineScope.launch {
                 val time = currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis
                 val from = withFrameMillis { it }
                 do {
+                    val before = room
                     val now = withFrameMillis { it }
-                } while (now - from < time)
+                } while (now - from < time || room != before)
                 wait = null
-                val place = owed?.whereItIs()
+                val place = owed
                 owed = null
-                if (place != null && byHand.times == timesBefore) bring(place)
+                if (byHand.times != timesBefore) return@launch
+                val field = focus.getFocusedRect()
+                // A field asks for all of itself first and then for its caret, and only the last is kept. And if the keyboard has come
+                // meanwhile it's for the field, whatever else was asked for since.
+                if (field != null && (room.height < roomBefore || place?.whereItIs()?.isIn(field) == true)) bring(field)
+                place?.whereItIs()?.let(::bring)
             }
     }
 
+    private fun Rect.isIn(field: Rect) = top >= field.top && bottom <= field.bottom
+
     private fun owe(place: Place) {
+        if (owed == null) roomBefore = room.height
         owed = place
         if (Fingers.areDown || wait != null) return
         // It's another page's finger that this one waits for.
@@ -443,13 +518,22 @@ private class HoldsStillNode(
 
     private fun bring(place: Rect) {
         val by = distance(place, room)
-        if (by != 0f) state.dispatchRawDelta(if (reversed) -by else by)
+        if (by == 0f) return
+        // Before it goes, since a list can be laid out by that there and then.
+        ahead += by
+        val gone = state.dispatchRawDelta(if (reversed) -by else by)
+        if (ahead != 0f) ahead -= by - if (reversed) -gone else gone
+    }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        ahead = 0f
     }
 
     private fun distance(
         place: Rect,
         room: IntSize,
     ) = Fingers.asIf(held = false) {
-        currentValueOf(LocalBringIntoViewSpec).calculateScrollDistance(place.top, place.height, room.height.toFloat())
+        val spec = currentValueOf(LocalBringIntoViewSpec)
+        spec.calculateScrollDistance(place.top - ahead, place.height, room.height.toFloat())
     }
 }

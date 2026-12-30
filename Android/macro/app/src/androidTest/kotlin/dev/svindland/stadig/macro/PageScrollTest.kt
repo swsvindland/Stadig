@@ -5,10 +5,12 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusDirection
@@ -29,6 +33,8 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -48,6 +54,7 @@ import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.pageScroll
+import dev.svindland.stadig.design.repeatingClickable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -88,7 +95,19 @@ class PageScrollTest {
     private var onTap: (Int) -> Unit = {}
     private val places = List(ROWS) { BringIntoViewRequester() }
     private val far = places[FAR]
-    private val field = FocusRequester()
+    private val fields = List(ROWS) { FocusRequester() }
+    private val field = fields[FIELD]
+
+    /** Under the last row. */
+    private var tail by mutableIntStateOf(0)
+
+    /** Whether a row goes on counting while it's held. */
+    private var repeats = false
+
+    /** Whether a row can be swiped, as the log's are, and those that were. */
+    private var swipes = false
+    private val swiped = mutableListOf<Int>()
+    private lateinit var focus: FocusManager
     private lateinit var scope: CoroutineScope
     private lateinit var state: ScrollableState
 
@@ -102,19 +121,39 @@ class PageScrollTest {
             .height(ROW.dp)
             .testTag("row.$index")
             .bringIntoViewRequester(places[index])
-            .then(if (index == FIELD) Modifier.focusRequester(field).focusable() else Modifier)
-            .clickable {
-                taps[index]++
-                step++
-                onTap(index)
-            },
+            .focusRequester(fields[index])
+            .focusable()
+            .then(
+                if (swipes) {
+                    Modifier.pointerInput(Unit) {
+                        detectHorizontalDragGestures(onDragEnd = { swiped += index }) { _, _ -> }
+                    }
+                } else {
+                    Modifier
+                },
+            ).then(
+                if (repeats) {
+                    Modifier.repeatingClickable {
+                        press(index)
+                    }
+                } else {
+                    Modifier.clickable { press(index) }
+                },
+            ),
     )
+
+    private fun press(index: Int) {
+        taps[index]++
+        step++
+        onTap(index)
+    }
 
     private fun page(
         once: Boolean = false,
         fromItsFoot: Boolean = false,
     ) {
         rule.setContent {
+            focus = LocalFocusManager.current
             scope = rememberCoroutineScope()
             val scroll = rememberScrollState().also { state = it }
             MacroTheme {
@@ -128,6 +167,7 @@ class PageScrollTest {
                         .pageScroll(scroll, fromItsFoot),
                 ) {
                     repeat(ROWS) { Row(it) }
+                    Spacer(Modifier.height(tail.dp))
                 }
             }
         }
@@ -342,6 +382,223 @@ class PageScrollTest {
             assertTrue("The far row is come to all the same", isInSight(FAR))
         }
         assertTrue("$moved of them came down where another row was", moved >= 6)
+    }
+
+    /** Two taps on one spot, as quick as a double tap. */
+    private fun tapTwice(at: Offset) {
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        repeat(2) {
+            rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+            frames(3)
+            rule.onNodeWithTag(PAGE).performTouchInput { up() }
+            frames(6)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** + twice, where the first has what was said of the number go: at its foot the page is lowered by that, and + is still under the finger. */
+    @Test
+    fun bothTapsCountOnAPageThatGetsShorter() {
+        page()
+        rule.runOnUiThread { tail = 10 }
+        rule.waitForIdle()
+        rule.runOnIdle { scope.launch { (state as ScrollState).run { scrollTo(maxValue) } } }
+        rule.waitForIdle()
+        onTap = { tail = 0 }
+        val row = rowInTheMiddle()
+        val was = top(row)
+        tapTwice(Offset(100f, was + ROW / 2))
+        assertEquals("The page has moved", was + 10, top(row), 1f)
+        assertEquals("On row $row", 2, taps[row])
+        assertEquals(2, taps.sum())
+    }
+
+    /** The list counts one row more over the first it shows, and nothing has moved. */
+    @Test
+    fun bothTapsCountWhereARowComesInAbove() {
+        var more by mutableStateOf(false)
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            val scroll = rememberLazyListState().also { state = it }
+            MacroTheme {
+                PageList(Modifier.fillMaxWidth().height(height.dp).testTag(PAGE), scroll) {
+                    if (more) item(key = "more") { Box(Modifier.fillMaxWidth().height(ROW.dp)) }
+                    items(ROWS, key = { it }) { Row(it) }
+                }
+            }
+        }
+        rule.runOnIdle { scope.launch { (state as LazyListState).scrollToItem(5) } }
+        rule.waitForIdle()
+        onTap = { more = true }
+        tapTwice(Offset(100f, 3f * ROW + ROW / 2))
+        assertEquals("The one over the first is counted", 6, (state as LazyListState).firstVisibleItemIndex)
+        assertEquals("On row 8", 2, taps[8])
+        assertEquals(2, taps.sum())
+    }
+
+    /** After a tap that has the page move, a touch in the same place that's held or drags is no second half of a double tap. */
+    private fun touchWhereAnotherRowHasCome(): Int {
+        page()
+        onTap = { if (it == FIELD) scope.launch { far.bringIntoView() } }
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        val at = Offset(100f, top(FIELD) + ROW / 2)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        frames(5)
+        val row = (0 until ROWS).single { at.y >= top(it) && at.y < top(it) + ROW }
+        assertNotEquals("Another row is there", FIELD, row)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+        return row
+    }
+
+    @Test
+    fun aSecondTouchThatsHeldRepeats() {
+        repeats = true
+        val row = touchWhereAnotherRowHasCome()
+        frames(120)
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("Row $row was held for two seconds: ${taps[row]}", taps[row] >= 3)
+    }
+
+    /** It's let go of on its way, and flung. */
+    @Test
+    fun aSecondTouchThatDragsHasThePage() {
+        val _ = touchWhereAnotherRowHasCome()
+        val from = top(0)
+        repeat(6) {
+            rule.onNodeWithTag(PAGE).performTouchInput { moveBy(Offset(0f, -20f)) }
+            frames(1)
+        }
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("From $from to ${top(0)}: on by itself, past the finger's 120", top(0) < from - 130)
+        assertEquals("And only the first was a tap", 1, taps.sum())
+    }
+
+    /** A row that's swiped does what that does as it's let go of, and nothing if the release is taken from it. */
+    @Test
+    fun aSecondTouchThatSwipesARowIsOne() {
+        swipes = true
+        val row = touchWhereAnotherRowHasCome()
+        repeat(6) {
+            rule.onNodeWithTag(PAGE).performTouchInput { moveBy(Offset(20f, 0f)) }
+            frames(1)
+        }
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("Swiped", listOf(row), swiped)
+        assertEquals("And only the first was a tap", 1, taps.sum())
+    }
+
+    /** There's nothing to wait for after a drag, and what's asked for next is gone to. */
+    @Test
+    fun whatsAskedForAfterADragIsGoneTo() {
+        page()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { scope.launch { far.bringIntoView() } }
+        frames(5)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(center) }
+        repeat(4) {
+            rule.onNodeWithTag(PAGE).performTouchInput { moveBy(Offset(0f, 20f)) }
+            frames(1)
+        }
+        // Held still before it's let go of, so it isn't flung.
+        frames(10)
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        frames(2)
+        rule.runOnIdle { scope.launch { places[ROWS - 1].bringIntoView() } }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue(isInSight(ROWS - 1))
+    }
+
+    /**
+     * The keyboard takes a step of [steps] in each frame, all of them in one go. On a phone the page goes on after one frame is laid out,
+     * and the keyboard takes its next step before the next is. Between two calls a test would lay the page out once more.
+     */
+    private fun keyboardAsOnAPhone(steps: List<Int>) =
+        rule.runOnUiThread {
+            for (by in steps) {
+                height -= by
+                Snapshot.sendApplyNotifications()
+                rule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+    /**
+     * A field that's tapped on the way, whose keyboard begins to come so many frames after the lift. The page is still waiting then, or
+     * just goes on, or is there. A field that's whole at the page's foot, one that's cut there, one that asks for its caret as well, and one
+     * whose tap has something over it asked for, as when the number before was refused.
+     */
+    @Test
+    fun aFieldTappedOnTheWayEndsOverItsKeyboard() {
+        page()
+        val behind = mutableListOf<String>()
+        for (which in listOf("whole", "cut", "cut, with a caret", "whole, with another")) {
+            onTap = {
+                fields[it].requestFocus()
+                if ("caret" in which) scope.launch { places[it].bringIntoView(Rect(0f, 4f, 1f, 16f)) }
+                if ("another" in which) scope.launch { places[it - 3].bringIntoView() }
+            }
+            for (start in 0..24) {
+                rule.runOnUiThread { height = HEIGHT }
+                // One that has the focus already asks for nothing.
+                rule.runOnIdle { focus.clearFocus() }
+                rule.runOnIdle { scope.launch { (state as ScrollState).scrollTo(0) } }
+                rule.waitForIdle()
+                rule.letADoubleTapPass()
+                rule.mainClock.autoAdvance = false
+                rule.runOnIdle { scope.launch { far.bringIntoView() } }
+                frames(4)
+                val whole = (0 until ROWS).last(::isInSight)
+                val row = if ("whole" in which) whole else whole + 1
+                val at = (top(row) + minOf(top(row) + ROW, HEIGHT.toFloat())) / 2
+                rule.onNodeWithTag(PAGE).performTouchInput { down(Offset(100f, at)) }
+                frames(3)
+                rule.onNodeWithTag(PAGE).performTouchInput { up() }
+                keyboardAsOnAPhone(List(start) { 0 } + SLOW_KEYBOARD + List(40) { 0 })
+                rule.mainClock.autoAdvance = true
+                rule.waitForIdle()
+                rule.onNodeWithTag("row.$row").assertIsFocused()
+                if (!isInSight(row)) behind += "$which, $start"
+            }
+        }
+        assertEquals("Behind the keyboard, so many frames after the lift", emptyList<String>(), behind)
+    }
+
+    /**
+     * What's under a field can be asked for with it, and the keyboard is half way up when a double tap's time is over. The page follows the
+     * field from then on, and nothing else: it goes on only once it's known how much room there is, and both fit in that.
+     */
+    @Test
+    fun whatsUnderTheFieldComesOverTheKeyboardToo() {
+        page()
+        onTap = {
+            fields[it].requestFocus()
+            scope.launch { places[it + 1].bringIntoView() }
+        }
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { scope.launch { far.bringIntoView() } }
+        frames(4)
+        val row = (0 until ROWS).last(::isInSight)
+        rule.onNodeWithTag(PAGE).performTouchInput { down(Offset(100f, top(row) + ROW / 2)) }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performTouchInput { up() }
+        keyboardAsOnAPhone(List(10) { 0 } + SLOW_KEYBOARD + List(40) { 0 })
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("row.$row").assertIsFocused()
+        assertTrue("The field", isInSight(row))
+        assertTrue("And what's under it", isInSight(row + 1))
     }
 
     /**
@@ -733,5 +990,8 @@ class PageScrollTest {
 
         /** What the keyboard takes in each frame of its way up. */
         val KEYBOARD = listOf(4, 12, 24, 36, 44, 40, 30, 20, 12, 6, 3, 1)
+
+        /** As long as Android's own takes. */
+        val SLOW_KEYBOARD = listOf(2, 6, 12, 18, 24, 28, 28, 26, 22, 18, 14, 12, 9, 6, 4, 2, 1)
     }
 }
