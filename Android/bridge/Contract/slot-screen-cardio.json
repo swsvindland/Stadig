@@ -1,0 +1,43 @@
+{
+  "slot" : {
+    "aside" : false,
+    "canSwap" : false,
+    "dayName" : "Upper A",
+    "exerciseID" : "bike-zone-2",
+    "facts" : {
+      "aliases" : [
+
+      ],
+      "eachSetSeconds" : 1200,
+      "helps" : [
+        "Hips"
+      ],
+      "joints" : [
+
+      ],
+      "oneSide" : false
+    },
+    "kindLine" : "Bike · Conditioning",
+    "lift" : false,
+    "moreSwaps" : false,
+    "name" : "Bike",
+    "partners" : [
+
+    ],
+    "reason" : "Cardio for the engine, after the lifting.",
+    "refit" : {
+      "blocks" : [
+
+      ],
+      "overflow" : [
+
+      ]
+    },
+    "swaps" : [
+
+    ],
+    "weeks" : [
+
+    ]
+  }
+}

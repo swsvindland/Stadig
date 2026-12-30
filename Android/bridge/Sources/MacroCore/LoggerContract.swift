@@ -38,6 +38,8 @@ struct MacroLoggerScreen: Codable, Equatable {
     var groups: [MacroLoggerGroup]
     /// Whether something's typed that nothing was found for.
     var noMatches: Bool
+    /// Whether the packaged foods are among those searched. Without them a food that isn't listed may be one.
+    var packagedFoods: Bool
     /// What the words might be going on to be, best first. A tap on one types it.
     var completions: [String]
     /// What quick add opens with, when what's typed is calories.

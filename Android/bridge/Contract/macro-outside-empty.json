@@ -1,0 +1,72 @@
+{
+  "reminders" : {
+    "doses" : [
+
+    ],
+    "fast" : [
+
+    ],
+    "open" : [
+
+    ]
+  },
+  "revision" : 0,
+  "widgets" : {
+    "after" : {
+      "counted" : "eaten",
+      "eaten" : 0,
+      "kcal" : 0,
+      "kind" : "eaten",
+      "macros" : [
+        {
+          "grams" : 0,
+          "key" : "protein",
+          "kind" : "eaten"
+        }
+      ],
+      "weighed" : false
+    },
+    "fast" : [
+
+    ],
+    "today" : {
+      "day" : "2026-12-14",
+      "readings" : [
+        {
+          "counted" : "eaten",
+          "eaten" : 0,
+          "kcal" : 0,
+          "kind" : "eaten",
+          "macros" : [
+            {
+              "grams" : 0,
+              "key" : "protein",
+              "kind" : "eaten"
+            }
+          ],
+          "weighed" : false
+        }
+      ]
+    },
+    "tomorrow" : {
+      "day" : "2026-12-15",
+      "readings" : [
+        {
+          "counted" : "eaten",
+          "eaten" : 0,
+          "kcal" : 0,
+          "kind" : "eaten",
+          "macros" : [
+            {
+              "grams" : 0,
+              "key" : "protein",
+              "kind" : "eaten"
+            }
+          ],
+          "weighed" : false
+        }
+      ]
+    },
+    "tracksMealTiming" : false
+  }
+}

@@ -295,6 +295,20 @@ extension LiftCoreSuites {
             #expect(screen.week.filter(\.isToday).map(\.day) == ["2026-10-19"])
         }
 
+        /// A rest day with a trip from tomorrow: the next day is the first after it, and none is named when that's more than a week away.
+        @Test(arguments: [(23, "2026-10-24"), (30, nil)] as [(Int, String?)])
+        func aRestDayBeforeATripSkipsIt(last: Int, next: String?) throws {
+            let folder = try Self.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Self.seeded(in: folder) { app in
+                let trip = LifeModePeriod(
+                    kind: .vacation, start: Day(year: 2026, month: 10, day: 22), end: Day(year: 2026, month: 10, day: last), createdBy: .liftTrack,
+                    updatedAt: Self.noonDate)
+                try app.database.save([LifeModeRecord(trip)])
+            }
+            #expect(try Self.today(app, Self.wednesday).note == TodayNote(kind: "restDay", nextDay: next, text: nil))
+        }
+
         @Test func theWeekFollowsTheZonePassedIn() throws {
             let app = try Self.onboarded()
             let oslo = try Self.today(app, Self.sundayNight, Self.oslo)

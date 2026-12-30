@@ -5,15 +5,16 @@ import LiftEngine
 import SystemCore
 import SystemRecords
 
-// What a tap on Plan, or on an exercise's page, saves at once: a lift swapped for the rest of the block, an exercise set aside, an
-// injury's say about one, "Prioritise automatically", and the assessment for someone who has none. What each makes is LiftEngine's
-// (`Mesocycle.swapping`, `LiftSettings.settingAside`, `LifeModePeriod.togglingOverride`), as iOS's app model calls it.
+// What a tap on Plan, on Program or on an exercise's page saves at once: a lift swapped for the rest of the block, one put back, an
+// exercise set aside, an injury's say about one, "Prioritise automatically", and the assessment for someone who has none. What each makes
+// is LiftEngine's (`Mesocycle.swapping` and `puttingBack`, `LiftSettings.settingAside`, `LifeModePeriod.togglingOverride`), as iOS's app
+// model calls it. iOS has no Undo for a swap.
 //
 // Each answer says what should be true, not what to flip, so the same one twice changes nothing the second time. The page that was tapped
 // can be behind: a swap in a block, day or slot that has gone is refused, and so is a say about an injury that has gone or is over.
 
 extension LiftApp {
-    private enum PlanAction: String { case swap, prioritise, startAssessment, setAside, allowBack, ruleOut, allow }
+    private enum PlanAction: String { case swap, unswap, prioritise, startAssessment, setAside, allowBack, ruleOut, allow }
 
     /// A tap that writes (a `PlanAnswer`), as `BridgeJSON` of the `AppStatus` after it. One that changes nothing saves nothing, and
     /// answers the status as it is.
@@ -26,6 +27,7 @@ extension LiftApp {
         // Nothing is read again after a save, as for a tap on Today.
         switch action {
         case .swap: try swapForTheBlock(request, state, moment)
+        case .unswap: try putBack(request, state, moment)
         case .prioritise:
             guard let on = request.on else { throw .invalidRequest("Prioritise says on or off") }
             var settings = state.settings
@@ -63,13 +65,56 @@ extension LiftApp {
         // A block only takes on what the library knows how to plan.
         guard catalog[exercise.id] != nil else { throw .invalidRequest("No exercise '\(exercise.id)'") }
         let stored = state.mesocycles.first { $0.id == blockID }
+        let slot = stored?.days.first { $0.id == dayID }?.slots.first { $0.id == slotID }
         // The block has been rebuilt since, as when a swap that failed is tried again later: answered as done, it would leave the person
         // with a lift they think they swapped out.
-        guard let stored, stored.days.contains(where: { $0.id == dayID && $0.blocks.contains { $0.slots.contains { $0.id == slotID } } })
-        else { throw .invalidRequest("No slot '\(slotID)' in the block any more") }
+        guard let stored, let slot else { throw .invalidRequest("No slot '\(slotID)' in the block any more") }
         guard var block = stored.swapping(slot: slotID, day: dayID, to: exercise.id, catalog: catalog) else { return }
         block.updatedAt = moment.now
         try save([block])
+        lastSwapped.hold(LastSwapped.Held(mesocycleID: blockID, dayID: dayID, slot: slot, to: exercise.id))
+    }
+
+    /// The swaps for the block made here lately, each with its slot as it was, for their Undo: in memory, as what was deleted is. Swapping
+    /// back would say "You swapped this in for …" of the lift that was there all along.
+    struct LastSwapped {
+        static let most = 8
+
+        struct Held {
+            var mesocycleID: UUID
+            var dayID: UUID
+            /// As it was before.
+            var slot: SlotPlan
+            /// The exercise that took its place.
+            var to: String
+
+            func isOf(_ slotID: UUID, _ exerciseID: String) -> Bool { slot.id == slotID && to == exerciseID }
+        }
+
+        /// Oldest first.
+        private(set) var held: [Held] = []
+
+        mutating func hold(_ swap: Held) {
+            forget(swap.slot.id, swap.to)
+            held.append(swap)
+            if held.count > Self.most { held.removeFirst() }
+        }
+
+        mutating func forget(_ slotID: UUID, _ exerciseID: String) { held.removeAll { $0.isOf(slotID, exerciseID) } }
+    }
+
+    /// A swap's Undo: the slot as it was, while it still holds what that swap put there. With nothing held, or something else there by now,
+    /// nothing is saved, and nothing's wrong: a second Undo finds it so.
+    private func putBack(_ request: PlanAnswer, _ state: ReadState, _ moment: Moment) throws(LiftCoreError) {
+        let (blockID, dayID) = (try Self.id(request.mesocycleID, "block"), try Self.id(request.dayID, "day"))
+        let slotID = try Self.id(request.slotID, "slot")
+        let exercise = try exercise(request)
+        guard let swap = lastSwapped.held.first(where: { $0.mesocycleID == blockID && $0.dayID == dayID && $0.isOf(slotID, exercise.id) }),
+            var block = state.mesocycles.first(where: { $0.id == blockID })?.puttingBack(swap.slot, day: dayID, takingOut: exercise.id)
+        else { return }
+        block.updatedAt = moment.now
+        try save([block])
+        lastSwapped.forget(slotID, exercise.id)
     }
 
     /// The settings as changed, unless nothing has. Nobody has any to change before they've set up.

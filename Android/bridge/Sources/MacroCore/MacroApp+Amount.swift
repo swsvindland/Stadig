@@ -71,9 +71,24 @@ extension MacroApp {
                 return notSaved(draft.food.map { [$0.name] } ?? [], moment)
             }
             let date = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
-            return try log(FoodEntries.entry(for: food, count: count, unit: unit, source: source, date: date), record: record, records, moment)
+            let entry = FoodEntries.entry(for: food, count: count, unit: unit, source: source, date: date)
+            var receipt = try log(entry, record: record, records, moment)
+            if source == .barcode, receipt.kind == MacroReceiptKind.logged.rawValue {
+                receipt.dayLeft = left(on: day, moment)
+                receipt.status = status(moment)
+            }
+            return receipt
         }
         return BridgeJSON.string(receipt)
+    }
+
+    /// The calories left of a day as the line over the logger's search has them. Nil without a target, and when it can't be worked out: the
+    /// food has been logged by then, and that's what has to be said.
+    private func left(on day: Day, _ moment: Moment) -> Int? {
+        guard let (records, analysed) = try? analysed(at: moment) else { return nil }
+        let line = TypingSummary(
+            targets: records.targets(on: day, analysed.analysis, moment), counted: records.intake(on: day, moment).counted, adding: nil)
+        return line.reading == .left ? line.now : nil
     }
 
     /// What a quick add comes to as it's typed (a `MacroQuickAdd`), as `BridgeJSON` of a `MacroQuickAddScreen`.

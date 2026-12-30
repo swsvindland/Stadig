@@ -20,7 +20,8 @@ class MacroPageReaderTest {
     private val answers = ArrayDeque<CompletableDeferred<BridgeResult<String>>>()
 
     private fun TestScope.reader(): MacroPageReader<String> {
-        fake.statusAnswers += BridgeResult.Ok(MacroAppStatus(true, revision = 1, analysis = 1, today = "2026-12-16"))
+        fake.statusAnswers +=
+            BridgeResult.Ok(MacroAppStatus(true, revision = 1, analysis = 1, today = "2026-12-16", supplements = false))
         val model = MacroAppModel(fake, { 7L }, MutableStateFlow("Europe/Oslo"), {}, backgroundScope)
         return MacroPageReader(backgroundScope, model) {
             CompletableDeferred<BridgeResult<String>>().also(answers::add).await()

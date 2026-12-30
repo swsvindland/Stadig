@@ -1,0 +1,181 @@
+{
+  "actions" : [
+
+  ],
+  "assessment" : {
+    "canFinishEarly" : false,
+    "complete" : false,
+    "learned" : [
+      "Nothing yet: your first session sets the starting point for every exercise."
+    ],
+    "note" : "Assessment week 1: for anything new, pick a weight you think you can do for the reps shown, and rate it. The next set adjusts.",
+    "progress" : 0.25,
+    "totalWeeks" : 4,
+    "week" : 1
+  },
+  "banners" : [
+
+  ],
+  "declared" : [
+
+  ],
+  "hasBlock" : true,
+  "logged" : [
+
+  ],
+  "note" : {
+    "kind" : "restDay",
+    "nextDay" : "2026-12-17"
+  },
+  "quests" : [
+    {
+      "detail" : "Steps have averaged 3,000 a day over the last week; the aim is 6,500.",
+      "id" : "lift-2026-12-16-walk",
+      "minutes" : 35,
+      "moved" : false,
+      "title" : "35-minute walk"
+    }
+  ],
+  "reentry" : false,
+  "scores" : [
+    {
+      "label" : "Strength",
+      "stat" : "strength",
+      "trend" : "notEnoughData"
+    },
+    {
+      "label" : "Endurance",
+      "score" : 67,
+      "stat" : "endurance",
+      "trend" : "notEnoughData"
+    },
+    {
+      "label" : "Agility",
+      "stat" : "agility",
+      "trend" : "notEnoughData"
+    },
+    {
+      "label" : "Discipline",
+      "stat" : "discipline",
+      "trend" : "notEnoughData"
+    }
+  ],
+  "session" : {
+    "checkIn" : false,
+    "exerciseCount" : 4,
+    "liftNames" : [
+      "bench press",
+      "row",
+      "overhead press"
+    ],
+    "minutes" : 45,
+    "moreLifts" : 0,
+    "sessionCount" : 4,
+    "sets" : 9,
+    "shorterLifts" : [
+      {
+        "liftNames" : [
+          "bench press",
+          "row"
+        ],
+        "moreLifts" : 1
+      },
+      {
+        "liftNames" : [
+          "bench press"
+        ],
+        "moreLifts" : 2
+      }
+    ],
+    "stage" : "assessment",
+    "title" : "Upper A"
+  },
+  "shortOnTime" : [
+    30
+  ],
+  "steps" : {
+    "aim" : 6500,
+    "onTrack" : false,
+    "reason" : "About 8,000 a day is where the health benefit of walking starts to level off. Your usual is 6,200, so the aim rises about 1,000 a week.",
+    "recent" : 3000,
+    "short" : 3500,
+    "target" : 8000,
+    "today" : 3000,
+    "week" : [
+      {
+        "count" : 3000,
+        "day" : "2026-12-09"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-10"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-11"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-12"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-13"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-14"
+      },
+      {
+        "count" : 3000,
+        "day" : "2026-12-15"
+      }
+    ]
+  },
+  "stepsPending" : false,
+  "today" : "2026-12-16",
+  "week" : [
+    {
+      "day" : "2026-12-14",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-15",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-16",
+      "isToday" : true,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-17",
+      "isToday" : false,
+      "planned" : true,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-18",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-19",
+      "isToday" : false,
+      "planned" : true,
+      "trained" : false
+    },
+    {
+      "day" : "2026-12-20",
+      "isToday" : false,
+      "planned" : false,
+      "trained" : false
+    }
+  ]
+}

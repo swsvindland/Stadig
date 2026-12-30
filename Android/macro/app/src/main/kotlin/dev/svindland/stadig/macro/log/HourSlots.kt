@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,15 +71,16 @@ internal fun HourSlots(
         Grid(hours, if (large) ACROSS_LARGE else ACROSS, selection, format, focus, onAdd, modifier)
         return
     }
-    Row(
+    // What has no room beside the others goes under them, each at least as wide as its words: "10 AM" on one line at any size.
+    FlowRow(
         modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GAP),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         // Each hour says "Log at" for itself.
         Eyebrow(stringResource(R.string.log_add_at), Modifier.clearAndSetSemantics {})
         for (hour in hours.offered) Slot(hour, selection, format, focus, onAdd, Modifier.weight(1f))
-        // As wide as its word, so that "10 AM" has a line on the narrowest phone.
+        // No wider than its word, so that all of them are beside each other on the narrowest phone.
         if (hours.more) {
             val more = stringResource(R.string.log_more_hours)
             Words(stringResource(R.string.log_more), "log.moreHours", { unfolded = true }, spoken = more)

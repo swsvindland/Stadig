@@ -38,6 +38,66 @@
     "percent" : 92,
     "share" : 0.92
   },
+  "mealTiming" : {
+    "advice" : {
+      "detail" : "Muscle answers each meal's protein for a few hours.",
+      "kind" : "proteinMeals",
+      "title" : "Spread protein over more meals"
+    },
+    "bands" : [
+      {
+        "band" : "close",
+        "count" : 1,
+        "label" : "Under 2 h",
+        "share" : 0.125
+      },
+      {
+        "band" : "spaced",
+        "count" : 7,
+        "label" : "3–5 h",
+        "share" : 0.875
+      }
+    ],
+    "fasts" : [
+      {
+        "day" : "2026-12-06",
+        "goal" : {
+          "days" : 2,
+          "hours" : 48
+        },
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        "lasted" : {
+          "days" : 2,
+          "hours" : 4
+        },
+        "reached" : true,
+        "start" : {
+          "millis" : 1796600000000,
+          "onToday" : false
+        }
+      }
+    ],
+    "gap" : {
+      "hours" : 3,
+      "minutes" : 50
+    },
+    "isAfterBed" : true,
+    "mealsADay" : "3.4",
+    "overnight" : {
+      "hours" : 12,
+      "minutes" : 30
+    },
+    "proteinGrams" : 35,
+    "proteinMeals" : "2.6",
+    "ready" : true,
+    "toBed" : {
+      "minutes" : 40
+    },
+    "window" : {
+      "hours" : 10,
+      "minutes" : 5
+    }
+  },
   "nutrients" : {
     "count" : 27,
     "days" : 7,

@@ -37,11 +37,13 @@ Scripts/build.sh android-doctor [build|phone]  # check the Android toolchain and
 Scripts/build.sh android-setup      # after installing the NDK: link the Swift SDK for Android to it
 Scripts/build.sh android-packages|android-test [Package]  # the shared packages for every Android ABI; their tests on an emulator
 Scripts/build.sh android-build|android-lint   # Gradle: allowed groups, debug build, JVM tests and Lint; Lint and ktlint
-Scripts/build.sh android-connected [:module]  # the device tests (:sharing, :swift, :macro:swift, :lift:app, :macro:app) on this checkout's phone emulator, booted if needed and left running; fails when a module ran no tests
+Scripts/build.sh android-connected [lift|macro|:module]  # the device tests (:sharing, :alerts, :health, :swift and :lift:app are lift's, :macro:swift and :macro:app macro's) on this checkout's phone emulator, booted if needed and left running; fails when a module ran no tests
 Scripts/build.sh android-bridge-test         # the bridge's Swift tests (Android/bridge), on this Mac
 Scripts/build.sh android-gradle <task>...    # any Gradle task in Android/, with the SDK and JDK the scripts find
 Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook, WAIT=<seconds before the shot>; the emulator holds a size to three times its own, docs/android.md says how)
+Scripts/build.sh android-family     # both debug apps together on the phone emulator: who reads whose shared files (it removes both afterwards)
 Scripts/build.sh android-size       # Stadig Lift's release bundles: each ABI's download size and the Swift's share
+Scripts/build.sh android-start-times  # Stadig Lift's release build on the phone emulator: cold starts with and without Stadig Macro, a reading of it, memory (it removes both apps afterwards; STARTS=20 for more than ten)
 Scripts/build.sh android-sqlite-check  # the committed SQLite source is the pinned version's, byte for byte, with nothing beside it (CI runs it)
 Scripts/build.sh all                # lint, every package's tests, every app build
 Scripts/build.sh prune              # delete the simulators, /tmp builds and Android emulators and AVDs of worktrees since removed (DRY_RUN=1 lists them)

@@ -41,6 +41,14 @@ struct FoodSearch {
         hasCatalog = !catalog.sources.isEmpty
     }
 
+    /// One over another `catalog`. Nothing found in the one before goes with it: the person's foods are made again when they're next needed,
+    /// with those that only the new one has a name for.
+    func over(_ catalog: FoodCatalog) -> FoodSearch {
+        var search = FoodSearch(catalog: catalog)
+        search.beforeSearch = beforeSearch
+        return search
+    }
+
     /// Food was logged, changed, deleted or eaten, or one of the person's own foods, stars or corrections has changed: the person's foods
     /// are made again when they're next needed.
     mutating func logChanged() { isDue = true }

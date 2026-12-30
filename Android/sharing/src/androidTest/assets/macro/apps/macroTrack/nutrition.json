@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "writtenBy": "macroTrack",
+  "writtenAt": 1796083200000,
+  "payload": {
+    "phase": {
+      "kind": "cut",
+      "ratePerWeek": -0.005,
+      "plannedWeeks": 11,
+      "start": "2026-12-01",
+      "source": "macroTrack"
+    },
+    "upcoming": [],
+    "maintenanceKcal": 2600,
+    "days": [],
+    "updated": 1796083200000
+  }
+}

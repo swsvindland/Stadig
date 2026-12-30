@@ -29,7 +29,7 @@ struct PhoneScreensTests {
         let monday = m.block.start.startOfWeek.adding(weeks: 1)
         let records = [session(m, index: 0, on: monday), session(m, index: 1, on: monday.adding(days: 1))]
         let thursday = monday.adding(days: 3)
-        let next = Analyst.nextSession(m, sessions: records, profile: profile, today: thursday)
+        let next = Analyst.nextSession(m, sessions: records, profile: profile, vacations: [], today: thursday)
         let rows = ThisWeek.sessions(next: next, records: records, trainingDays: profile.schedule.trainingDays, today: thursday)
         #expect(rows.map(\.day) == [monday, monday.adding(days: 1), thursday, thursday.adding(days: 1)])
         #expect(rows.map(\.state) == [.done, .done, .today, .planned])
@@ -40,13 +40,13 @@ struct PhoneScreensTests {
 
         // On Wednesday, a rest day, Thursday's is next and nothing is today's.
         let wednesday = monday.adding(days: 2)
-        let restDay = Analyst.nextSession(m, sessions: records, profile: profile, today: wednesday)
+        let restDay = Analyst.nextSession(m, sessions: records, profile: profile, vacations: [], today: wednesday)
         let fromWednesday = ThisWeek.sessions(next: restDay, records: records, trainingDays: profile.schedule.trainingDays, today: wednesday)
         #expect(fromWednesday.map(\.state) == [.done, .done, .planned, .planned])
 
         // Today's done: it's listed done, and the plan goes on from tomorrow.
         let doneToday = records + [session(m, index: 2, on: thursday)]
-        let after = Analyst.nextSession(m, sessions: doneToday, profile: profile, today: thursday)
+        let after = Analyst.nextSession(m, sessions: doneToday, profile: profile, vacations: [], today: thursday)
         let rest = ThisWeek.sessions(next: after, records: doneToday, trainingDays: profile.schedule.trainingDays, today: thursday)
         #expect(rest.map(\.state) == [.done, .done, .done, .planned])
         #expect(rest.last?.day == thursday.adding(days: 1))
@@ -62,7 +62,7 @@ struct PhoneScreensTests {
         let m = ProgramGenerator.generate(Fixture.input(profile))
         // Nothing done by Friday: only Friday is left of the four.
         let friday = m.block.start.startOfWeek.adding(weeks: 1).adding(days: 4)
-        let next = Analyst.nextSession(m, sessions: [], profile: profile, today: friday)
+        let next = Analyst.nextSession(m, sessions: [], profile: profile, vacations: [], today: friday)
         let rows = ThisWeek.sessions(next: next, records: [], trainingDays: profile.schedule.trainingDays, today: friday)
         #expect(rows.map(\.day) == [friday])
         #expect(rows.first?.title == m.days[0].name)

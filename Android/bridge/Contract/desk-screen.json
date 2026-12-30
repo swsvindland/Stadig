@@ -1,0 +1,337 @@
+{
+  "desk" : {
+    "days" : [
+      {
+        "cardio" : [
+          {
+            "name" : "Bike",
+            "short" : "20 min",
+            "slotID" : "0D6B8A3E-7F51-4C29-A4E6-C85D1B9F2073",
+            "summary" : "20 min · steady"
+          }
+        ],
+        "dayID" : "3E1B7D90-64AF-4C28-B5D3-7F9A0C8E2B16",
+        "extras" : [
+          {
+            "label" : "Mobility",
+            "optional" : true,
+            "slots" : [
+              {
+                "name" : "Couch Stretch",
+                "slotID" : "B31C7F92-4E8A-4D05-96B7-2F5E0A6D8C41"
+              }
+            ]
+          }
+        ],
+        "lifts" : 2,
+        "minutes" : 57,
+        "mobilityMinutes" : 8,
+        "name" : "Upper A",
+        "next" : "today",
+        "nextMinutes" : 55,
+        "rows" : [
+          {
+            "aside" : false,
+            "bars" : [
+              0.75,
+              0.75,
+              1,
+              1,
+              0.5
+            ],
+            "cells" : [
+              {
+                "change" : {
+                  "more" : false,
+                  "same" : true
+                },
+                "load" : {
+                  "amount" : 70,
+                  "kind" : "external",
+                  "unit" : "kg"
+                },
+                "ratings" : [
+                  "green",
+                  "orange",
+                  "red"
+                ],
+                "reps" : "7",
+                "sets" : 3,
+                "share" : 0.765,
+                "state" : "done"
+              },
+              {
+                "change" : {
+                  "amount" : {
+                    "amount" : 2.5,
+                    "kind" : "external",
+                    "unit" : "kg"
+                  },
+                  "more" : true,
+                  "same" : false
+                },
+                "load" : {
+                  "amount" : 72.5,
+                  "kind" : "external",
+                  "unit" : "kg"
+                },
+                "ratings" : [
+
+                ],
+                "reps" : "7",
+                "sets" : 3,
+                "share" : 0.7925,
+                "state" : "next"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "5–8",
+                "sets" : 4,
+                "state" : "planned"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "5–8",
+                "sets" : 4,
+                "state" : "planned"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "5–8",
+                "sets" : 2,
+                "state" : "planned"
+              }
+            ],
+            "estimate" : {
+              "amount" : 91.5,
+              "kind" : "external",
+              "unit" : "kg"
+            },
+            "exerciseID" : "barbell-bench-press",
+            "name" : "Barbell Bench Press",
+            "pair" : "A",
+            "score" : 54,
+            "slotID" : "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092"
+          },
+          {
+            "aside" : true,
+            "bars" : [
+              1,
+              1,
+              1,
+              1,
+              0.67
+            ],
+            "cells" : [
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "12–20",
+                "sets" : 0,
+                "state" : "missed"
+              },
+              {
+                "change" : {
+                  "amount" : {
+                    "amount" : 1,
+                    "kind" : "external",
+                    "unit" : "kg"
+                  },
+                  "more" : false,
+                  "same" : false
+                },
+                "load" : {
+                  "amount" : 8,
+                  "kind" : "perHand",
+                  "unit" : "kg"
+                },
+                "ratings" : [
+
+                ],
+                "reps" : "14",
+                "sets" : 3,
+                "state" : "next"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "12–20",
+                "sets" : 3,
+                "state" : "planned",
+                "style" : "Rest-pause",
+                "styleTag" : "pause"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "12–20",
+                "sets" : 3,
+                "state" : "planned",
+                "style" : "Drop set",
+                "styleTag" : "drop"
+              },
+              {
+                "ratings" : [
+
+                ],
+                "reps" : "1",
+                "seconds" : 45,
+                "sets" : 2,
+                "state" : "planned"
+              }
+            ],
+            "exerciseID" : "db-lateral-raise",
+            "name" : "Dumbbell Lateral Raise",
+            "slotID" : "E72F4B08-3C6D-4A95-8E1B-9F0D7A2C5B34"
+          }
+        ],
+        "weeks" : [
+          {
+            "done" : "2026-12-07",
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : true
+          },
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          }
+        ],
+        "workSets" : 6
+      },
+      {
+        "cardio" : [
+
+        ],
+        "dayID" : "A6D50C3F-9E72-4B81-8F14-D03B5E7C9A28",
+        "extras" : [
+
+        ],
+        "lifts" : 0,
+        "minutes" : 25,
+        "name" : "Lower A",
+        "rows" : [
+
+        ],
+        "weeks" : [
+          {
+            "missed" : true,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          },
+          {
+            "missed" : false,
+            "next" : false
+          }
+        ],
+        "workSets" : 0
+      }
+    ],
+    "deloadReason" : "Your vacation lands near the planned deload, so it becomes the deload.",
+    "editable" : true,
+    "end" : "2027-01-10",
+    "headline" : "Conditioning first: your engine lags your lifts.",
+    "heat" : {
+      "exerciseID" : "sauna",
+      "minutes" : 10,
+      "name" : "Sauna"
+    },
+    "kind" : "Training block",
+    "mesocycleID" : "8F4C2A17-5B9E-4D36-9C81-2A7E6F0B3D54",
+    "minutes" : 60,
+    "order" : [
+      "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092",
+      "E72F4B08-3C6D-4A95-8E1B-9F0D7A2C5B34",
+      "0D6B8A3E-7F51-4C29-A4E6-C85D1B9F2073",
+      "B31C7F92-4E8A-4D05-96B7-2F5E0A6D8C41"
+    ],
+    "split" : "Upper \/ lower",
+    "start" : "2026-12-07",
+    "weeks" : [
+      {
+        "current" : false,
+        "done" : true,
+        "end" : "2026-12-13",
+        "kind" : "week",
+        "load" : 0.64,
+        "number" : 1,
+        "start" : "2026-12-07",
+        "state" : "done"
+      },
+      {
+        "current" : true,
+        "done" : false,
+        "end" : "2026-12-20",
+        "kind" : "week",
+        "load" : 0.76,
+        "number" : 2,
+        "start" : "2026-12-14",
+        "state" : "now"
+      },
+      {
+        "current" : false,
+        "done" : false,
+        "end" : "2026-12-27",
+        "kind" : "week",
+        "load" : 0.88,
+        "number" : 3,
+        "start" : "2026-12-21"
+      },
+      {
+        "current" : false,
+        "done" : false,
+        "end" : "2027-01-03",
+        "kind" : "week",
+        "load" : 1,
+        "number" : 4,
+        "start" : "2026-12-28",
+        "state" : "heaviest"
+      },
+      {
+        "current" : false,
+        "done" : false,
+        "end" : "2027-01-10",
+        "kind" : "deload",
+        "load" : 0.46,
+        "start" : "2027-01-04",
+        "state" : "deload"
+      }
+    ]
+  },
+  "hasNext" : true,
+  "kind" : "this",
+  "nextPlanned" : false,
+  "offersNextBlock" : true,
+  "selected" : "5C9D2E71-0A8B-4F63-B7E4-1D6A3C5F8092"
+}

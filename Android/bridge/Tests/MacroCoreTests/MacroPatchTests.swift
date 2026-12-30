@@ -372,6 +372,59 @@ extension MacroCoreSuites {
             #expect(app.analysed?.analysis?.targets.kcal == 2_100)
         }
 
+        /// A dose, a glass, a supplement and a fast: each tap's answer comes without the store being read, and what's held is what a new
+        /// launch would read. Two of a kind at one moment come out in the same order.
+        @Test func whatsTrackedIsKeptInStepToo() throws {
+            typealias Hand = HandTrackers
+            try onDisk([HandLog.food("Eggs", 210, at: HandLog.at(8))]) { app, fresh in
+                var now = HandLog.now
+                func step(_ what: String, _ write: (Int64) throws -> Void) throws {
+                    now += 61_000
+                    let before = try HandLog.settle(app, at: now - 60_000)
+                    app.beforeRead = { .storage("read again") }
+                    try write(now)
+                    var (held, read) = (try app.records(at: try HandLog.moment(now)), try fresh(now))
+                    // Analysed for once the writes stop, and by nobody's tap.
+                    #expect(try Hand.page(app, at: now).analysis == before.analysis, "\(what)")
+                    #expect(try HandLog.settle(app, at: now).analysis == before.analysis + 1, "\(what)")
+                    // The food is the same, and says when it was last split.
+                    #expect(held.foodLog.all == read.foodLog.all, "\(what)")
+                    (held.foodLog, read.foodLog) = (FoodLog([], now: MacroAppTests.date(now)), FoodLog([], now: MacroAppTests.date(now)))
+                    #expect(held == read, "\(what)")
+                }
+                func put<Record: StoredRecord>(_ records: [Record]) -> (Int64) throws -> Void {
+                    { try app.put(records, try HandLog.moment($0)) }
+                }
+                try step("a stack") {
+                    // The page has them by name, which is neither way round by when they were changed.
+                    var stack = [Hand.supplement("Iron"), Hand.fishOil, Hand.gummy]
+                    for n in stack.indices { stack[n].updatedAt = MacroAppTests.date($0 + Int64(n)) }
+                    try put(stack)($0)
+                }
+                #expect(app.records?.supplements.map(\.name) == ["Fish oil", "Iron", "Vitamin gummies"])
+                try step("settings") { _ in
+                    try HandSettings.put(app) { ($0.tracksDrinks, $0.tracksSupplements, $0.tracksMealTiming) = (true, true, true) }
+                }
+                var undo: Int?
+                try step("a glass") { undo = try Hand.water(app, at: $0).undo }
+                try step("the glass's Undo") { _ = try HandLog.undo(app, undo, at: $0) }
+                try step("one on a past day") { _ = try Hand.water(app, 500, on: Hand.day(2), at: $0) }
+                let morning = Hand.ids(Hand.fishOil, 0) + Hand.ids(Hand.gummy)
+                try step("a dose") { _ = try Hand.mark(app, Hand.ids(Hand.gummy), at: $0) }
+                try step("the dose skipped") { _ = try Hand.mark(app, Hand.ids(Hand.gummy), "skipped", at: $0) }
+                try step("the dose open") { _ = try Hand.mark(app, Hand.ids(Hand.gummy), "open", at: $0) }
+                try step("take all") { undo = try Hand.mark(app, morning, time: "morning", at: $0).undo }
+                try step("take all's Undo") { _ = try HandLog.undo(app, undo, at: $0) }
+                try step("an extra dose") { _ = try Hand.extra(app, Hand.fishOil, at: $0) }
+                try step("an extra dose deleted") { _ in _ = try Hand.delete(app, [try #require(app.records?.supplementLogs.last).id.uuidString]) }
+                let fast = Hand.fast(from: HandLog.at(8, 30), hours: 16)
+                try step("a fast") { try put([Hand.fast(from: HandLog.at(20, daysAgo: 3), hours: 16, end: HandLog.at(8, daysAgo: 2)), fast])($0) }
+                #expect(app.records?.fasts.count == 2)
+                try step("the fast deleted") { try app.delete(Fast.self, ids: [fast.id], try HandLog.moment($0)) }
+                try step("the stack deleted") { try app.delete(Supplement.self, ids: [Hand.gummy.id], try HandLog.moment($0)) }
+            }
+        }
+
         /// A save the store passed over changes nothing here either.
         @Test func whatWasntWrittenIsntTakenIn() throws {
             let soup = HandLog.food("Soup", 310, at: HandLog.at(8))
@@ -430,11 +483,11 @@ extension MacroCoreSuites {
                     return nil
                 }
                 let moment = try HandLog.moment()
-                let glass = WaterLog(date: MacroAppTests.date(HandLog.at(7)), day: moment.today, ml: 300, updatedAt: moment.now)
-                try app.put([glass], moment)
-                #expect(reads == 0 && app.records?.water == [])
+                let plan = HandPlan.made([(.cut, 12)], from: 0)
+                try app.put([plan], moment)
+                #expect(reads == 0 && app.records?.plan == nil)
                 #expect(try HandLog.day(app).analysis == before.analysis + 1)
-                #expect(reads == 1 && app.records?.water == [glass])
+                #expect(reads == 1 && app.records?.plan?.id == plan.id)
                 _ = try HandLog.day(app)
                 #expect(try reads == 1 && app.records == fresh(HandLog.now))
             }

@@ -18,7 +18,10 @@ extension MacroApp {
         let receipt = try once(request.action, moment) { records throws(MacroCoreError) in
             let foods = try stored(records.entries(try Self.ids(request.ids)))
             guard !foods.isEmpty else { return tooLate(moment) }
+            // What's moved can end the last fast or, moved away from it, set it running again. A copy is food that's logged.
+            let fast = intent == .move ? records.fasts.last.map { records.run(of: $0, at: moment.now) } : records.runningFast(at: moment.now)
             var receipt = try save(place.move(foods, intent, moment), of: foods, as: intent == .move ? .moved : .copied, moment)
+            if receipt.wrote { receipt.fast = change(since: fast, moment) }
             let there = intent == .move && receipt.said == .copied ? place.ofTheCopies : place
             if receipt.wrote { there.say(in: &receipt, moment) }
             return receipt

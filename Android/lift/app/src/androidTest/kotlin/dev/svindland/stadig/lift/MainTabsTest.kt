@@ -31,6 +31,8 @@ import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiftLink
+import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
@@ -51,6 +53,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +73,10 @@ private class Watched(
 
     /** Whether the bar can't be read. */
     val barFails = AtomicBoolean()
+
+    /** The bar's answers wait for this. */
+    @Volatile
+    var barHeld: CompletableDeferred<Unit>? = null
 
     /** What Today and the session have been asked and haven't answered. */
     val out = AtomicInteger()
@@ -93,6 +100,7 @@ private class Watched(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveBarScreen> {
+        barHeld?.await()
         val answer = if (barFails.get()) BridgeResult.Failed(BridgeProblem.Storage) else real.liveBar(nowMillis, zoneId)
         return answer.also { bars.incrementAndGet() }
     }
@@ -175,6 +183,7 @@ class MainTabsTest {
         flags: List<String> = emptyList(),
         initial: List<NavKey> = listOf(TodayKey),
         first: String = "tab.plan",
+        links: LiftLinks? = null,
     ) {
         runBlocking {
             model.skipOnboarding()
@@ -194,6 +203,7 @@ class MainTabsTest {
                         initial = initial,
                         sessionSheet = arguments.sessionSheet,
                         clock = clock,
+                        links = links,
                     )
                 }
             }
@@ -474,6 +484,48 @@ class MainTabsTest {
         tap("session.options")
         waitFor(item)
         tap(item)
+    }
+
+    /** Behind a backup that's being made Swift takes a while, and the person taps again. A third tap, later on, is one of its own. */
+    @Test
+    fun twoTapsOnTheNotificationWhileSwiftIsBusyAndAThirdLater() {
+        val links = LiftLinks(model.state, MutableStateFlow(false))
+        host(sessionAt = "rest", links = links)
+        val held = CompletableDeferred<Unit>().also { bridge.barHeld = it }
+        repeat(2) {
+            rule.runOnUiThread { links.came(LiftLink.SESSION) }
+            rule.waitForIdle()
+        }
+        assertFalse("Swift hasn't said that one runs", exists("session.screen"))
+        held.complete(Unit)
+        waitFor("session.screen")
+        rule.waitForIdle()
+        assertNull("One is left, to open the session by itself later", links.waiting.value)
+        Espresso.pressBack()
+        waitForNo("session.screen")
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.runOnUiThread { links.came(LiftLink.SESSION) }
+        waitFor("session.screen")
+    }
+
+    /** The one on the screen went before Swift had answered it. */
+    @Test
+    fun aTapIsFollowedByTheScreenThatsMadeAgain() {
+        val links = LiftLinks(model.state, MutableStateFlow(false))
+        host(sessionAt = "rest", links = links)
+        val held = CompletableDeferred<Unit>().also { bridge.barHeld = it }
+        rule.runOnUiThread { links.came(LiftLink.SESSION) }
+        rule.waitForIdle()
+        restoring.emulateSavedInstanceStateRestore()
+        held.complete(Unit)
+        waitFor("session.screen")
+        rule.waitForIdle()
+        assertNull(links.waiting.value)
+        Espresso.pressBack()
+        waitForNo("session.screen")
+        rule.waitForIdle()
+        assertFalse("It opens once", exists("session.screen"))
     }
 
     /** Back is quicker than Swift. The summary opens over whatever shows by then, and nothing goes on saying the session runs. */

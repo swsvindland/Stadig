@@ -129,21 +129,22 @@ extension MacroApp {
     /// Everything a handle holds, by its field's name. A field that's added has to be named here, and then `letGo` says what becomes of it
     /// (`everythingHeldIsNamed`).
     enum Held: String, CaseIterable {
-        case database, catalog, revision, analyses, records, analysed, due, scores, actions, nowChips, usualOffers, search, suggestedLog
-        case tileOffers, matchOffers, loggerOffers, loggerSuggestions, failedTaps, openedFoods, sheetSaves, fitsOffers, fixes, offers
-        case unfinished, finishedUnsaid, settingUp, stale, beforeRead, beforeReadOf, beforeSave, beforeDelete
+        case database, catalog, supplementCatalog, openCatalogs, revision, analyses, records, analysed, due, scores, actions, nowChips
+        case usualOffers, search, suggestedLog
+        case tileOffers, matchOffers, loggerOffers, loggerSuggestions, failedTaps, openedFoods, sheetSaves, fitsOffers, fixes, drinkOffers, offers
+        case unfinished, finishedUnsaid, settingUp, stale, offersLongFasts, beforeRead, beforeReadOf, beforeSave, beforeDelete
     }
 
     /// Lets go of what's `held` when other records have taken the place of those it's of. After a restore the handle is as one that has been
     /// opened on what the store has now, but for what keeps a tap from being done twice.
     func letGo(of held: Held, after what: Replaced) {
         switch held {
-        // They go on: a screen hears of what's new by the count, and the store is the same file.
-        case .database, .catalog, .revision, .analyses: break
+        // They go on: a screen hears of what's new by the count, the store is the same file, and the catalogs have nothing of the person's.
+        case .database, .catalog, .supplementCatalog, .openCatalogs, .revision, .analyses: break
         case .records: forgetRecords()
         // With the records. A tap that failed stays known, as one that it's too late for.
         case .scores, .search, .suggestedLog, .loggerSuggestions, .nowChips, .usualOffers, .tileOffers, .matchOffers, .loggerOffers, .fitsOffers,
-            .fixes, .failedTaps, .sheetSaves:
+            .fixes, .drinkOffers, .failedTaps, .sheetSaves:
             break
         // Kept after a restore. The iPhone sets an amount in a saved meal without another stamp for the food, and a backup can bring one:
         // only by the food as it was does the sheet that's open on it know that this is another.
@@ -160,6 +161,8 @@ extension MacroApp {
         case .finishedUnsaid: finishedUnsaid = []
         // Somebody who came in with a backup is set up by what's in the store, and after an erase the next setup is a new one.
         case .settingUp: settingUp = SettingUp()
+        // What this version of the app offers.
+        case .offersLongFasts: break
         case .beforeRead, .beforeReadOf, .beforeSave, .beforeDelete: break
         }
     }

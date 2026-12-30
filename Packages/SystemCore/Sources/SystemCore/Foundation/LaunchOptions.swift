@@ -46,6 +46,10 @@ public struct LaunchOptions: Sendable {
     /// Whether the flag (such as `-seedSampleData`) was passed.
     public func has(_ flag: String) -> Bool { arguments.contains(flag) }
 
+    /// Whether a flag was passed that saves over what's in the store, such as `-dayTwice`: it counts only where nothing is kept, or a debug
+    /// build on somebody's own records would change them, and sync that.
+    public func hasInMemory(_ flag: String) -> Bool { usesInMemoryStore && has(flag) }
+
     /// The argument after a flag, as in `-tab plan`; nil when the flag or its value is missing.
     public func value(after flag: String) -> String? {
         guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }

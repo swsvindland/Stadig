@@ -696,7 +696,7 @@ extension LiftCoreSuites {
                 case .plan: #expect(nutrition?.plan.map(\.kind) == [.cut, .maintenance])
                 case .learning: #expect(nutrition != nil && nutrition?.phase == nil && nutrition?.fast == nil)
                 case .fast: #expect(nutrition?.fast?.hours(at: Self.date(Self.now)) == 30)
-                case .scores: #expect(app.read?.shared.macroScores?.points(.vitality).count == 43 && nutrition == nil)
+                case .scores: #expect(app.read?.shared.macroScores?.points(.vitality).count == 43 && nutrition?.phase?.kind == .cut)
                 case .old: #expect(nutrition == nil && app.read?.shared.plan?.phase?.kind == .cut)
                 case .damaged, .newer: #expect(nutrition == nil && app.read?.shared.plan == nil)
                 }

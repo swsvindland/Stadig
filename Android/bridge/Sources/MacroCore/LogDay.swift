@@ -26,6 +26,17 @@ extension MacroRecords {
     func intake(on day: Day, _ moment: MacroApp.Moment) -> DayIntake {
         DayIntake(entries(on: day), doses: supplementLogs.filter { $0.day == day }, now: moment.now)
     }
+
+    /// The gap before each of a day's meals but its first, by the meal's first food, from what's been eaten: none while meal timing is off, and
+    /// none on a past day that isn't logged in full, where a snack may be missing. Today counts so far.
+    func gapsBefore(on day: Day, _ analysis: MacroAnalysis?, _ moment: MacroApp.Moment) -> [UUID: MealGap] {
+        guard settings.mealTiming, let profile, day == moment.today || analysis?.usable[day] != nil else { return [:] }
+        let person = MacroState(profile: profile, settings: settings, today: moment.today, now: moment.now)
+        return MealTiming.day(
+            day, entries: eaten(on: day.adding(days: -3)...day.adding(days: 1)), known: [day],
+            bedtime: { person.bedtime(on: $0, calendar: moment.calendar) }, calendar: moment.calendar
+        )?.gapsBefore ?? [:]
+    }
 }
 
 extension MacroLogDay {
@@ -41,6 +52,8 @@ extension MacroLogDay {
         let missing = usual.map(\.meal)
         let now = day == today ? moment.now : nil
         let items = DayCards.items(DayHours.groups(on: day, entries: entries, calendar: calendar), held: missing.map(\.time), now: now)
+
+        let gaps = records.gapsBefore(on: day, analysis, moment)
 
         let strip = DayRange(today.adding(days: -5), today.adding(days: 1)).days
         let logged = Set(records.entries(on: strip[0]...strip[strip.count - 1]).map(\.day))
@@ -59,7 +72,8 @@ extension MacroLogDay {
                 switch item {
                 case .meal(let meal):
                     MacroDayItem(
-                        item, at: DayCards.addTime(to: meal, now: moment.now, calendar: calendar), meal: MacroMealCard(meal, records, calendar))
+                        item, at: DayCards.addTime(to: meal, now: moment.now, calendar: calendar),
+                        meal: MacroMealCard(meal, records, gap: gaps[meal.id], calendar))
                 case .held(let group):
                     MacroDayItem(
                         item, at: DayHours.addTime(group, now: moment.now),
@@ -99,7 +113,7 @@ extension MacroDayItem {
 }
 
 extension MacroMealCard {
-    init(_ meal: Moment, _ records: MacroRecords, _ calendar: Calendar) {
+    init(_ meal: Moment, _ records: MacroRecords, gap: MealGap?, _ calendar: Calendar) {
         let nutrients = meal.nutrients
         let all = records.settings.showAllMacros
         let save = MacroMealSave(meal.entries, records)
@@ -108,7 +122,8 @@ extension MacroMealCard {
             startMillis: meal.start.wholeMilliseconds, kcal: Int(whole: nutrients.kcal), protein: Int(whole: nutrients.protein),
             carbs: all ? Int(whole: nutrients.carbs) : nil, fat: all ? Int(whole: nutrients.fat) : nil,
             later: meal.entries.allSatisfy(records.foodLog.isUpcoming),
-            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) }, save: save)
+            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) }, save: save,
+            gap: gap.map { MacroGap(lasted: MacroDuration($0.duration), band: $0.band.rawValue, label: $0.band.label) })
     }
 }
 

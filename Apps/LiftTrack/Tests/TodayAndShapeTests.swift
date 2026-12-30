@@ -51,6 +51,56 @@ struct TodayAndShapeTests {
         #expect(HeroLine.contents(plan: plan, catalog: model.catalog).hasSuffix("· \(lifting) sets"))
     }
 
+    /// The words of a row under "In today's session", letter for letter.
+    @Test("A lift in today's session is its sets and its first weight")
+    func aLiftInTodaysSession() {
+        let catalog = ExerciseCatalog()
+        func line(_ id: String, _ sets: [SetPrescription], unit: WeightUnit = .kg) -> String? {
+            let item = PlannedItem(
+                slotID: nil, block: .main, exerciseID: id, role: .main, sets: sets, repRange: RepRange(6, 8),
+                rest: RestPlan(target: 120, minimum: 60, heartRateGuided: false))
+            return SessionContents.line(item, exercise: catalog.resolve(id), unit: unit)
+        }
+        func sets(_ count: Int, _ kg: Double?, _ reps: Int, seconds: Int? = nil, kind: SetKind = .working) -> [SetPrescription] {
+            (0..<count).map { _ in SetPrescription(kind: kind, loadKg: kg, targetReps: reps, targetRIR: 2, seconds: seconds) }
+        }
+        let bench = "barbell-bench-press"
+        #expect(line(bench, sets(2, 40, 8, kind: .warmup) + sets(3, 70, 7)) == "3 × 7 · 70 kg")
+        #expect(line(bench, sets(3, 45.359237, 7), unit: .lb) == "3 × 7 · 100 lb")
+        #expect(line(bench, sets(1, 65, 9) + sets(2, 70, 7)) == "3 × 9 · 65 kg", "the first set's reps and weight speak for all")
+        #expect(line(bench, sets(3, nil, 8)) == "3 × 8", "no weight to work from yet")
+        #expect(line("db-curl", sets(3, 12, 10)) == "3 × 10 · 12 kg each")
+        #expect(line("pull-up", sets(3, 0, 6)) == "3 × 6 · Bodyweight")
+        #expect(line("pull-up", sets(3, 10, 6)) == "3 × 6 · +10 kg")
+
+        // Fast sets are said after, and a set in a style is the two it stands in for.
+        #expect(line(bench, sets(3, 80, 5) + sets(2, 60, 3, kind: .fast)) == "3 × 5, then 2 fast · 80 kg")
+        var drop = sets(2, 45, 12)
+        drop[1].style = .dropSet
+        #expect(line("seated-leg-curl", drop) == "2 × 12, then a drop set · 45 kg")
+        #expect(line("seated-leg-curl", drop + sets(2, 30, 3, kind: .fast)) == "2 × 12, then a drop set · 45 kg")
+
+        // Held for a time, whatever weight the set has; and nothing for an exercise that takes none.
+        #expect(line("plank", sets(3, nil, 1, seconds: 45)) == "3 × 45 s")
+        #expect(line("plank", sets(2, 10, 1, seconds: 90)) == "2 × 1:30")
+        #expect(line("band-row", sets(3, 20, 10)) == "3 × 10")
+        #expect(line(bench, sets(2, 40, 8, kind: .warmup)) == nil, "no work sets")
+        #expect(line(bench, []) == nil)
+    }
+
+    /// The session's rows: what an exercise is while it's still to do, and how far along it is.
+    @Test("An exercise in the session says its cardio, its block or how many of its sets are done")
+    func anExerciseInTheSession() {
+        #expect(Format.words(ItemLine.conditioning("20 min · steady"), unit: .kg) == "20 min · steady")
+        #expect(Format.words(ItemLine.block(.cooldown), unit: .kg) == "Mobility")
+        #expect(Format.words(ItemProgress.sets(done: 2, of: 4)) == "2 of 4 sets")
+        #expect(Format.words(ItemProgress.sets(done: 1, of: 1)) == "1 of 1 set")
+        #expect(Format.words(ItemProgress.sets(done: 0, of: 2)) == "0 of 2 sets")
+        #expect(Format.words(ItemProgress.block(.accessory)) == "Accessories")
+        #expect(Format.words(ItemProgress.conditioning("Level 8 · 50 floors · 25 min")) == "Level 8 · 50 floors · 25 min")
+        #expect(Format.words(ItemProgress.skipped) == "Skipped")
+    }
+
     @Test("Your shape has Stadig Lift's scores, and Stadig Macro's once it publishes")
     func stats() throws {
         let app = TestApp()

@@ -78,3 +78,78 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         return words.allSatisfy { searchText.contains($0) }
     }
 }
+
+// MARK: - The table's order
+
+extension HistoryRow {
+    /// The table's columns, which it can be sorted by.
+    public enum Column: String, CaseIterable, Sendable {
+        case date, name, minutes, sets, top, source
+    }
+
+    /// Where each of these words comes in a list, much as iOS's table puts them: "Day 2" before "Day 10", "Élan" beside "Elan", and capitals
+    /// no different from small letters. By one rule wherever the phone is, where iOS asks its language. So here "Legs" comes before "legs"
+    /// and there after it, and what isn't a letter of A to Z goes by its place in Unicode: "Æ" and an emoji after Z, "_" and "~" after the
+    /// digits or the letters.
+    fileprivate static func places(_ words: some Sequence<String>) -> [String: Int] {
+        let keyed = Set(words).map { (word: $0, key: key(of: $0)) }
+        let sorted = keyed.sorted { a, b in
+            if a.key != b.key { return a.key.lexicographicallyPrecedes(b.key) }
+            return (a.word.count, a.word) < (b.word.count, b.word)
+        }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1.word, $0) })
+    }
+
+    /// A word as it's compared: folded, each of its scalars by its number, and digits in a row, of any script, as the one number they are.
+    /// Foundation's own numeric comparison goes round in a circle over such digits (5, a, ٣, 5), and a sort by it is in no order at all.
+    private static func key(of word: String) -> [UInt32] {
+        var key: [UInt32] = []
+        /// Those of the number being read, without the noughts it begins with.
+        var digits: [UInt32]?
+        func endNumber() {
+            // Where "0" to "9" would be, the shorter number first.
+            if let read = digits { key += [48, UInt32(read.count)] + read }
+            digits = nil
+        }
+        for scalar in word.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars {
+            let properties = scalar.properties
+            if [.decimal, .digit].contains(properties.numericType), let value = properties.numericValue {
+                let read = digits ?? []
+                digits = value == 0 && read.isEmpty ? read : read + [UInt32(value)]
+            } else {
+                endNumber()
+                key.append(scalar.value)
+            }
+        }
+        endNumber()
+        return key
+    }
+}
+
+extension [HistoryRow] {
+    /// The rows in a column's order. Equal ones stay as they were, newest first, whichever way the column goes: iOS's table sorts so too.
+    public func sorted(by column: HistoryRow.Column, descending: Bool) -> [HistoryRow] {
+        switch column {
+        case .date: sorted(by: \.date, descending)
+        case .name: sorted(byPlaceOf: \.name, descending)
+        case .minutes: sorted(by: \.minutes, descending)
+        case .sets: sorted(by: \.workSets, descending)
+        case .top: sorted(by: \.topSetE1RM, descending)
+        case .source: sorted(byPlaceOf: \.source, descending)
+        }
+    }
+
+    /// A long history has few names, so they're compared once and the rows by their places.
+    private func sorted(byPlaceOf word: (HistoryRow) -> String, _ descending: Bool) -> [HistoryRow] {
+        let places = HistoryRow.places(map(word))
+        return sorted(by: { places[word($0)] ?? 0 }, descending)
+    }
+
+    private func sorted<Key: Comparable>(by key: (HistoryRow) -> Key, _ descending: Bool) -> [HistoryRow] {
+        let keyed = enumerated().map { (offset: $0.offset, key: key($0.element), row: $0.element) }
+        return keyed.sorted { a, b in
+            if a.key == b.key { return a.offset < b.offset }
+            return descending ? a.key > b.key : a.key < b.key
+        }.map(\.row)
+    }
+}

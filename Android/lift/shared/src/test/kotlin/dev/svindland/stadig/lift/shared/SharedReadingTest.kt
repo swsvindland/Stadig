@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -91,11 +92,12 @@ class SharedReadingTest {
         revision: Long = 0,
     ) = AppStatus(onboarded, revision, summary = null, today = "2026-12-26")
 
-    /** The app opened, with Stadig Macro on the phone unless it isn't [there]. */
+    /** The app opened, with Stadig Macro on the phone unless it isn't [there], and its first screen [drawn] at once. */
     private fun opened(
         onboarded: Boolean,
         there: Boolean = true,
         reads: Boolean = true,
+        drawn: Boolean = true,
     ) {
         fake.statusAnswers += BridgeResult.Ok(status(onboarded))
         model =
@@ -108,8 +110,10 @@ class SharedReadingTest {
                 FakeRestAlarm(),
                 { inFront },
                 front,
-                if (reads) { take -> Link(take).also { link = it.apply { this.there = there } } } else null,
+                linkToMacro =
+                    if (reads) { take -> Link(take).also { link = it.apply { this.there = there } } } else null,
             )
+        if (drawn) model.firstScreenIsDrawn()
     }
 
     private val shown get() = (model.state.value as? AppState.Ready)?.status
@@ -131,6 +135,106 @@ class SharedReadingTest {
             fake.sharedAnswers += BridgeResult.Ok(status(onboarded = true, revision = 1))
             link.ends("core/profile.json" to "{}")
             assertEquals(1, shown?.revision)
+        }
+
+    /** A closed Stadig Macro is a process to start, and on the same cores the first screen took longer for it. */
+    @Test
+    fun macroWaitsForTheFirstScreen() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            assertEquals(status(onboarded = true), shown)
+            // Neither does the activity coming to the front bring it on, nor a change Stadig Macro tells of.
+            comesToFront()
+            link.changes.tryEmit(Unit)
+            // Every start asks for the status twice, as the app is made and as it comes to the front: the second begins no reading of its own.
+            fake.statusAnswers += BridgeResult.Ok(status(onboarded = true))
+            model.refresh()
+            advanceTimeBy(1_999)
+            assertEquals(2, fake.statusCalls.size)
+            assertEquals(0, link.asked)
+            model.firstScreenIsDrawn()
+            runCurrent()
+            assertEquals(1, link.asked)
+            // Once: a rotation has a first screen of its own.
+            model.firstScreenIsDrawn()
+            advanceUntilIdle()
+            assertEquals(1, link.asked)
+            comesToFront()
+            assertEquals(2, link.asked)
+        }
+
+    /** By the same screen and the same two seconds, with a Stadig Macro on the phone or not, and with nobody set up. */
+    @Test
+    fun soDoesTheFirstRoundWithHealthConnect() =
+        runTest(dispatcher) {
+            for (onboarded in listOf(true, false)) {
+                opened(onboarded, there = false, reads = onboarded, drawn = false)
+                val round = launch { model.started() }
+                advanceTimeBy(1_999)
+                assertTrue(round.isActive, "Set up: $onboarded")
+                model.firstScreenIsDrawn()
+                runCurrent()
+                assertTrue(round.isCompleted, "Set up: $onboarded")
+                // What a later one is for has its start behind it.
+                val later = launch { model.started() }
+                runCurrent()
+                assertTrue(later.isCompleted, "Set up: $onboarded")
+                model.close()
+            }
+            opened(onboarded = true, reads = false, drawn = false)
+            val round = launch { model.started() }
+            advanceTimeBy(2_001)
+            assertTrue(round.isCompleted, "There may be no first screen")
+        }
+
+    /** A start the system restored onto another tab than Today never says it's drawn. */
+    @Test
+    fun butNotForOneThatNeverComes() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            advanceTimeBy(1_999)
+            assertEquals(0, link.asked)
+            advanceTimeBy(2)
+            assertEquals(1, link.asked)
+        }
+
+    @Test
+    fun noReadingBeginsInAClosedApp() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            model.close()
+            advanceUntilIdle()
+            assertEquals(0, link.asked)
+        }
+
+    /** The first reading hands over all there is, which is what a restore asks for. */
+    @Test
+    fun aRestoreBeforeTheFirstScreenIsReadWithIt() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            fake.restoreAnswers +=
+                BridgeResult.Ok(
+                    RestoreAnswer(refused = null, records = 3, status = status(onboarded = true, revision = 1)),
+                )
+            model.restoreBackup("backup")
+            runCurrent()
+            assertEquals(0, link.asked + link.afresh)
+            model.firstScreenIsDrawn()
+            runCurrent()
+            assertEquals(1, link.asked)
+        }
+
+    /** Setup's first page is what's waited for there, so nothing waits for it. */
+    @Test
+    fun setupReadsBeforeItsFirstPage() =
+        runTest(dispatcher) {
+            opened(onboarded = false, drawn = false)
+            runCurrent()
+            assertIs<AppState.Opening>(model.state.value)
+            assertEquals(1, link.asked)
         }
 
     @Test
@@ -201,11 +305,13 @@ class SharedReadingTest {
             ).copy(step = "welcome", reusedProfile = reused, isLast = false),
         )
 
+    private val health = MutableStateFlow(false)
+
     private fun TestScope.welcomed(): OnboardingViewModel {
         opened(onboarded = false)
         advanceTimeBy(1_001)
         fake.onboardingAnswers += welcome(reused = false)
-        return OnboardingViewModel(model, null, { "en-GB" }).also { runCurrent() }
+        return OnboardingViewModel(model, null, { "en-GB" }, health).also { runCurrent() }
     }
 
     private suspend fun TestScope.aProfileComes() {
@@ -232,6 +338,25 @@ class SharedReadingTest {
             )
             assertEquals(2, fake.onboardingCalls.size)
             assertEquals(fake.onboardingCalls.first(), fake.onboardingCalls.last(), "The first request, as it was")
+        }
+
+    /** Whether there's Health Connect is setup's own question and nothing the person has sent: the profile still has its first page to say. */
+    @Test
+    fun aLateProfileReachesTheWelcomeOnceHealthConnectIsKnown() =
+        runTest(dispatcher) {
+            val setup = welcomed()
+            fake.onboardingAnswers += welcome(reused = false)
+            health.value = true
+            runCurrent()
+            fake.onboardingAnswers += welcome(reused = true)
+            aProfileComes()
+            assertEquals(
+                true,
+                setup.state.value.screen
+                    ?.reusedProfile,
+            )
+            assertEquals(listOf(false, true, true), fake.onboardingCalls.map { it.healthAvailable })
+            assertEquals(listOf(null, null, null), fake.onboardingCalls.map { it.answers }, "Nobody has answered")
         }
 
     /** "Get started" before Swift has answered again would send the blank answers there were, over the profile that came. */

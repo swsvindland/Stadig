@@ -72,6 +72,7 @@ struct SupplementDrinkTests {
         #expect(!rest.contains { $0.supplement.name == "Pre-workout" })
         #expect(multi.scheduleLabel == "1 tablet · morning and evening")
         #expect(preWorkout.scheduleLabel == "1 scoop · afternoon, training days")
+        #expect(multi.schedule == [SupplementSchedule(count: 1, days: .everyDay, times: [.morning, .evening])])
         #expect(SupplementPlan.isTrainingDay(today, profile: profile(), lift: nil))
         #expect(!SupplementPlan.isTrainingDay(today.adding(days: 2), profile: profile(), lift: nil))
         // Every other day, and chosen weekdays.

@@ -56,7 +56,7 @@ extension MacroApp {
                     defer { rows = rows.dropFirst(group.items.count) }
                     return MacroLoggerGroup(group, rows: Array(rows.prefix(group.items.count)), moment)
                 },
-                noMatches: groups.isEmpty && found != nil && words?.text.isEmpty != true,
+                noMatches: groups.isEmpty && found != nil && words?.text.isEmpty != true, packagedFoods: catalog.hasPackagedFoods,
                 completions: words.map { $0.quickAdd == nil ? Self.completions(for: $0.text, among: foods) : [] } ?? [],
                 quickAdd: words?.quickAdd.map(MacroQuickAddDraft.init), tray: meal.map { MacroMealTray($0, records) }))
     }

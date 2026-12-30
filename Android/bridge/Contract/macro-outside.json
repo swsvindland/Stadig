@@ -1,0 +1,282 @@
+{
+  "fast" : {
+    "faces" : [
+      {
+        "fromMillis" : 1797249600000,
+        "goalMillis" : 1797328800000,
+        "next" : "Ketosis",
+        "nextMillis" : 1797285600000,
+        "phase" : "Fat burning",
+        "startMillis" : 1797199200000
+      },
+      {
+        "fromMillis" : 1797285600000,
+        "goalMillis" : 1797328800000,
+        "next" : "Deep ketosis",
+        "nextMillis" : 1797458400000,
+        "phase" : "Ketosis",
+        "startMillis" : 1797199200000
+      }
+    ],
+    "id" : "00000000-0000-0000-0000-000000000028",
+    "overMillis" : 1797292800000
+  },
+  "reminders" : {
+    "doses" : [
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000B",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 2,
+              "unit" : "softgels"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000001"
+          }
+        ],
+        "id" : "dose-2026-12-14-morning",
+        "minutes" : 480,
+        "time" : "morning",
+        "title" : "Morning supplements",
+        "untilMinutes" : 750
+      },
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-000000000015",
+            "name" : "Vitamin D 2.5",
+            "serving" : {
+              "count" : 0.5,
+              "unit" : "tablet"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000002"
+          }
+        ],
+        "id" : "dose-2026-12-14-midday",
+        "minutes" : 750,
+        "time" : "midday",
+        "title" : "Midday supplements",
+        "untilMinutes" : 900
+      },
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000C",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 1,
+              "unit" : "softgel"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000001"
+          }
+        ],
+        "id" : "dose-2026-12-14-evening",
+        "minutes" : 1140,
+        "time" : "evening",
+        "title" : "Evening supplements",
+        "untilMinutes" : 1350
+      },
+      {
+        "day" : "2026-12-15",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-000000000016",
+            "name" : "Vitamin D 2.5",
+            "serving" : {
+              "count" : 0.5,
+              "unit" : "tablet"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000002"
+          }
+        ],
+        "id" : "dose-2026-12-15-morning",
+        "minutes" : 480,
+        "time" : "morning",
+        "title" : "Morning supplements",
+        "untilMinutes" : 750
+      }
+    ],
+    "fast" : [
+      {
+        "atMillis" : 1797285600000,
+        "fast" : "00000000-0000-0000-0000-000000000028",
+        "hour" : "phase-24",
+        "id" : "fast-00000000-0000-0000-0000-000000000028-1-1797285600",
+        "text" : "Past a day, sodium, potassium and magnesium matter: water with a pinch of salt helps, and dizziness on standing is the sign you need more.",
+        "title" : "24 h in: ketosis",
+        "untilMillis" : 1797292800000
+      }
+    ],
+    "open" : [
+      "dose-2026-12-14-morning",
+      "dose-2026-12-14-midday",
+      "dose-2026-12-14-evening"
+    ]
+  },
+  "revision" : 3,
+  "widgets" : {
+    "after" : {
+      "badge" : "Your targets",
+      "counted" : "eaten",
+      "eaten" : 0,
+      "fraction" : 0,
+      "kcal" : 2100,
+      "kind" : "left",
+      "macros" : [
+        {
+          "fraction" : 0,
+          "grams" : 180,
+          "key" : "protein",
+          "kind" : "left"
+        },
+        {
+          "fraction" : 0,
+          "grams" : 210,
+          "key" : "carbs",
+          "kind" : "left"
+        },
+        {
+          "fraction" : 0,
+          "grams" : 60,
+          "key" : "fat",
+          "kind" : "left"
+        }
+      ],
+      "target" : 2100,
+      "weighed" : false
+    },
+    "fast" : [
+      {
+        "countsFromMillis" : 1797199200000,
+        "fromMillis" : 1797249600000,
+        "goalHours" : 36,
+        "kind" : "fasting",
+        "phase" : "Fat burning",
+        "symbol" : "flame",
+        "towardMillis" : 1797328800000
+      },
+      {
+        "countsFromMillis" : 1797199200000,
+        "fromMillis" : 1797285600000,
+        "goalHours" : 36,
+        "kind" : "fasting",
+        "phase" : "Ketosis",
+        "symbol" : "bolt.heart",
+        "towardMillis" : 1797328800000
+      },
+      {
+        "countsFromMillis" : 1797292800000,
+        "fromMillis" : 1797292800000,
+        "kind" : "since",
+        "symbol" : "fork.knife",
+        "towardMillis" : 1797310800000
+      }
+    ],
+    "today" : {
+      "day" : "2026-12-14",
+      "readings" : [
+        {
+          "badge" : "Your targets",
+          "counted" : "logged",
+          "eaten" : 1050,
+          "fraction" : 0.5,
+          "kcal" : 1050,
+          "kind" : "left",
+          "macros" : [
+            {
+              "fraction" : 0.25,
+              "grams" : 135,
+              "key" : "protein",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0.5,
+              "grams" : 105,
+              "key" : "carbs",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0.25,
+              "grams" : 45,
+              "key" : "fat",
+              "kind" : "left"
+            }
+          ],
+          "target" : 2100,
+          "weighed" : false
+        },
+        {
+          "badge" : "Your targets",
+          "counted" : "eaten",
+          "eaten" : 1050,
+          "fraction" : 0.5,
+          "fromMillis" : 1797292800000,
+          "kcal" : 1050,
+          "kind" : "left",
+          "macros" : [
+            {
+              "fraction" : 0.25,
+              "grams" : 135,
+              "key" : "protein",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0.5,
+              "grams" : 105,
+              "key" : "carbs",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0.25,
+              "grams" : 45,
+              "key" : "fat",
+              "kind" : "left"
+            }
+          ],
+          "target" : 2100,
+          "weighed" : false
+        }
+      ]
+    },
+    "tomorrow" : {
+      "day" : "2026-12-15",
+      "readings" : [
+        {
+          "badge" : "Your targets",
+          "counted" : "eaten",
+          "eaten" : 0,
+          "fraction" : 0,
+          "kcal" : 2100,
+          "kind" : "left",
+          "macros" : [
+            {
+              "fraction" : 0,
+              "grams" : 180,
+              "key" : "protein",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0,
+              "grams" : 210,
+              "key" : "carbs",
+              "kind" : "left"
+            },
+            {
+              "fraction" : 0,
+              "grams" : 60,
+              "key" : "fat",
+              "kind" : "left"
+            }
+          ],
+          "target" : 2100,
+          "weighed" : false
+        }
+      ]
+    },
+    "tracksMealTiming" : true
+  }
+}

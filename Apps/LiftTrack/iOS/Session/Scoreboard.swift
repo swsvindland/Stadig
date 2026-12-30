@@ -41,23 +41,24 @@ struct Scoreboard: View {
 
     @ViewBuilder
     private var left: some View {
-        if look.away(in: live) != nil {
+        switch BoardPane.of(live, look: look, rest: model.activeRest, asksMobility: model.asksMobility, catalog: model.catalog) {
+        case .exercise:
             ExercisePane(live: live, look: $look, swap: swap, edit: edit, finish: finish)
                 .padding(.vertical, 16)
-        } else if let rest = model.activeRest {
+        case .rest(let rest):
             BoardRest(live: live, rest: rest)
-        } else if model.asksMobility {
+        case .mobility:
             // In place of the first drill's board, as on the floor.
             MobilityAsk(large: true)
                 .padding(40)
                 .frame(maxHeight: .infinity)
-        } else if let (item, set) = live.current, let kind = FloorSet(current: live, catalog: model.catalog) {
+        case .set(let item, let set, let kind):
             BoardSet(live: live, item: item, set: set, kind: kind)
                 .id(live.items[item].sets[set].id)
-        } else {
+        case .logger(let index):
             // A conditioning piece, the sauna, a mobility test, or every set done: the logger as the two panes have it.
             VStack(alignment: .leading, spacing: 16) {
-                if let index = live.current?.item {
+                if let index {
                     Text(model.catalog.resolve(live.items[index].exerciseID).name)
                         .font(.system(size: 56, weight: .heavy)).tracking(-2)
                         .foregroundStyle(Ink.text)

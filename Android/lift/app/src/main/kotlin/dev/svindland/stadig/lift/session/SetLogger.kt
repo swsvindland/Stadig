@@ -54,6 +54,7 @@ import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.standsAtTheFoot
+import dev.svindland.stadig.design.standsHere
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
@@ -112,8 +113,9 @@ internal fun SetLogger(
     // What is open or being typed belongs to its set.
     key(logger.setID) {
         Column(Modifier.testTag("logger.panel"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike. A mobility test has its own heading.
-            if (logger.controls != Controls.Conditioning && logger.controls != Controls.Test) LoggerHeader(logger)
+            // A cardio piece isn't a set: "Set 1 of 1" says nothing about twenty minutes on a bike. A mobility test has its own heading, and
+            // strength's scrolls with its numbers.
+            if (logger.controls == Controls.Timed || logger.controls == Controls.Heat) LoggerHeader(logger)
             when (logger.controls) {
                 Controls.Strength -> {
                     StrengthControls(logger, sendCommitted, refused)
@@ -229,6 +231,7 @@ internal fun LoadAndReps(
     val strings = strings()
     val locale = numberLocale()
     val refusal = stringResource(R.string.logger_refused)
+    val first = Modifier.dockBeginsWith()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val sideBySide = load != null && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH
         val loadStepper: @Composable (Modifier) -> Unit = { modifier ->
@@ -244,7 +247,7 @@ internal fun LoadAndReps(
                     onPlus = { send(request(SessionActions.LOAD, 1, null)) },
                     onEntry = { text -> send(request(SessionActions.TYPE_LOAD, null, text)) },
                     tag = "$tagPrefix.load",
-                    modifier = modifier.refusedStepper(refused, EditNumber.Load),
+                    modifier = modifier.then(first).refusedStepper(refused, EditNumber.Load),
                     entry = it.amount?.let { amount -> loadToTypeOver(amount, locale) }.orEmpty(),
                     error = if (refused.has(EditNumber.Load)) refusal else null,
                     buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
@@ -260,7 +263,10 @@ internal fun LoadAndReps(
                 onPlus = { send(request(SessionActions.REPS, 1, null)) },
                 onEntry = { text -> send(request(SessionActions.TYPE_REPS, null, text)) },
                 tag = "$tagPrefix.reps",
-                modifier = modifier.refusedStepper(refused, EditNumber.Reps),
+                modifier =
+                    modifier
+                        .then(if (load == null) first else Modifier)
+                        .refusedStepper(refused, EditNumber.Reps),
                 error = if (refused.has(EditNumber.Reps)) refusal else null,
                 buttonWidth = if (sideBySide) SIDE_BY_SIDE_BUTTON_WIDTH else STEPPER_BUTTON_WIDTH,
             )
@@ -279,7 +285,7 @@ internal fun LoadAndReps(
     }
 }
 
-/** The load and the reps, the parts of a styled set, and what logs the set: Done, "Log N reps" or how it felt. */
+/** The load and the reps, the parts of a styled set, and what logs the set, which stays in sight under them. */
 @Composable
 private fun StrengthControls(
     logger: LoggerView,
@@ -292,7 +298,8 @@ private fun StrengthControls(
         rating: Rating?,
         reps: Int? = null,
     ) = send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    AnsweredDock(refused, answers = { WhatLogsIt(logger) { log(it) } }, rows = logger.parts?.parts?.size ?: 0) {
+        LoggerHeader(logger)
         LoadAndReps(
             load = logger.load,
             loadTitle = logger.loadTitle,
@@ -322,6 +329,27 @@ private fun StrengthControls(
                 refused,
             )
         }
+    }
+    if (logger.asksMissed) {
+        MissedSheet(
+            choices = logger.missed,
+            onDismiss = { send(about(logger, SessionActions.MISSED_CLOSE)) },
+            onPick = { reps ->
+                // Closed first, so that a set that couldn't be saved leaves the page to say so.
+                send(about(logger, SessionActions.MISSED_CLOSE))
+                log(Rating.Missed, reps)
+            },
+        )
+    }
+}
+
+/** What logs the set: Done, "Log N reps" or how it felt. */
+@Composable
+private fun WhatLogsIt(
+    logger: LoggerView,
+    log: (Rating?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (logger.kind) {
             // Nothing to rate: a warm-up, and a fast set, which should feel easy.
             SetKind.Warmup, SetKind.Fast -> {
@@ -335,7 +363,7 @@ private fun StrengthControls(
 
             SetKind.RepOut -> {
                 InkButton(
-                    LiveText.logRepOut(logger.reps, strings),
+                    LiveText.logRepOut(logger.reps, strings()),
                     enabled = true,
                     testTag = "logger.logRepOut",
                     onClick = { log(null) },
@@ -359,20 +387,9 @@ private fun StrengthControls(
                 }
                 // Missed too: whether it asks how many first goes by the reps Swift has when the tap comes, and what's typed gets there just
                 // ahead of it.
-                RatingButtons { rating -> log(rating) }
+                RatingButtons(log)
             }
         }
-    }
-    if (logger.asksMissed) {
-        MissedSheet(
-            choices = logger.missed,
-            onDismiss = { send(about(logger, SessionActions.MISSED_CLOSE)) },
-            onPick = { reps ->
-                // Closed first, so that a set that couldn't be saved leaves the page to say so.
-                send(about(logger, SessionActions.MISSED_CLOSE))
-                log(Rating.Missed, reps)
-            },
-        )
     }
 }
 
@@ -501,6 +518,7 @@ private fun RatingButton(
             .clip(RoundedCornerShape(16.dp))
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
+            .standsHere()
             .clickable(role = Role.Button) { onRate(rating) }
             .spokenAs(spoken)
             .padding(horizontal = 6.dp, vertical = 8.dp),

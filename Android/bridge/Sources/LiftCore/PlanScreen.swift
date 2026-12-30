@@ -55,7 +55,7 @@ extension LiftApp.ReadState {
     }
 
     /// The sauna or steam room after a session of the block's length.
-    fileprivate func heat(after mesocycle: Mesocycle) -> PlanHeatView? {
+    func heat(after mesocycle: Mesocycle) -> PlanHeatView? {
         HeatDose.offered(heatOffer, afterMinutes: mesocycle.minutesPerSession)
             .map { PlanHeatView(exerciseID: $0.room.id, name: $0.room.name, minutes: $0.minutes) }
     }
@@ -121,7 +121,7 @@ extension PlanBlockView {
 }
 
 extension PlanDayCard {
-    fileprivate init(
+    init(
         _ stored: PlannedDay, of mesocycle: Mesocycle, next: Bool, heat: PlanHeatView?, snapshot: LiftSnapshot, catalog: ExerciseCatalog
     ) {
         let day = snapshot.shown(stored, minutes: mesocycle.minutesPerSession)

@@ -42,7 +42,7 @@ class ModelRule(
             .toEpochMilli()
 
     val model by lazy {
-        val real = RealMacroAppBridge("", catalogPath = catalog::path, inMemory = true)
+        val real = RealMacroAppBridge("", catalogPath = catalog::path, region = { "US" }, inMemory = true)
         MacroAppModel(over(real), { now }, DeviceZone.zone, { DeviceZone.check().join() }, scope)
     }
 

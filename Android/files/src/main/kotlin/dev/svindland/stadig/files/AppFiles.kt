@@ -96,7 +96,6 @@ class AppFiles(
     fun clear() {
         shared.gone()
         takenIn.gone()
-        partial().forEach { it.gone() }
     }
 
     /**
@@ -113,8 +112,8 @@ class AppFiles(
         }
     }
 
-    /** Swift writes a file under this name and renames it once it's whole. */
-    private fun partial() = cache.walkTopDown().filter { it.isFile && it.name.endsWith(".partial") }.toList()
+    /** Swift writes a backup beside where it goes, under this name, and renames it once it's whole. */
+    private fun partial() = File(shared, BACKUP).children().filter { it.name.endsWith(".partial") }
 
     private fun File.isOver(nowMillis: Long) = nowMillis - lastModified() > A_DAY_MILLIS
 

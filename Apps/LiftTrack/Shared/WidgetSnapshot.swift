@@ -15,6 +15,8 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// The day of the session shown (today's, or the next one on a rest day), so a widget drawn on a
     /// later day than the snapshot was written can say so. Nil before setup and in older snapshots.
     var day: Day?
+    /// Whether that day is one of a trip's, which only the day it was written on can be. Nil in older snapshots.
+    var isAway: Bool?
     /// The first day of the week `doneThisWeek` counts.
     var weekStart: Day?
     var updated = Date()
@@ -58,17 +60,16 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// by, and no sessions done yet in a new week.
     func reading(on today: Day) -> WidgetSnapshot {
         var snapshot = self
-        if let day {
-            if day == today {
-                snapshot.detail = "Today"
-            } else if day > today {
-                snapshot.detail = "Next: \(day.date().formatted(.dateTime.weekday(.wide)))"
-            } else {
-                snapshot.detail = "Open Stadig Lift for today's plan"
-                snapshot.minutes = nil
-            }
+        switch NextSessionDay(day, isAway: isAway ?? false, on: today) {
+        // What the app wrote stands: "Up next", or the words before setup. "Today" doesn't, where it's still the day before.
+        case .upNext: if day != nil { snapshot.detail = "Up next" }
+        case .today: snapshot.detail = "Today"
+        case .next(let day): snapshot.detail = "Next: \(day.date().formatted(.dateTime.weekday(.wide)))"
+        case .past:
+            snapshot.detail = "Open Stadig Lift for today's plan"
+            snapshot.minutes = nil
         }
-        if let weekStart, today >= weekStart.adding(days: 7) { snapshot.doneThisWeek = 0 }
+        if !NextSessionDay.weekStands(weekStart, on: today) { snapshot.doneThisWeek = 0 }
         return snapshot
     }
 
@@ -76,13 +77,13 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// open the phone, which has the plan for the new day. Its wording ("Done today", "Rest day") is
     /// the Watch app's own, so only a stale one changes.
     func shown(on today: Day) -> WidgetSnapshot {
-        guard let day, day < today else { return self }
+        guard NextSessionDay(day, on: today) == .past else { return self }
         var snapshot = self
         snapshot.detail = "Open Stadig Lift on iPhone"
         snapshot.minutes = nil
         snapshot.exercises = []
         snapshot.badge = nil
-        if let weekStart, today >= weekStart.adding(days: 7) { snapshot.doneThisWeek = 0 }
+        if !NextSessionDay.weekStands(weekStart, on: today) { snapshot.doneThisWeek = 0 }
         return snapshot
     }
 }

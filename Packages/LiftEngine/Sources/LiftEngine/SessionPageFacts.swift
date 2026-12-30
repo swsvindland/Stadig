@@ -50,7 +50,7 @@ public struct FocusFacts: Equatable, Sendable {
         let advice = resting ? nil : item.onFastSet ? FastSets.advice(exercise) : planAdvice(item) ?? (exercise.cue.isEmpty ? nil : exercise.cue)
         return FocusFacts(
             style: item.openStyle, superset: item.plan.supersetGroup != nil, block: item.plan.block, muscle: muscle,
-            insteadOf: item.plan.substitutedFor.map { catalog.resolve($0).name }, advice: advice,
+            insteadOf: item.instead(catalog: catalog)?.name, advice: advice,
             still: resting ? nil : ExerciseGuide.still(of: exercise.id))
     }
 
@@ -152,13 +152,19 @@ public struct SetListFacts: Equatable, Sendable {
     }
 }
 
-/// The Next line's choice of what to say about an exercise.
+extension LiveItem {
+    /// What the plan had, for an exercise swapped in: "Instead of Bench Press".
+    public func instead(catalog: ExerciseCatalog) -> Exercise? { plan.substitutedFor.map { catalog.resolve($0) } }
+}
+
+/// What a line says about an exercise that's still to do: the session's Next line, and a lift in today's session.
 public enum ItemLine: Equatable, Sendable {
     /// `ConditioningPlan.summary`: what's next is never done yet.
     case conditioning(String)
     /// No work sets, or a mobility test, which isn't sets and reps: the block's label.
     case block(SessionBlockKind)
-    /// `styled` is `SetStyles.summary`'s words, for a styled set counted as the two it stands for.
+    /// `styled` is the engine's own words where "3 × 8" isn't all of it: `SetStyles.summary`'s, for a styled set counted as
+    /// the two it stands for, and `FastSets.summary`'s before the session.
     case sets(count: Int, reps: Int, styled: String?, load: LoadReading?)
     case timed(count: Int, line: SetLineFacts)
 
@@ -178,6 +184,23 @@ public enum ItemLine: Equatable, Sendable {
         }
         return .timed(count: work.count, line: SetLineFacts.prescribed(first.prescription, exercise: exercise, unit: unit))
     }
+
+    /// A lift as today's plan has it: its work sets by the first one's reps and weight, and its fast ones after them.
+    /// Nil for an item with no work sets.
+    public static func planned(_ item: PlannedItem, exercise: Exercise, unit: WeightUnit) -> ItemLine? {
+        let work = item.workSets
+        guard let first = work.first else { return nil }
+        if let seconds = first.seconds {
+            return .timed(count: work.count, line: SetLineFacts(amount: .duration(seconds: seconds), parts: []))
+        }
+        let load: LoadReading? =
+            first.loadKg != nil && exercise.loadBasis != .none ? LoadReading(kg: first.loadKg, unit: unit, basis: exercise.loadBasis) : nil
+        let styled = work.compactMap(\.style).first.map {
+            SetStyles.summary(sets: work.reduce(0) { $0 + $1.volumeSets }, reps: "\(first.targetReps)", style: $0)
+        }
+        let fast = item.fastSets.isEmpty ? nil : FastSets.summary("\(work.count) × \(first.targetReps)", fast: item.fastSets.count)
+        return .sets(count: work.count, reps: first.targetReps, styled: styled ?? fast, load: load)
+    }
 }
 
 /// What the other exercises' rows say about how far along each is.
@@ -191,7 +214,11 @@ public enum ItemProgress: Equatable, Sendable {
     case sets(done: Int, of: Int)
 
     public static func of(_ item: LiveItem, distance: DistanceUnit) -> ItemProgress {
-        if item.skipped { return .skipped }
+        item.skipped ? .skipped : reached(item, distance: distance)
+    }
+
+    /// How far it got, skipped or not: iOS's outline has a mark for that beside the line.
+    public static func reached(_ item: LiveItem, distance: DistanceUnit) -> ItemProgress {
         if let line = item.cardioLine(distance) { return .conditioning(line) }
         let work = item.sets.filter(\.prescription.kind.countsAsWork)
         if work.isEmpty || item.mobilityTest != nil { return .block(item.plan.block) }

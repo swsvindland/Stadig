@@ -137,6 +137,9 @@ dependencies {
     implementation(project(":design"))
     implementation(project(":lift:shared"))
     implementation(project(":sharing"))
+    implementation(project(":alerts"))
+    implementation(project(":widgets"))
+    implementation(project(":health"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -157,6 +160,7 @@ dependencies {
     "driveCheckBImplementation"(libs.play.services.auth)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

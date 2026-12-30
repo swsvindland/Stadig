@@ -1,0 +1,86 @@
+{
+  "lines" : [
+    "set",
+    "restThenSet",
+    "mobilityTest",
+    "restThenMobility",
+    "cardio",
+    "restThenCardio",
+    "done",
+    "skipped",
+    "sets",
+    "block"
+  ],
+  "panes" : [
+    "exercise",
+    "rest",
+    "mobility",
+    "set",
+    "logger"
+  ],
+  "prompts" : [
+    "rate",
+    "warmup",
+    "fast",
+    "stop",
+    "max",
+    "hold",
+    "holding",
+    "log"
+  ],
+  "segments" : [
+    "done",
+    "now",
+    "open"
+  ],
+  "set" : {
+    "count" : 2,
+    "exercise" : 2,
+    "exercises" : 6,
+    "fast" : false,
+    "itemID" : "0A7C4E19-D3B6-4F28-8512-B6E9F0D47A3C",
+    "muscle" : "Lats",
+    "name" : "Barbell row",
+    "number" : 1,
+    "prompt" : "warmup",
+    "setID" : "7E2D95B0-F1A3-4C68-B07E-94C6D1A8E235",
+    "strip" : [
+      "now",
+      "open"
+    ],
+    "superset" : true,
+    "supersetLine" : "Warm up both, then alternate",
+    "warmup" : true
+  },
+  "stages" : [
+    "assessment",
+    "deload",
+    "week"
+  ],
+  "styled" : {
+    "count" : 2,
+    "exercise" : 4,
+    "exercises" : 6,
+    "fast" : false,
+    "itemID" : "B47A9E30-1C5F-4D82-8E66-D2F3A1B09C74",
+    "muscle" : "Hamstrings",
+    "name" : "Seated leg curl",
+    "number" : 2,
+    "prompt" : "rate",
+    "setID" : "C3A81F56-04E7-49DB-A2C9-5D7E10B6F384",
+    "strip" : [
+      "done",
+      "now"
+    ],
+    "style" : "restPause",
+    "superset" : false,
+    "warmup" : false
+  },
+  "ticks" : [
+    "done",
+    "now",
+    "next",
+    "open",
+    "skipped"
+  ]
+}

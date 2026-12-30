@@ -51,32 +51,28 @@ enum LiveActivityBridge {
         }
     }
 
-    /// What the Lock Screen shows for the session: the exercise, the set ("Warm-up", "Set 2 of 3", "Fast 1 of 2",
-    /// "Drop set · set 2 of 2") with its target, or what a cardio piece asks for, and the rest while it runs. A
-    /// rest-pause or drop set's target is its first set: the widget sets it large, where the parts don't fit, and the
-    /// style is in the label, first, so a narrow line cuts the count rather than the style.
+    /// What the Lock Screen shows for the session, which is the engine's `SessionGlance` in words: the exercise, the set ("Warm-up",
+    /// "Set 2 of 3", "Fast 1 of 2", "Drop set · set 2 of 2") with its target, or what a cardio piece asks for, and the rest while it
+    /// runs. A style is in the label, first, so a narrow line cuts the count rather than the style.
     static func content(_ session: LiveSession, catalog: ExerciseCatalog, unit: WeightUnit, now: Date = Date())
         -> SessionActivityAttributes.ContentState
     {
-        var exercise = "Finish session"
-        var detail = ""
-        var short: String?
-        if let current = session.current {
-            let item = session.items[current.item]
-            let e = catalog.resolve(item.exerciseID)
-            exercise = e.name
-            let set = item.sets[current.set]
-            let place = SetPosition(current.set, in: item.sets)
-            let label =
-                place.isWarmup
-                ? "Warm-up" : set.prescription.style.map { "\($0.label) · set \(place.number) of \(place.count)" } ?? place.title
-            detail = item.upNow ?? "\(label) · \(Format.firstSet(set.prescription, exercise: e, unit: unit))"
-            short = item.cardioPlan?.shortest
-        }
-        let rest = session.rest.flatMap { $0.endsAt > now ? $0 : nil }
+        let glance = SessionGlance(session, catalog: catalog, unit: unit)
+        let rest = session.activeRest(now: now)
         return SessionActivityAttributes.ContentState(
-            exercise: exercise, detail: detail, short: short, restEndsAt: rest?.endsAt, restStartedAt: rest?.started,
-            message: rest == nil ? nil : session.nextSetMessage, progress: session.progress)
+            exercise: glance.name ?? "Finish session", detail: words(glance.up, unit: unit), short: glance.short, restEndsAt: rest?.endsAt,
+            restStartedAt: rest?.started, message: rest == nil ? nil : session.nextSetMessage, progress: session.progress)
+    }
+
+    private static func words(_ up: SessionGlance.Up?, unit: WeightUnit) -> String {
+        switch up {
+        case nil: return ""
+        case .mobilityTest: return "Mobility test"
+        case .words(let words): return words
+        case .set(let place, let style, let target):
+            let label = place.isWarmup ? "Warm-up" : style.map { "\($0.label) · set \(place.number) of \(place.count)" } ?? place.title
+            return "\(label) · \(Format.words(target, unit: unit))"
+        }
     }
 }
 #else

@@ -1,0 +1,22 @@
+{
+  "averageBpm" : 141,
+  "distance" : {
+    "amount" : 5.24,
+    "unit" : "km"
+  },
+  "effort" : 8,
+  "found" : true,
+  "id" : "4C1B8E53-9A2D-4F07-8D6E-B35A7F20C918",
+  "label" : "BJJ",
+  "mark" : "bjj",
+  "martial" : {
+    "classType" : "Open mat",
+    "gassedAfter" : 4,
+    "rounds" : 5
+  },
+  "minutes" : 75,
+  "note" : "Left knee fine",
+  "source" : "health",
+  "sourceName" : "Trail Log",
+  "startMillis" : 1797271200000
+}

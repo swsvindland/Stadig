@@ -144,6 +144,8 @@ extension LiftCoreSuites {
             try Self.inAFolder { folder in
                 let made = try Self.backup(app, in: folder)
                 let phone = try LiftApp(path: "", inMemory: true)
+                // The steps are in no record, so in no backup: they're Health Connect's, or the sample's as here.
+                phone.health.hasSampleSteps = true
                 let answer = try Self.restore(phone, URL(fileURLWithPath: made.path), at: Self.now)
                 #expect(try answer.records == made.records && Self.contents(phone) == Self.contents(app))
                 #expect(try Today.today(phone, Self.now) == today)
@@ -178,6 +180,48 @@ extension LiftCoreSuites {
             #expect(try !Records.ask(app, "undo", "activity", climb.id).done)
             // Started by a sheet that was open, it isn't what was read: that's asked for again.
             #expect(try !NextBlockTests.ask(app, "start", plan: plan.previewID).done)
+        }
+
+        /// Everything that's held beside the records, in one walk: History's table, the next block that Program offers, several deleted at once,
+        /// what Health Connect gave and is to be told, and a file of Stadig Macro's that nothing has read yet.
+        @Test func aRestoreLetsGoOfAllThatWasHeld() throws {
+            typealias Batch = RecordBatchTests
+            typealias Writes = HealthWritesTests
+            typealias Table = HistoryTableScreenTests
+            try LiftAppSharedTests.phone { folder in
+                let app = try folder.setUp()
+                let phone = HealthTests.Phone(app)
+                try phone.ask("saves", on: true)
+                // In the backup, and after it.
+                var (kept, later) = (try Today.session(14, "Upper A"), try Today.session(15, "Lower A"))
+                (kept.device, later.device) = (LiftApp.deviceName, LiftApp.deviceName)
+                try app.save([kept])
+                let made = try Self.backup(app, in: folder.folder.appending(path: "backup"))
+                try app.save([later])
+                try phone.read(HealthTests.everything)
+                #expect(try Table.table(app).rows.count == 3)
+                let batch = UUID()
+                #expect(try Batch.ask(app, "delete", [Batch.item(kept), Batch.item(later)], batch).done)
+                #expect(try Table.table(app).rows.count == 1)
+                _ = try ProgramScreenTests.column(app)
+                try folder.write([LiftAppSharedTests.trip()], .lifeModes)
+                #expect(try folder.take(into: app) == 1)
+                #expect(app.historyTable != nil && app.offered != nil && !app.lastDeleted.held.isEmpty && app.sharedIsStale)
+                #expect(phone.values != HealthValues() && app.health.writing.waiting.map(\.kind) == [.deleteSession, .deleteSession])
+
+                let answer = try Self.restore(app, URL(fileURLWithPath: made.path), at: Self.now + 60_000)
+                #expect(answer.refused == nil && app.lastDeleted.held.isEmpty && app.offered == nil && app.historyTable == nil)
+                #expect(phone.values == HealthValues())
+                // The trip was the person's before the backup went in, and stays.
+                #expect(!app.sharedIsStale && app.read?.lifeModes.count == 1)
+                // A deletion that was made since is later than the backup, so they stay deleted, and can't be put back any more.
+                let rows = try Table.table(app).rows.map(\.row.id)
+                #expect(rows.count == 1 && !rows.contains(kept.id.uuidString) && !rows.contains(later.id.uuidString))
+                #expect(try !Batch.ask(app, "undo", [Batch.item(kept), Batch.item(later)], batch).done)
+                // Health Connect is still to be told, by the records there are now, under numbers of their own.
+                let writes = try Writes.ask(phone, at: Self.now + 120_000)
+                #expect(Writes.kinds(writes) == ["deleteSession", "deleteSession"] && writes.map(\.number) == [3, 4])
+            }
         }
 
         /// What a session done before it was set against and taught, and what was refused in a sheet that was open.
@@ -332,7 +376,12 @@ extension LiftCoreSuites {
                 try LiftAppSharedTests.phone { other in
                     let new = try other.open()
                     #expect(try Self.restore(new, backup, at: Self.now).status?.onboarded == true)
-                    #expect(LiftAppSharedTests.bytes(other) == files)
+                    // But for this app's own summary, which it makes again: that says the same, of now.
+                    let own = SharedKey.summary(.liftTrack)
+                    #expect(LiftAppSharedTests.bytes(other).filter { $0.key != own.path } == files.filter { $0.key != own.path })
+                    var (made, before) = (try #require(new.sharedFiles.read(own)), try #require(app.sharedFiles.read(own)))
+                    (made.updated, before.updated) = (.distantPast, .distantPast)
+                    #expect(made == before)
                     #expect(new.read?.nutrition?.phase == SharedPlanTests.cut && new.read?.lifeModes == app.read?.lifeModes)
                     #expect(try Today.today(new, Self.now).actions == today.actions)
                     #expect(new.sharedWrites() > 0, "Stadig Macro there is to be told")
@@ -479,6 +528,39 @@ extension LiftCoreSuites {
                     let answer = try Self.restore(new, bad, at: Self.now)
                     #expect(answer.refused == "This file isn't a Stadig backup." && answer.records == 0 && answer.status?.onboarded == false)
                     #expect(try LiftAppSharedTests.bytes(other).isEmpty && new.database.all(ProfileRecord.self).isEmpty)
+                }
+            }
+        }
+
+        /// It has what Apple Health gave there, and Stadig Macro reads the folder whether this app has got to its own summary or not. Here it
+        /// doesn't, since the records can't be read again.
+        @Test func anIPhonesSummaryStaysInItsBackup() throws {
+            try Self.sharedBackup { phone, app, backup in
+                let (summary, scores) = (SharedKey.summary(.liftTrack).path, SharedKey.scores(.liftTrack).path)
+                let own = try #require(LiftAppSharedTests.bytes(phone)[summary])
+                let iPhones = try Self.changed(backup) { files in
+                    var file = try SystemJSON.decoder().decode(SharedEnvelope<AppSummary>.self, from: own)
+                    let walked = StepDay(day: Day(year: 2026, month: 12, day: 16), steps: 12_345)
+                    file.payload.steps = StepSummary(days: [walked], aim: 9_000, baseline: nil)
+                    // Newer than whatever is there, or it wouldn't go in for that.
+                    (file.writtenAt, file.payload.updated) = (Self.date(Self.now + 60_000), Self.date(Self.now + 60_000))
+                    files[summary] = try SystemJSON.encoder().encode(file)
+                }
+                app.beforeRead = { .storage("gone") }
+                #expect(try Self.restore(app, iPhones, at: Self.now).status == nil)
+                #expect(LiftAppSharedTests.bytes(phone)[summary] == own)
+                try LiftAppSharedTests.phone { other in
+                    let new = try other.open()
+                    #expect(try !other.status(new, at: Self.now).onboarded)
+                    new.beforeRead = { .storage("gone") }
+                    let answer = try Self.restore(new, iPhones, at: Self.now)
+                    #expect(answer.refused == nil && answer.records > 0 && answer.status == nil)
+                    let files = LiftAppSharedTests.bytes(other)
+                    #expect(files[summary] == nil && files[scores] != nil && files[SharedKey.calendar.path] != nil)
+                    new.beforeRead = nil
+                    // Read again it has one of its own.
+                    _ = try other.status(new, at: Self.now)
+                    #expect(new.sharedFiles.read(.summary(.liftTrack))?.steps == nil && LiftAppSharedTests.bytes(other)[summary] != nil)
                 }
             }
         }

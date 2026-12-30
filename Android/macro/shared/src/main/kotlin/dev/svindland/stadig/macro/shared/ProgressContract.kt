@@ -42,6 +42,8 @@ data class MacroProgressScreen(
     val calories: MacroCaloriesCard?,
     val discipline: MacroDisciplineCard?,
     val quality: MacroQualityCard?,
+    /** Null while meal timing is off. */
+    val mealTiming: MacroMealTimingCard?,
     val nutrients: MacroNutrientsCard?,
 )
 
@@ -206,3 +208,57 @@ data class MacroDisciplineCard(
     /** The percent of days that were logged at all. */
     val logged: Int?,
 )
+
+/** When the last seven days' meals were, of the days before today whose log counts, and the last fasts. */
+@Serializable
+data class MacroMealTimingCard(
+    /** Whether three of the days count. Under that there are only the [fasts]. */
+    val ready: Boolean,
+    /** Each band that had a gap between two meals, the shortest first. */
+    val bands: List<MacroGapCount>,
+    /** "3.4", with a point. */
+    val mealsADay: String?,
+    /** The middle one of the gaps, and so for the nights, the days' eating and the times from the last meal to bed. */
+    val gap: MacroDuration?,
+    val overnight: MacroDuration?,
+    val window: MacroDuration?,
+    /** How long before bedtime the last meal was, or after it with [isAfterBed]. */
+    val toBed: MacroDuration?,
+    val isAfterBed: Boolean,
+    /** While building muscle: the protein that makes a meal count for it. */
+    val proteinGrams: Int?,
+    /** How many meals a day had it: "2.6", with a point. */
+    val proteinMeals: String?,
+    /** The one thing worth changing. */
+    val advice: MacroTimingAdvice?,
+    /** The last three that are over, the latest first. */
+    val fasts: List<MacroPastFast>,
+)
+
+/** How many of the gaps were in a band. */
+@Serializable
+data class MacroGapCount(
+    /** One of [MacroGapBands]. */
+    val band: String,
+    val label: String,
+    val count: Int,
+    /** Of all the gaps, from 0 to 1. */
+    val share: Double,
+)
+
+/** Swift's words about when meals are, their numbers with a point. */
+@Serializable
+data class MacroTimingAdvice(
+    /** One of [MacroTimingAdvices]. */
+    val kind: String,
+    val title: String,
+    val detail: String,
+)
+
+/** What [MacroTimingAdvice.kind] can be. */
+object MacroTimingAdvices {
+    const val GRAZING = "grazing"
+    const val PROTEIN_MEALS = "proteinMeals"
+    const val SHORT_OVERNIGHT = "shortOvernight"
+    const val LATE_LAST_MEAL = "lateLastMeal"
+}

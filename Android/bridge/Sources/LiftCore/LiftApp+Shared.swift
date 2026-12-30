@@ -1,4 +1,5 @@
 import BridgeSupport
+import ExerciseLibrary
 import Foundation
 import LiftEngine
 import Synchronization
@@ -35,6 +36,55 @@ extension LiftApp {
         var writes: Int64 = 0
         /// What the log has already heard couldn't be kept or written, by path: once, not at every screen until it can.
         var refused: Set<String> = []
+        /// The sessions as they may be published.
+        var weights = OwnWeights()
+    }
+
+    /// The sessions with no body weight in them that was read. A set keeps the one there was when it was logged: what the person had typed,
+    /// LiftEngine's guess where they had typed none, or what the phone's health data had. Nothing says which it was. So any number that's
+    /// neither of the first two is taken to be read, an iPhone's from a backup too, and gives way to what they had typed by that day.
+    ///
+    /// It's only for a lift that has the body in its load, since nothing goes by it in any other. What's stored stays as it is.
+    struct OwnWeights {
+        private struct Typed: Equatable {
+            var day: Day
+            var kg: Double
+        }
+
+        /// What it was last asked for and what came of it: every write asks, and few have changed a set or a weight.
+        private var last: (sessions: [SessionRecord], typed: [Typed], sex: BiologicalSex, own: [SessionRecord])?
+
+        mutating func sessions(of input: LiftState, catalog: ExerciseCatalog) -> [SessionRecord] {
+            let typed = input.measurements.compactMap { one in one.weightKg.map { Typed(day: one.day, kg: $0) } }.sorted { $0.day < $1.day }
+            if let last, last.typed == typed, last.sex == input.profile.sex, last.sessions == input.sessions { return last.own }
+            func guess(_ sex: BiologicalSex) -> Double {
+                var nobody = input
+                (nobody.measurements, nobody.bodyweightKg, nobody.profile.sex) = ([], nil, sex)
+                return nobody.effectiveBodyweight
+            }
+            // Each sex's guess: they may have changed that since.
+            let own = Set(typed.map(\.kg) + BiologicalSex.allCases.map(guess))
+            var hasBody: [String: Bool] = [:]
+            func isRead(_ set: LoggedSet) -> Bool {
+                guard let kg = set.bodyweightKg, !own.contains(kg) else { return false }
+                if let known = hasBody[set.exerciseID] { return known }
+                let has = [.bodyweightPlus, .assisted].contains(catalog.resolve(set.exerciseID).loadBasis)
+                hasBody[set.exerciseID] = has
+                return has
+            }
+            var sessions = input.sessions
+            for index in sessions.indices where sessions[index].exercises.contains(where: { $0.sets.contains(where: isRead) }) {
+                let day = sessions[index].day
+                let kg = typed.last { $0.day <= day }?.kg ?? guess(input.profile.sex)
+                for log in sessions[index].exercises.indices {
+                    for set in sessions[index].exercises[log].sets.indices where isRead(sessions[index].exercises[log].sets[set]) {
+                        sessions[index].exercises[log].sets[set].bodyweightKg = kg
+                    }
+                }
+            }
+            last = (input.sessions, typed, input.profile.sex, sessions)
+            return sessions
+        }
     }
 
     // MARK: Between the apps
@@ -214,12 +264,39 @@ extension LiftApp {
 
     // MARK: Publishing
 
-    /// What Stadig Macro reads of this app, after an analysis: the scores day by day, the summary, the calendar and the profile, each
-    /// written only when it changes and each by itself.
-    func publish(_ state: inout ReadState, summary: AppSummary, calendar: SystemCalendar, scores: ScoreHistory, _ moment: Moment) {
+    /// `summary` as it would be of the same person with nothing read from the phone's health data: neither the values nor other apps'
+    /// workouts, nor what's counted or worded from them. Only the scores stay as they are, which are this app's own work. It takes an
+    /// analysis without them, since they're in more than their own fields: the strength has the body weight it goes by, the tiredness has
+    /// the nights, and a workout can be a class or keep a quest away. A workout that an iPhone's backup brought is left out too; nothing says
+    /// which phone it's from. `sessions` are the person's with their own weights in them (`OwnWeights`), which may be all there is to change:
+    /// a read one stays in the sets when Health Connect is disconnected.
+    static func withoutHealth(_ summary: AppSummary, of input: LiftState, sessions: [SessionRecord]) -> AppSummary {
+        var own = input
+        own.sessions = sessions
+        own.activities.removeAll { HealthWorkouts.healthID($0) != nil }
+        guard
+            own.sessions != input.sessions || own.activities.count != input.activities.count || !input.recovery.isEmpty || !input.steps.isEmpty
+                || input.bodyweightKg != nil || input.bodyFatPercent != nil || input.vo2Max != nil || input.restingHeartRate != nil
+        else { return summary }
+        (own.recovery, own.steps) = ([], [])
+        (own.bodyweightKg, own.bodyweightDate, own.bodyFatPercent, own.vo2Max, own.restingHeartRate) = (nil, nil, nil, nil, nil)
+        var published = Analyst.summary(own, Analyst.analyse(own))
+        published.updated = summary.updated
+        published.stats = summary.stats
+        return published
+    }
+
+    /// What Stadig Macro reads of this app, after an analysis of `input`: the scores day by day, the summary, the calendar and the profile,
+    /// each written only when it changes and each by itself.
+    func publish(
+        _ state: inout ReadState, summary: AppSummary, of input: LiftState, calendar: SystemCalendar, scores: ScoreHistory, _ moment: Moment
+    ) {
+        // Nothing that was read from Health Connect goes along. There each app is allowed kinds of its own, so one doesn't hand the other what
+        // that one wasn't allowed. On iOS it does (agent-docs/decisions.md); to do as iOS, publish `summary` as it came.
+        let sessions = publishing.weights.sessions(of: input, catalog: catalog)
+        var (summary, calendar) = (Self.withoutHealth(summary, of: input, sessions: sessions), calendar)
         // Without their dates: compared with what was last written here, then with the files (after a launch), so that "updated" moves only
         // when something did.
-        var (summary, calendar) = (summary, calendar)
         summary.updated = .distantPast
         calendar.updated = .distantPast
         if !scores.isEmpty, scores != publishing.scores {

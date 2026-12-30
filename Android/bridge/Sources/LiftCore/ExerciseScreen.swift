@@ -37,7 +37,7 @@ extension ExerciseScreen {
             action: standing.action?.rawValue, standing: standing.saysAnything ? StandingView(standing) : nil, standingFirst: standing.comesFirst,
             done: !page.record.isEmpty, estimate: try EstimateView(page, unit: unit),
             best: try BestSetsView(page.record, exercise: exercise, unit: unit, zone: zone),
-            substitutes: page.substitutes.map { SubstituteView(exerciseID: $0.id, name: $0.name, kindLine: $0.kindLine) },
+            substitutes: page.substitutes.map(SubstituteView.init),
             facts: ExerciseFactsView(exercise))
     }
 }
@@ -52,7 +52,7 @@ extension StandingView {
 
 extension EstimateView {
     /// Nil without an estimate.
-    fileprivate init?(_ page: ExercisePage, unit: WeightUnit) throws(LiftCoreError) {
+    init?(_ page: ExercisePage, unit: WeightUnit) throws(LiftCoreError) {
         guard let current = page.record.current, let amount = try LiveSessionBuilder.finite(unit.fromKilograms(current)) else { return nil }
         self.init(
             amount: amount, unit: unit.rawValue, sentence: page.sentence, tone: page.tone.rawValue, beside: page.record.movement != nil,
@@ -98,8 +98,12 @@ extension BestSetsView {
     }
 }
 
+extension SubstituteView {
+    init(_ exercise: Exercise) { self.init(exerciseID: exercise.id, name: exercise.name, kindLine: exercise.kindLine) }
+}
+
 extension ExerciseFactsView {
-    fileprivate init(_ exercise: Exercise) {
+    init(_ exercise: Exercise) {
         let facts = LibraryFacts(exercise)
         self.init(
             joints: exercise.jointsByStress.map(JointLoadView.init), failure: facts.lift?.failure.label, wholeBody: facts.lift?.wholeBody.label,

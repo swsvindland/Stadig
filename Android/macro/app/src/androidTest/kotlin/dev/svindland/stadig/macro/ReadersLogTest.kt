@@ -365,34 +365,37 @@ class ReadersLogTest {
     @Test
     fun withTheLastOfTheDayGoneItsOnTheDaysLine() = theLastOfTheDayGoes()
 
-    /**
-     * The line goes with the day then, and is out of sight over the hours before the last food. What's said of a long name has all of the
-     * list, so nothing in it can be come to before that's answered.
-     */
+    /** The line goes with the day then, and is out of sight over the hours before the last food. */
     @Test
     @TwiceTheText
-    fun soItIsAtTwiceTheText() = theLastOfTheDayGoes(hasRoom = false)
+    fun soItIsAtTwiceTheText() = theLastOfTheDayGoes()
 
     /** On its side it does so too. */
     @Test
     @OnItsSide(731, 411)
     fun soItIsOnItsSide() = theLastOfTheDayGoes()
 
-    private fun theLastOfTheDayGoes(hasRoom: Boolean = true) {
+    private fun theLastOfTheDayGoes() {
         open(waitFor = "log.left")
         val foods = foods()
-        for (food in foods.dropLast(1)) {
-            scrollTo(food.isIt()).act("Delete")
+
+        fun waitForTheReaderAfter(at: Int) =
+            foods.getOrNull(at + 1)?.let { waitForTheReaderOn(it) } ?: waitForTheReaderOn("log.left")
+        val _ = scrollTo(foods.first().isIt())
+        for ((at, food) in foods.withIndex()) {
+            row(food).act("Delete")
+            waitFor("toast.dismiss")
+            waitUntil("It has gone") { foods().none { it.id == food.id } }
+            // At twice the text what's said of a long name has all of the list on a low phone, and nothing in it can have the focus then.
+            if (theMessageHasAllOfTheList()) waitForTheReaderOn("toast.message") else waitForTheReaderAfter(at)
             press("toast.dismiss")
             waitForNo("toast")
-            waitUntil("It has gone") { foods().none { it.id == food.id } }
+            waitForTheReaderAfter(at)
         }
-        waitForTheReaderOn(foods.last())
-        row(foods.last()).act("Delete")
-        if (hasRoom) waitForTheReaderOn("log.left") else press("toast.dismiss")
-        waitUntil("It's empty") { foods().isEmpty() }
-        waitForTheReaderOn("log.left")
     }
+
+    private fun theMessageHasAllOfTheList() =
+        nodes("toast").single().boundsInRoot.top <= nodes("log.list").single().boundsInRoot.top
 
     // MARK: Room for the message
 

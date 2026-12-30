@@ -149,6 +149,8 @@ struct CutBackDraftTests {
         var later = settings
         later.doseTimes = [.morning: 7 * 60, .bedtime: 30]
         #expect(settings.withBedtime(30) == later)
+        later.doseTimes = [.morning: 7 * 60, .bedtime: 22 * 60, .midday: 750]
+        #expect(settings.with(.midday, at: 750) == later)
     }
 
     /// What a change leaves to work out again: something of the day's for what's tracked, nothing for what the pages show, and
@@ -171,6 +173,7 @@ struct CutBackDraftTests {
             "caffeineCutBack": { $0.caffeineCutBack = CaffeineCutBack(start: today, from: 400, goal: 200) },
             "waterTarget": { $0.waterTarget = 2_500 },
             "doseTimes": { $0.doseTimes = [.bedtime: 60] }, "tracksMealTiming": { $0.tracksMealTiming = true },
+            "supplementReminders": { $0.supplementReminders = true }, "fastAlerts": { $0.fastAlerts = false },
             "tracksSupplements": { $0.tracksSupplements = false }, "fastingScreenSeen": { $0.fastingScreenSeen = Date(timeIntervalSince1970: 5) },
         ]
         for (name, change) in tracking { #expect(isIn(change) == [true, false], "\(name)") }
@@ -183,7 +186,6 @@ struct CutBackDraftTests {
             "assessmentStart": { $0.assessmentStart = today },
             "dietHistory": { $0.dietHistory = .longCut }, "phaseOverride": { $0.phaseOverride = .cut },
             "allowCloudAI": { $0.allowCloudAI.toggle() }, "saveToHealth": { $0.saveToHealth.toggle() },
-            "supplementReminders": { $0.supplementReminders = true }, "fastAlerts": { $0.fastAlerts = false },
             "checkInPutAway": { $0.checkInPutAway = today },
             "finishWaistCm": { $0.finishWaistCm = 80 },
         ]

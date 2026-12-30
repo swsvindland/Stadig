@@ -86,7 +86,7 @@ class TodayPageTest {
     private fun ready(fill: suspend (MacroAppModel) -> Unit): MacroAppModel {
         val built =
             MacroAppModel(
-                RealMacroAppBridge("", catalogPath = catalog::path, inMemory = true),
+                RealMacroAppBridge("", catalogPath = catalog::path, region = { "US" }, inMemory = true),
                 { NOW },
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

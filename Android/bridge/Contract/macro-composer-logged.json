@@ -4,6 +4,13 @@
   "receipt" : {
     "caffeine" : 63,
     "canRetry" : false,
+    "dayLeft" : -120,
+    "fast" : {
+      "kind" : "ended",
+      "lasted" : {
+        "hours" : 14
+      }
+    },
     "foods" : 2,
     "kcal" : 165,
     "kind" : "copied",
@@ -18,6 +25,7 @@
       "analysis" : 2,
       "onboarded" : true,
       "revision" : 3,
+      "supplements" : false,
       "today" : "2026-12-14"
     },
     "toDay" : {
@@ -27,6 +35,29 @@
     "toDays" : 2,
     "toMillis" : 1797357600000,
     "toNow" : false,
+    "tracker" : {
+      "doses" : 2,
+      "from" : {
+        "millis" : 1797210300000,
+        "onToday" : false
+      },
+      "goal" : {
+        "hours" : 16
+      },
+      "lasted" : {
+        "hours" : 14,
+        "minutes" : 20
+      },
+      "serving" : {
+        "count" : 0.5,
+        "unit" : "tsp"
+      },
+      "time" : "morning",
+      "volume" : {
+        "unit" : "fl oz",
+        "value" : 8
+      }
+    },
     "undo" : 7,
     "unsaved" : 1,
     "weight" : {

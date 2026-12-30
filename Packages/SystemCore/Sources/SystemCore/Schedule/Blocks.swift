@@ -28,6 +28,8 @@ public enum BlockWeek: Hashable, Sendable {
     case after
 
     public var isDeload: Bool { self == .deload }
+    /// Before the block starts or after it ends.
+    public var isOutside: Bool { self == .before || self == .after }
 }
 
 /// A mesocycle on the calendar: loading weeks, then a deload. Vacations and early deloads move
@@ -105,6 +107,11 @@ public struct TrainingBlock: Hashable, Codable, Sendable, Identifiable {
     public struct Week: Hashable, Sendable {
         public var week: BlockWeek
         public var range: DayRange
+
+        public init(week: BlockWeek, range: DayRange) {
+            self.week = week
+            self.range = range
+        }
     }
 
     /// The block's weeks in order, each once: the loading weeks, the last with the days the block gained

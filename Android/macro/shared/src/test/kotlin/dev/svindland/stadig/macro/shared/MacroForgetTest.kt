@@ -33,7 +33,7 @@ class MacroForgetTest {
     private fun status(
         revision: Long,
         onboarded: Boolean = true,
-    ) = MacroAppStatus(onboarded, revision, analysis = 1, today = "2026-12-14")
+    ) = MacroAppStatus(onboarded, revision, analysis = 1, today = "2026-12-14", supplements = false)
 
     private val tap = MacroAgainRequest("an action", null, 1, MacroAgain.CHIP, listOf("oats"), null)
     private val other = tap.copy(action = "another", ids = listOf("milk"))

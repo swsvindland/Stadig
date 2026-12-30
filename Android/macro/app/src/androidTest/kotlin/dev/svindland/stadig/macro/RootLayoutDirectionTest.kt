@@ -54,7 +54,7 @@ class RootLayoutDirectionTest {
     private fun rootOnAnArabicPhone(): MacroAppModel {
         val built =
             MacroAppModel(
-                RealMacroAppBridge("", catalogPath = { null }, inMemory = true),
+                RealMacroAppBridge("", catalogPath = { null }, region = { "US" }, inMemory = true),
                 { NOW },
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

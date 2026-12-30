@@ -25,6 +25,42 @@ object ProgressFixtures {
     private val FOOD =
         MacroShapeRow(axes(92, 28), listOf(MacroShapeScore("Vitality", 92), MacroShapeScore("Discipline", 28)))
 
+    /** A week of a lean bulk with everything there is to say. */
+    private val WEEK =
+        MacroMealTimingCard(
+            ready = true,
+            bands =
+                listOf(
+                    MacroGapCount(MacroGapBands.CLOSE, "Under 2 h", 1, 0.125),
+                    MacroGapCount(MacroGapBands.SPACED, "3–5 h", 7, 0.875),
+                ),
+            mealsADay = "3.4",
+            gap = MacroDuration(null, 3, 50),
+            overnight = MacroDuration(null, 12, 30),
+            window = MacroDuration(null, 10, 5),
+            toBed = MacroDuration(null, null, 40),
+            isAfterBed = true,
+            proteinGrams = 35,
+            proteinMeals = "2.6",
+            advice =
+                MacroTimingAdvice(
+                    MacroTimingAdvices.PROTEIN_MEALS,
+                    "Spread protein over more meals",
+                    "Muscle answers each meal's protein for a few hours.",
+                ),
+            fasts =
+                listOf(
+                    MacroPastFast(
+                        id = "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+                        lasted = MacroDuration(2, 4, null),
+                        goal = MacroGoal(48, 2),
+                        start = MacroMoment(1_796_600_000_000, onToday = false),
+                        day = "2026-12-06",
+                        reached = true,
+                    ),
+                ),
+        )
+
     /** In a cut that began last Monday and goes the wrong way, over two months. */
     val CUT =
         MacroProgressScreen(
@@ -96,6 +132,7 @@ object ProgressFixtures {
                     logged = 96,
                 ),
             quality = NutrientFixtures.QUALITY,
+            mealTiming = WEEK,
             nutrients = NutrientFixtures.READY,
         )
 
@@ -139,6 +176,21 @@ object ProgressFixtures {
                     logged = 32,
                 ),
             quality = NutrientFixtures.QUALITY_UNKNOWN,
+            mealTiming =
+                MacroMealTimingCard(
+                    ready = false,
+                    bands = emptyList(),
+                    mealsADay = null,
+                    gap = null,
+                    overnight = null,
+                    window = null,
+                    toBed = null,
+                    isAfterBed = false,
+                    proteinGrams = null,
+                    proteinMeals = null,
+                    advice = null,
+                    fasts = emptyList(),
+                ),
             nutrients = NutrientFixtures.WAITING,
         )
 
@@ -182,6 +234,7 @@ object ProgressFixtures {
                     logged = null,
                 ),
             quality = NutrientFixtures.QUALITY_WAITING,
+            mealTiming = null,
             nutrients = NutrientFixtures.WAITING,
         )
 
@@ -232,6 +285,7 @@ object ProgressFixtures {
                     logged = 100,
                 ),
             quality = null,
+            mealTiming = null,
             nutrients = null,
         )
 

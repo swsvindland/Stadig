@@ -17,6 +17,10 @@ extension MacroProgressScreen {
         calories = MacroCaloriesCard(CalorieFacts(analysis, days: Self.daysOfCalories, today: moment.today))
         discipline = MacroDisciplineCard(analysis.discipline, logged: analysis.loggingRate)
         quality = MacroQualityCard(QualityFacts(analysis.quality, fiber: analysis.micros.reading("fiber")))
+        if records.settings.mealTiming, let person = records.person(moment) {
+            mealTiming = MacroMealTimingCard(
+                records.mealTiming(person, analysis, moment.calendar), runs: records.fastRuns(at: moment.now), moment)
+        }
         nutrients = MacroNutrientsCard(analysis.micros)
     }
 

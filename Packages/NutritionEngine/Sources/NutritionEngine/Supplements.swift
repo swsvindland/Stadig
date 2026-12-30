@@ -42,14 +42,35 @@ public enum DoseTime: String, Codable, Sendable, CaseIterable, Comparable, Ident
     /// Whether a bedtime, in minutes after midnight, is past the end of its day: before noon it's still that night.
     static func isPastMidnight(bedtime minutes: Int) -> Bool { minutes < 12 * 60 }
 
-    /// The time of day it's nearest to now: what "take it now" means for an extra dose.
+    /// The time of day it's nearest to now: what "take it now" means for an extra dose. A bedtime past midnight is both that night's and the
+    /// one the day began with, so ten to twelve is nearer to a bedtime of half past than to the evening.
     public static func nearest(minutes: Int, times: [DoseTime: Int] = [:]) -> DoseTime {
-        allCases.min { abs((times[$0] ?? $0.defaultMinutes) - minutes) < abs((times[$1] ?? $1.defaultMinutes) - minutes) } ?? .morning
+        func away(_ time: DoseTime) -> Int {
+            let at = times[time] ?? time.defaultMinutes
+            guard time == .bedtime, isPastMidnight(bedtime: at) else { return abs(at - minutes) }
+            return min(abs(at - minutes), abs(at + 24 * 60 - minutes))
+        }
+        return allCases.min { away($0) < away($1) } ?? .morning
     }
 
     /// The time of day it is at `now`, by the person's own times.
     public static func at(_ now: Date, settings: MacroSettings, calendar: Calendar) -> DoseTime {
         nearest(minutes: SupplementPlan.minutes(now, calendar: calendar), times: settings.doseTimes ?? [:])
+    }
+
+    /// When it's another time of day than it is at `now` (`at`), if that's before the day is over. Looked for a minute at a time, as the
+    /// clock goes: on the days the clocks change an hour of them isn't there, or is there twice.
+    public static func change(after now: Date, settings: MacroSettings, calendar: Calendar) -> Date? {
+        let times = settings.doseTimes ?? [:]
+        let present = at(now, settings: settings, calendar: calendar)
+        let midnight = Day(now, calendar: calendar).adding(days: 1).date(calendar: calendar)
+        var clock = WallClock(calendar.timeZone)
+        var minute = Date(timeIntervalSinceReferenceDate: ((now.timeIntervalSinceReferenceDate / 60).rounded(.down) + 1) * 60)
+        while minute < midnight {
+            if nearest(minutes: Int(whole: clock.hour(of: minute) * 60), times: times) != present { return minute }
+            minute += 60
+        }
+        return nil
     }
 
     private var order: Int { DoseTime.allCases.firstIndex(of: self) ?? 0 }
@@ -117,6 +138,14 @@ extension Dose {
     }
 }
 
+/// As many at some times of day, on the same days: "1 tablet, morning and evening".
+public struct SupplementSchedule: Hashable, Sendable {
+    public var count: Double
+    public var days: DoseDays
+    /// Morning first, and never none.
+    public var times: [DoseTime]
+}
+
 /// A supplement in the person's stack: its label, and when and how much they take of it.
 public struct Supplement: Hashable, Codable, Sendable, Identifiable {
     public var id: UUID
@@ -144,18 +173,23 @@ public struct Supplement: Hashable, Codable, Sendable, Identifiable {
 
     public func nutrients(count: Double) -> Nutrients? { facts.nutrients?.scaled(count / facts.servingCount) }
 
-    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
-    public var scheduleLabel: String {
-        guard !paused else { return "Paused" }
-        var groups: [(count: Double, days: DoseDays, times: [DoseTime])] = []
+    /// Its doses as they're said: those of as many on the same days together, morning first.
+    public var schedule: [SupplementSchedule] {
+        var groups: [SupplementSchedule] = []
         for dose in doses.sorted(by: { $0.time < $1.time }) {
             if let i = groups.firstIndex(where: { $0.count == dose.count && $0.days == dose.days }) {
                 groups[i].times.append(dose.time)
             } else {
-                groups.append((dose.count, dose.days, [dose.time]))
+                groups.append(SupplementSchedule(count: dose.count, days: dose.days, times: [dose.time]))
             }
         }
-        return groups.map { group in
+        return groups
+    }
+
+    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
+    public var scheduleLabel: String {
+        guard !paused else { return "Paused" }
+        return schedule.map { group in
             let times = group.times.map { $0.label.lowercased() }
             let when = times.count > 1 ? times.dropLast().joined(separator: ", ") + " and " + times.last! : times[0]
             return "\(facts.amountLabel(group.count)) · \(when)\(group.days == .everyDay ? "" : ", \(group.days.label.lowercased())")"

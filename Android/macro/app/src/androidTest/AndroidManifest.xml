@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Gradle writes the tests' runner over the first of these it finds, and leaves the rest be. -->
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="dev.svindland.stadig.macro" />
+    <!-- What Scripts/build.sh android-family has Stadig Macro do. -->
+    <instrumentation
+        android:name="dev.svindland.stadig.macro.AsStadigMacro"
+        android:targetPackage="dev.svindland.stadig.macro" />
+
+</manifest>

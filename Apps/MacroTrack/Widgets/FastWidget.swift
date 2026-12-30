@@ -130,8 +130,8 @@ struct FastWidgetFace: View {
             HStack {
                 Text(reading.towardTitle)
                 Spacer(minLength: 4)
-                // When the goal is reached. Between meals the end says nothing, but stays: an empty text is as high as
-                // one with a time in it, so the ruler stands where it does over a fast.
+                // When the goal is reached. Between meals the end says nothing, but its text stays, empty: without it the
+                // ruler would move from where it stands between meals.
                 Text(reading.goalHours == nil ? "" : reading.toward.formatted(date: .omitted, time: .shortened))
             }
             .eyebrow(size: 10)

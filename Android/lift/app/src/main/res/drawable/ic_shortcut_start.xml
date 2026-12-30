@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dumbbell on the launcher icon's ground. A launcher gives it no colour of its own. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_background" />
+    <foreground>
+        <inset
+            android:drawable="@drawable/ic_stat_session"
+            android:inset="32%" />
+    </foreground>
+</adaptive-icon>

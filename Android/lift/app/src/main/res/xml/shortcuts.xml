@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's long press. Android wants the package and the class by name; every build has this id but the Drive check's (LinksTest reads
+     them against the app they're in). Nothing outside the app can start the activity: the launcher asks Android, which starts it as the app. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_start"
+        android:shortcutLongLabel="@string/shortcut_start_long"
+        android:shortcutShortLabel="@string/shortcut_start">
+        <intent
+            android:action="dev.svindland.stadig.lift.START"
+            android:targetClass="dev.svindland.stadig.lift.ShortcutActivity"
+            android:targetPackage="dev.svindland.stadig.lift" />
+    </shortcut>
+</shortcuts>

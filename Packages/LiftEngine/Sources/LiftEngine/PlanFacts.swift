@@ -171,7 +171,8 @@ extension SlotPlan {
 
 /// The card about the next block on Plan.
 public enum NextBlockPrompt: Hashable, Sendable {
-    /// Already planned: it waits for its start, so the block running now keeps its deload and check-in.
+    /// Already planned: it waits for its start, so the block running now keeps its deload and check-in. As its trips leave it
+    /// (`LiftAnalysis.waiting`), so its start is the day it says.
     case waiting(Mesocycle)
     /// It can be planned now, and why: the assessment is done or can finish early, or the block is wrapping up.
     case assessmentDone, assessmentEarly, wrappingUp
@@ -187,7 +188,7 @@ extension LiftAnalysis {
 
     /// The card about the next block: one waiting, or one offered and why. Nil when there's neither.
     public func nextBlockPrompt(today: Day) -> NextBlockPrompt? {
-        if let upcoming { return .waiting(upcoming) }
+        if let waiting { return .waiting(waiting) }
         guard nextBlockOffered(today: today) else { return nil }
         return assessment.map { $0.complete ? .assessmentDone : .assessmentEarly } ?? .wrappingUp
     }

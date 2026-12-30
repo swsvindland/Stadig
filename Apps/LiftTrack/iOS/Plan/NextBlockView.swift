@@ -148,7 +148,8 @@ struct NextBlockView: View {
         let from = target.startsToday(model.today) ? "today" : Format.day(target.start, style: .dateTime.weekday(.wide))
         return switch target.effect {
         case .afterDeload: "Starting \(from), \(basis). The deload ends the day before, and what you've done in it stays in History."
-        case .waiting: "Rebuilt for its start, \(Format.day(target.start)), \(basis)."
+        // The day a trip leaves it, as Plan has it. What's rebuilt keeps the day it was planned for.
+        case .waiting: "Rebuilt for its start, \(Format.day(model.analysis?.shownStart(of: target) ?? target.start)), \(basis)."
         case .inPlace: "Rebuilt from today, \(basis)."
         case .cutShort: "Rebuilt from \(from), \(basis). The block running now stops there, and what you've done in it stays in History."
         }

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "writtenBy": "macroTrack",
+  "writtenAt": 1796083200000,
+  "payload": {
+    "app": "macroTrack",
+    "updated": 1796083200000,
+    "stats": [],
+    "sessions": [],
+    "quests": [],
+    "mobility": [],
+    "benchmarks": [],
+    "stalls": []
+  }
+}

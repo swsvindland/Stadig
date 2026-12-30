@@ -49,6 +49,8 @@ data class MacroLoggerScreen(
     val groups: List<MacroLoggerGroup>,
     /** Whether something's typed that nothing was found for. */
     val noMatches: Boolean,
+    /** Whether the packaged foods are among those searched. Without them a food that isn't listed may be one. */
+    val packagedFoods: Boolean,
     /** What the words might be going on to be, best first. A tap on one types it. */
     val completions: List<String>,
     /** What quick add opens with, when what's typed is calories. */

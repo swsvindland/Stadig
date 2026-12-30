@@ -112,9 +112,12 @@ class TodayMoreTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { exists(tag) }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { exists(tag) }
 
     private fun heard(tag: String): String {
         val config = rule.onNodeWithTag(tag).fetchSemanticsNode().config

@@ -3,6 +3,7 @@ package dev.svindland.stadig.lift
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.lift.shared.GymEditRequest
 import org.junit.After
@@ -14,6 +15,9 @@ import org.junit.Test
 
 /** The gym's page over the sample lifter's: what a tap comes to is Swift's, and it's saved as the page is left. */
 class GymPageTest {
+    @get:Rule
+    val reader = ReaderRule()
+
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -51,6 +55,15 @@ class GymPageTest {
         assertEquals(1, saves)
         host.tap("settings.gym")
         host.waitForPicked("gym.kind.bodyweightOnly")
+    }
+
+    /** A reader comes to a chip that only shows its top edge, below which its words are. */
+    @Test
+    fun aChipIsCalledByItsName() {
+        open()
+        for ((tag, name) in listOf("gym.kind.homeGym" to "Home gym", "gym.equipment.barbell" to "Barbell")) {
+            assertEquals(name, reader.nameOf(rule.onNodeWithTag(tag).performScrollTo()))
+        }
     }
 
     @Test

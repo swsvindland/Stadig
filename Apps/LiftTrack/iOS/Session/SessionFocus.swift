@@ -211,7 +211,8 @@ struct FocusedExercise: View {
                 Text(exercise.name).font(.body.weight(.semibold)).foregroundStyle(Ink.text)
             }
             Spacer()
-            Text(summary(item, exercise)).font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
+            Text(Format.words(ItemLine.of(item, exercise: exercise, unit: model.gym.unit), unit: model.gym.unit))
+                .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
         }
         .padding(.horizontal, 6)
         .padding(.top, 2)
@@ -245,21 +246,6 @@ struct FocusedExercise: View {
             .background(.cardBackground, in: .rect(cornerRadius: 18, style: .continuous))
         }
     }
-
-    private func summary(_ item: LiveItem, _ exercise: Exercise) -> String {
-        let unit = model.gym.unit
-        switch ItemLine.of(item, exercise: exercise, unit: unit) {
-        case .conditioning(let summary): return summary
-        case .block(let block): return block.label
-        case .sets(let count, let reps, let styled, let load):
-            // "3 × 8", or "2 × 12, then a drop set": a styled set counts as the two it stands for, as the tape and Today say.
-            let sets = styled ?? "\(count) × \(reps)"
-            guard let load else { return sets }
-            return "\(sets) · \(Format.load(load, unit: unit))"
-        case .timed(let count, let line):
-            return "\(count) × \(Format.words(line, unit: unit))"
-        }
-    }
 }
 
 /// A row of the whole session: its name and how far along, which open it, and its menu.
@@ -286,7 +272,7 @@ private struct OtherExerciseRow: View {
                         Text(exercise.name).font(.subheadline.weight(isCurrent ? .semibold : .regular)).foregroundStyle(Ink.text)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                             .multilineTextAlignment(.leading)
-                        Text(progress(item))
+                        Text(Format.words(ItemProgress.of(item, distance: model.units.distance)))
                             .font(.caption.monospacedDigit()).foregroundStyle(Ink.text2)
                     }
                     Spacer()
@@ -344,15 +330,6 @@ private struct OtherExerciseRow: View {
         .background {
             // A wash, as the scoreboard's tape has, on the one the page shows in place of the current one.
             if isShown, !isCurrent { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Ink.text.opacity(0.06)).padding(.horizontal, -8) }
-        }
-    }
-
-    private func progress(_ item: LiveItem) -> String {
-        switch ItemProgress.of(item, distance: model.units.distance) {
-        case .skipped: "Skipped"
-        case .conditioning(let summary): summary
-        case .block(let block): block.label
-        case .sets(let done, let total): "\(done) of \(total) \(total == 1 ? "set" : "sets")"
         }
     }
 }

@@ -91,6 +91,7 @@ extension MacroApp {
     /// again.
     public func releaseMemory() {
         search.releaseMemory()
+        supplementCatalog?.releaseMemory()
         suggestedLog = nil
     }
 

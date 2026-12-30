@@ -1,0 +1,14 @@
+{
+  "action" : "delete",
+  "batchID" : "E3A95C17-60BD-4F28-9B74-1D8F2C6A5E03",
+  "items" : [
+    {
+      "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+      "kind" : "session"
+    },
+    {
+      "id" : "4C1B8E53-9A2D-4F07-8D6E-B35A7F20C918",
+      "kind" : "activity"
+    }
+  ]
+}

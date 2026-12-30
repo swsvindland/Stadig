@@ -7,6 +7,7 @@ import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
@@ -50,6 +51,9 @@ data class OnboardingState(
  * was sent meanwhile, and the same field typed again before the answer keeps only its last text. A move (next, back) waits for its answer: edits and moves meanwhile are ignored, since the step
  * they were made on is about to change.
  *
+ * [healthAvailable] is whether the phone has Health Connect or can get it, which adds a step to the count. It's told a moment after the app
+ * opens, so the step on screen is asked for again when it changes.
+ *
  * It is held by the activity's ViewModel store, so a recreate keeps the step and the answers; a process Android
  * kills starts again at the welcome, as on iOS.
  */
@@ -57,7 +61,7 @@ class OnboardingViewModel(
     private val model: LiftAppModel,
     firstStep: String?,
     private val localeId: () -> String,
-    private val healthAvailable: Boolean = false,
+    private val healthAvailable: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     private val firstStep = firstStep ?: WELCOME
 
@@ -95,7 +99,8 @@ class OnboardingViewModel(
         val run: () -> Unit,
     )
 
-    private val first = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
+    /** What setup begins with, by what the phone has now. Setup itself sends it again for as long as the person has sent nothing. */
+    private var first = Sent.Step(request(step = this.firstStep, move = 0, answers = null, typed = null))
 
     /** The last thing sent, whole, so [retry] repeats it: a failed finish repeats the finish, not the step before it. */
     private var lastSent: Sent = first
@@ -114,6 +119,8 @@ class OnboardingViewModel(
         // The one it's made under, or else the first there is, which is no news either.
         var known = model.mark?.revision
         send(first)
+        // The first of them is the one that the request above went by.
+        viewModelScope.launch { healthAvailable.drop(1).collect { asksAgain() } }
         viewModelScope.launch {
             // Until somebody has set up, what moves the revision is what a reading of Stadig Macro brought. This outlives setup, and may
             // have sent nothing but the first: a backup restored from the welcome ends it too.
@@ -128,6 +135,15 @@ class OnboardingViewModel(
         }
     }
 
+    /** For the same step, by what the phone has now. A move under way does it with its answer ([sendStep]). */
+    private fun asksAgain() {
+        when {
+            moving || finished -> Unit
+            lastSent === first -> sendFirst()
+            else -> change { it }
+        }
+    }
+
     /**
      * The first request once more, for a profile that has come since: only while the welcome is as it was, with nothing sent from it. Until
      * it's answered there's no draft, and so no way on, as before the first screen: the answers there were are blank ones, and sent from here
@@ -136,6 +152,11 @@ class OnboardingViewModel(
     private fun beginAgain() {
         if (firstStep != WELCOME || lastSent !== first) return
         draft = null
+        sendFirst()
+    }
+
+    private fun sendFirst() {
+        first = Sent.Step(request(firstStep, 0, answers = null, typed = null))
         send(first)
     }
 
@@ -239,7 +260,7 @@ class OnboardingViewModel(
         move = move,
         answers = answers,
         typed = typed,
-        healthAvailable = healthAvailable,
+        healthAvailable = healthAvailable.value,
         localeID = localeId(),
     )
 
@@ -304,6 +325,7 @@ class OnboardingViewModel(
                     is BridgeResult.Ok -> {
                         draft = answer.value.answers
                         publish(mine, answer.value, problem = null)
+                        if (request.healthAvailable != healthAvailable.value) asksAgain()
                     }
 
                     // The newest failed: show the newest answer that did arrive (an older one that was set aside), so

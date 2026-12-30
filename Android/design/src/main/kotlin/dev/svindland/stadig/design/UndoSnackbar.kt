@@ -109,9 +109,12 @@ internal fun UndoSnackbarHost(
         key(message.about) {
             LaunchedEffect(Unit) {
                 // One that takes another's place can come with the focus on that one's buttons, and has it go back to the same.
-                if (reader.isIn(THE_MESSAGE)) return@LaunchedEffect
-                before = null
-                before = reader.whereItIs()
+                if (!reader.isIn(THE_MESSAGE)) {
+                    before = null
+                    before = reader.whereItIs()
+                }
+                // The rows see to the one that a Delete sends it to.
+                if (message.row == null) before?.let { reader.staysClear(it) }
             }
             val latest = rememberUpdatedState(message)
             LaunchedEffect(Unit) {
@@ -119,6 +122,7 @@ internal fun UndoSnackbarHost(
                 val reader = context.getSystemService(AndroidAccessibilityManager::class.java)
                 val time = timeToAct(message.undo != null, reader.isTouchExplorationEnabled, settings)
                 val showing = Showing(latest, waits = time == Long.MAX_VALUE)
+                places.isAnswered = false
                 try {
                     coroutineScope {
                         val up = launch { state.showSnackbar(showing) }
@@ -150,6 +154,7 @@ internal fun UndoSnackbarHost(
         if (!showing.open) return false
         showing.open = false
         places.answers++
+        places.isAnswered = true
         val up = showing.latest.value
         act(up)
         up.onGone()
@@ -190,7 +195,7 @@ internal fun UndoSnackbarHost(
                     .testTag("toast")
                     .readersPlace(THE_MESSAGE)
                     .goneForAReader(!showing.open),
-                Modifier.testTag("toast.message"),
+                Modifier.testTag("toast.message").readersPlace(THE_MESSAGES_WORDS),
             )
         }
     }

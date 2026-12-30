@@ -35,6 +35,11 @@ class HistoryTextTest {
         assertEquals("18:00 · 60 min · 3 sets", HistoryText.row(session.copy(device = null), patterns, strings, uk))
         assertEquals("17:30 · 60 min · effort 7 · Rock Log", HistoryText.row(activity, patterns, strings, uk))
         assertEquals(
+            "17:30 · 60 min · effort 7 · Health Connect",
+            HistoryText.row(activity.copy(source = ""), patterns, strings, uk),
+            "One without a name there",
+        )
+        assertEquals(
             "17:30 · 60 min · effort 7",
             HistoryText.row(activity.copy(source = null), patterns, strings, uk),
         )

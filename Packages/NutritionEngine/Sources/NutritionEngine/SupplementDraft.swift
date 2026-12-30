@@ -37,7 +37,7 @@ public struct SupplementDraft: Hashable, Sendable {
     public var supplement: Supplement
     public var lines: [Line]
     /// The next line's id. A deleted line's is never used again.
-    private var nextLine: Int
+    public private(set) var nextLine: Int
 
     /// The units a serving is counted in.
     public static let units = [
@@ -53,6 +53,13 @@ public struct SupplementDraft: Hashable, Sendable {
         self.supplement = supplement
         lines = supplement.facts.ingredients.enumerated().map { Line(id: $0, name: $1.name, amount: $1.amount, unit: $1.unit) }
         nextLine = lines.count
+    }
+
+    /// One that was given out to be typed in, with its lines as they are by now and the `nextLine` it had.
+    public init(_ supplement: Supplement, lines: [Line], nextLine: Int) {
+        self.supplement = supplement
+        self.lines = lines
+        self.nextLine = max(nextLine, (lines.map(\.id).max() ?? -1) + 1)
     }
 
     /// A blank one to type in: a capsule, taken every morning.

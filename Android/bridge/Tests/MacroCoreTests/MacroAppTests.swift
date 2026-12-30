@@ -61,11 +61,11 @@ extension MacroCoreSuites {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             #expect(
                 try app.statusJSON(nowMillis: Self.now, zoneID: Self.newYork)
-                    == #"{"analysis":1,"onboarded":false,"revision":0,"today":"2026-12-14"}"#)
+                    == #"{"analysis":1,"onboarded":false,"revision":0,"supplements":false,"today":"2026-12-14"}"#)
             // The same moment, where it's already the next day.
             #expect(
                 try app.statusJSON(nowMillis: Self.now, zoneID: "Pacific/Kiritimati")
-                    == #"{"analysis":2,"onboarded":false,"revision":0,"today":"2026-12-15"}"#)
+                    == #"{"analysis":2,"onboarded":false,"revision":0,"supplements":false,"today":"2026-12-15"}"#)
         }
 
         @Test func anUnknownZoneIsRefused() throws {
@@ -287,7 +287,7 @@ extension MacroCoreSuites {
             try Self.withFolder { path in
                 try Self.finish(try MacroApp(path: path, catalogPath: "", inMemory: false))
                 let app = try MacroApp(path: path, catalogPath: "", inMemory: false)
-                #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, analysis: 1, today: "2026-12-14"))
+                #expect(try Self.status(app) == MacroAppStatus(onboarded: true, revision: 0, analysis: 1, today: "2026-12-14", supplements: false))
             }
         }
 
@@ -359,7 +359,9 @@ extension MacroCoreSuites {
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1))
             let plans = try app.database.all(PhasePlan.self)
 
-            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: true, revision: 1, analysis: 1, today: "2026-12-15"))
+            #expect(
+                try Self.status(app, Self.tuesday)
+                    == MacroAppStatus(onboarded: true, revision: 1, analysis: 1, today: "2026-12-15", supplements: false))
             let saved = MacroReading.checkIns(try app.database.all(CheckIn.self))
             #expect(saved == [SteadyEater.lastWeek, SteadyEater.thisWeek])
             #expect(try app.database.all(PhasePlan.self) == plans)
@@ -469,7 +471,9 @@ extension MacroCoreSuites {
         @Test func nothingIsSavedBeforeSetup() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: Self.monday.adding(days: 1), onboarded: false)
-            #expect(try Self.status(app, Self.tuesday) == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: "2026-12-15"))
+            #expect(
+                try Self.status(app, Self.tuesday)
+                    == MacroAppStatus(onboarded: false, revision: 0, analysis: 1, today: "2026-12-15", supplements: false))
             #expect(try app.database.all(CheckIn.self) == [SteadyEater.lastWeek])
         }
 

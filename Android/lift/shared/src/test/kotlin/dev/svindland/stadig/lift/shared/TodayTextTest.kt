@@ -126,6 +126,15 @@ class TodayTextTest {
     }
 
     @Test
+    fun aRestDayBeforeATripNamesNone() {
+        val note = TodayNote(kind = "restDay", nextDay = null, text = null)
+        assertEquals(
+            "Rest day. Train today if you like; the plan just moves along.",
+            TodayText.note(note, strings, locale),
+        )
+    }
+
+    @Test
     fun theWeekdayIsInTheLocalesLanguage() {
         val note = TodayNote(kind = "restDay", nextDay = "2026-10-22", text = null)
         assertEquals(

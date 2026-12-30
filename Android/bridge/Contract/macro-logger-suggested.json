@@ -85,6 +85,7 @@
     "reading" : "logged"
   },
   "noMatches" : false,
+  "packagedFoods" : false,
   "recent" : [
     30,
     60,

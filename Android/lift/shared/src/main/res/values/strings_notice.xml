@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The running session's notification: the words of iOS's Live Activity (LiveActivityBridge.swift, SessionLiveActivity.swift). What it has
+     in common with the session's page is in strings.xml. -->
+<resources>
+    <string name="notice_up_now">Up now · %1$s</string>
+    <string name="notice_next">Next · %1$s</string>
+    <string name="notice_session_done">Session %1$d%% done</string>
+    <!-- In the status bar, where there's room for some seven characters: iOS's "Set 2 of 3" without its first word. -->
+    <string name="notice_chip_set">%1$d of %2$d</string>
+    <!-- All a locked phone says that hides what notifications say. Android's own: iOS has no such version. -->
+    <string name="notice_running">Session running</string>
+    <!-- The session's mobility test, in its dock too (MobilityTestControls.swift). -->
+    <string name="live_mobility_test">Mobility test</string>
+</resources>
