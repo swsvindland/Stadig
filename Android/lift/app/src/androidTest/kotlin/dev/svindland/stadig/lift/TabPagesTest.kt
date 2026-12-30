@@ -62,8 +62,8 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
@@ -187,11 +187,12 @@ class TabPagesTest {
     @Composable
     private fun App(modifier: Modifier) {
         RootPage(problem, undo, modifier) {
-            InkTabBar(
+            InkNavigation(
                 TABS,
                 selected = if (stack.first() == PLAN) 1 else 0,
                 onSelect = { taps += TABS[it].label },
                 atRoot = stack.size == 1,
+                covered = stack.size > 1,
                 row = { Row() },
             ) {
                 NavDisplay(stack, Modifier.fillMaxSize(), onBack = { stack.removeAt(stack.lastIndex) }) { key ->
@@ -487,18 +488,24 @@ class TabPagesTest {
         seen.assertAsIn(rest)
     }
 
-    /** The system's three buttons are at the side then, and the row keeps clear of them as the tabs do, whichever way the text runs. */
+    /**
+     * The tabs are at the side the text begins at, and the row is beside them. The system's three buttons are on the right then, and the tabs
+     * and the row keep clear of them, whichever way the text runs.
+     */
     @Test
-    fun onItsSideTheRowIsBesideTheSystemsButtons() {
+    fun onItsSideTheRowIsBetweenTheTabsAndTheSystemsButtons() {
         row = WORDS
         for (rightToLeft in listOf(false, true)) {
             host(sides = true, rightToLeft = rightToLeft)
             val rest = settle()
-            assertEquals("The row's left", 0f, bounds("row").left)
-            assertEquals("The row's right", (window.width - px(BAR)).toFloat(), bounds("row").right)
-            assertTrue("The tabs too", TABS.all { bounds(it.testTag).right <= window.width - px(BAR) })
-            val tabs = TABS.map { bounds(it.testTag).left }
-            assertEquals("The first is where the text starts: $tabs", rightToLeft, tabs[0] > tabs[1])
+            val clear = (window.width - px(BAR)).toFloat()
+            val tabs = TABS.map { bounds(it.tag) }
+            val side = px(SIDE).toFloat()
+            assertEquals("The tabs' left", if (rightToLeft) clear - side else 0f, tabs.minOf { it.left })
+            assertEquals("The tabs' right", if (rightToLeft) clear else side, tabs.maxOf { it.right })
+            assertTrue("One under the other: $tabs", tabs[0].bottom <= tabs[1].top)
+            assertEquals("The row's left", if (rightToLeft) 0f else side, bounds("row").left)
+            assertEquals("The row's right", if (rightToLeft) clear - side else clear, bounds("row").right)
             assertEquals(rest.row, rest.pages.getValue(TODAY).inWindow)
             settle { stack += OVER }
             val closing = through(steps = 4) { stack.removeAt(1) }
@@ -554,10 +561,10 @@ class TabPagesTest {
         // Not in the middle, which is between the two tabs.
         val foot = bounds("over.foot").run { Offset(left + width / 4, center.y) }
         through(steps = 4) { stack.removeAt(1) }
-        assertTrue("The tabs are over it", TABS.any { bounds(it.testTag).contains(foot) })
+        assertTrue("The tabs are over it", TABS.any { bounds(it.tag).contains(foot) })
         for (at in listOf(foot, bounds("row").center)) rule.onRoot().performTouchInput { click(at) }
         step()
-        assertEquals(1, taps.count { it in TABS.map(InkTab::label) })
+        assertEquals(1, taps.count { it in TABS.map(InkDestination::label) })
         assertEquals("$taps", emptyList<String>(), taps.filter { it == OVER || it == TODAY })
     }
 
@@ -614,16 +621,17 @@ class TabPagesTest {
         /** What the row says, as a session's does. */
         const val WORDS = "Barbell bench press"
 
-        /** The system's bar, in dp. */
+        /** The system's bar, in dp, and the tabs down the side. */
         const val BAR = 48
+        const val SIDE = 80
 
         /** Frames enough for the display's own motion, which is 700 ms, and what comes after it. */
         const val WHOLE = 55
 
         val TABS =
             listOf(
-                InkTab("Today", DesignR.drawable.ic_book, "tab.today"),
-                InkTab("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
+                InkDestination("Today", DesignR.drawable.ic_book, "tab.today"),
+                InkDestination("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
             )
     }
 }

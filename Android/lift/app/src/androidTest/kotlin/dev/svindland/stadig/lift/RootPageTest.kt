@@ -24,12 +24,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.UndoMessage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,8 +76,8 @@ class RootPageTest {
             activity.setContent {
                 StadigTheme(accent = Ink.macro) {
                     RootPage(problem, undo) {
-                        InkTabBar(TABS, selected = 0, { taps += TABS[it].label }, atRoot) {
-                            Box(Modifier.fillMaxSize().testTag("row").clickable { taps += "row" })
+                        InkNavigation(TABS, selected = 0, { taps += TABS[it].label }, atRoot, covered = false) {
+                            TabPage { Box(Modifier.fillMaxSize().testTag("row").clickable { taps += "row" }) }
                         }
                     }
                 }
@@ -137,7 +138,7 @@ class RootPageTest {
             val at = bounds("problem.dismiss").center
             tapTwice(at, apart)
             assertTrue("It went", !shows("problem"))
-            val tabs = TABS.map { bounds(it.testTag) }
+            val tabs = TABS.map { bounds(it.tag) }
             assertTrue("The tabs at $tabs come down to $at", tabs.any { it.contains(at) })
             assertEquals("With $apart ms between", emptyList<String>(), taps)
         }
@@ -219,8 +220,8 @@ class RootPageTest {
 
         val TABS =
             listOf(
-                InkTab("Today", DesignR.drawable.ic_book, "tab.today"),
-                InkTab("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
+                InkDestination("Today", DesignR.drawable.ic_book, "tab.today"),
+                InkDestination("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
             )
     }
 }

@@ -27,8 +27,8 @@ import androidx.navigation3.ui.NavDisplay
 import dev.svindland.stadig.alerts.rememberNotificationAsk
 import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Covers
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.LocalCovers
 import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.TabPage
@@ -92,6 +92,8 @@ import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
+import dev.svindland.stadig.design.R as DesignR
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** Today's place on the back stack. */
 @Serializable
@@ -116,12 +118,13 @@ data class SummaryKey(
 ) : NavKey
 
 /**
- * The main screen: the tabs over their bar, with the session, its summary and each tab's own pages over them ([MainStacks]). It
+ * The main screen: the tabs, with the session, its summary and each tab's own pages over them ([MainStacks]). It
  * starts as [initial] says: Today alone, unless a debug launch opens more. Each entry keeps its saveable state and its own ViewModel
  * store, so a ViewModel lives as long as its entry: minimizing the session ends its ViewModel, and Resume makes a new one that asks
  * Swift for the session again.
  *
- * The bars, the tabs' and over it the running session's, are there on the tabs' own first pages alone. A page that opens or closes
+ * The bars, the tabs' and over it the running session's, are there on the tabs' own first pages alone; a wide window has the tabs at its
+ * side, where they stay but for the session and its summary ([InkNavigation]). A page that opens or closes
  * takes them away or brings them back at once, with something else under the finger, so for the time of a double tap nothing is pressed
  * by one: the second tap on Resume would otherwise land on the session's dock, and one on Close on the session's Minimize. A drag is
  * taken all the while. So too when a sheet closes, whose foot was over the bar ([Covers]). It takes touches as soon as it's up: what was
@@ -474,6 +477,7 @@ fun MainScreen(
             },
         )
     // Here and not in the bar's row, which is away while the keyboard is up: what couldn't be read would be told once that has gone.
+    // Program, Library and History have no page yet.
     if (stacks.atRoot) {
         val read =
             when (stacks.tab) {
@@ -481,14 +485,19 @@ fun MainScreen(
                 MainTab.PLAN -> plan.read
                 MainTab.PROGRESS -> progress.read
                 MainTab.BODY -> body.read
+                MainTab.PROGRAM, MainTab.LIBRARY, MainTab.HISTORY -> null
             }
-        LaunchedEffect(bar, read) { read.collect(bar::pageRead) }
+        LaunchedEffect(bar, read) { read?.collect(bar::pageRead) }
     }
-    InkTabBar(
-        tabs = MainTab.entries.map { InkTab(stringResource(it.title), it.mark, it.testTag) },
-        selected = stacks.tab.ordinal,
-        onSelect = { stacks.select(MainTab.entries[it]) },
+    val places = stacks.places
+    InkNavigation(
+        destinations = places.map { InkDestination(stringResource(it.title), it.mark, it.testTag) },
+        selected = places.indexOf(stacks.tab),
+        onSelect = { stacks.select(places[it]) },
         atRoot = stacks.atRoot,
+        covered = !stacks.tabsShow,
+        foot = InkDestination(stringResource(SharedR.string.settings_title), DesignR.drawable.ic_gear, "nav.settings"),
+        onFoot = stacks::openSettings,
         modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {

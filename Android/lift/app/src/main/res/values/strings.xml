@@ -143,6 +143,10 @@
     <string name="onboarding_ready_footer">No deficit or surplus is needed during the assessment.</string>
     <string name="onboarding_start_assessment">Start the assessment</string>
 
+    <!-- The tabs that only a wide window has, in iOS's words (AppTab.title). History's is with the history's own. -->
+    <string name="program_title">Program</string>
+    <string name="library_title">Library</string>
+
     <!-- Today (TodayView.swift's words). -->
     <string name="today_title">Today</string>
     <string name="today_minutes">~%1$d min</string>

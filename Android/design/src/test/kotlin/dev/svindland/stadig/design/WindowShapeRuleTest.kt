@@ -55,6 +55,9 @@ class WindowShapeRuleTest {
         assertTrue(window(1199, 900).sidebarFits)
         assertTrue(window(1200, 900).sidebarFits)
         assertFalse("A low one has the phone's tabs", window(1200, 479).sidebarFits)
+        assertFalse("It fits there and doesn't open by itself", window(1199, 900).sidebarOpens)
+        assertTrue(window(1200, 900).sidebarOpens)
+        assertFalse(window(1200, 479).sidebarOpens)
     }
 
     @Test

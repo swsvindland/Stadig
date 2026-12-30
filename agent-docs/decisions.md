@@ -11,6 +11,14 @@ Product calls an agent made without your sign-off, newest first: what was decide
   - **While the second is still to come the column says Today or Next,** in place of the day the first was done, and its cells keep what the first did. It has to fall in the column, in a later Monday-to-Sunday week than the first, on a training day that isn't away. If wrong, someone who trains ahead of the plan reads Next where they looked for the day it was done.
   - **The rulers over the weeks stay the plan's,** one session of each day, though more is trained in such a week.
 
+- **Android M3b: the tabs of a wide window** (2026-12-30, `claude/android-apps`). Not signed off by the owner. How it works is in `docs/android.md` (What an app's window holds).
+  - **The sidebar opens by itself from 1200 dp,** a tablet on its side or a desktop's window; between 840 and that the rail does, and a button turns one into the other. iOS leaves it to the system. If wrong, one number (`OPEN_SIDEBAR` in `WindowShape.kt`).
+  - **What the person chose holds in every window that has room for both,** and is forgotten when the app is closed for good. If wrong, someone who shuts the sidebar each day would have it kept with the app's settings.
+  - **Program, Library and History aren't shown before they have a page.** Until then a wide window has the phone's four, without headings. If wrong, one line in `MainTab.THERE`.
+  - **Settings, pressed beside the tabs, opens over the page that shows, on that tab's own stack,** and Back returns there. Pressed again from one of its own pages it goes back to its first. On iOS it's a sheet there. If wrong, one method, `openSettings`.
+  - **A running session's row stays at the foot of the pages over a tab's first one, too,** beside a rail or in the sidebar, since the tabs themselves do. On a phone it goes with the bar. If wrong, a reader of a long page has a row less of it.
+  - **A phone on its side keeps its tabs down the side only at a tab's first page,** as it does the bar upright: beside the pages over it they'd take 80 dp of what has the least room.
+
 - **Android M3b: the history as a table** (2026-12-29, `claude/android-apps`). Not signed off by the owner. No page shows it yet. How it works is in `docs/android.md` (The app model).
   - **Up to 5,000 sessions and activities in one delete,** as many as the table shows, where the plan said 200. iOS has no limit, and "select all" would have been refused at 201. If wrong, one number in `recordsJSON`.
   - **Names are ordered by one fixed rule, not the phone's language.** Swift on Android isn't told the language. Numbers and accents go as on iOS. What differs: of two names alike but for their capitals "Legs" comes before "legs", where iOS has it after; an emoji comes after the letters, where iOS has it first; "Æ" and "Ø" come after Z; and "_" and "~" after the digits or the letters. If wrong, the language has to be passed with the request.

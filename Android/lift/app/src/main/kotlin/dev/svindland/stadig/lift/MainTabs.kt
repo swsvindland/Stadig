@@ -5,10 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -18,7 +20,10 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.StackPage
+import dev.svindland.stadig.design.SubPage
+import dev.svindland.stadig.design.WindowShape
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.exercise.closes
 import dev.svindland.stadig.lift.settings.FocusKey
@@ -31,7 +36,10 @@ import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** The bar's tabs, in its order: what each is called there, and the first page of its stack. */
+/**
+ * The app's tabs, in iOS's order: what each is called, and the first page of its stack. A phone's bar has Today, Plan, Progress and Body, and
+ * a wide window's rail and sidebar have them all.
+ */
 enum class MainTab(
     internal val root: NavKey,
     @StringRes internal val title: Int,
@@ -40,8 +48,30 @@ enum class MainTab(
 ) {
     TODAY(TodayKey, R.string.today_title, R.drawable.ic_goal_stronger, "tab.today"),
     PLAN(PlanKey, SharedR.string.plan_title, R.drawable.ic_welcome_calendar, "tab.plan"),
+    PROGRAM(ProgramKey, R.string.program_title, R.drawable.ic_tab_program, "tab.program"),
+    LIBRARY(LibraryKey, R.string.library_title, R.drawable.ic_tab_library, "tab.library"),
+    HISTORY(HistoryTabKey, SharedR.string.history_title, R.drawable.ic_tab_history, "tab.history"),
     PROGRESS(ProgressKey, SharedR.string.progress_title, DesignR.drawable.ic_tab_progress, "tab.progress"),
     BODY(BodyKey, SharedR.string.body_title, DesignR.drawable.ic_tab_body, "tab.body"),
+    ;
+
+    /** The tab that reaches this one where it has no place: the block's days on Plan, and the history behind Progress, as on iOS. */
+    internal val fallback: MainTab
+        get() =
+            when (this) {
+                PROGRAM, LIBRARY -> PLAN
+                HISTORY -> PROGRESS
+                TODAY, PLAN, PROGRESS, BODY -> this
+            }
+
+    /** Whether only a wide window has a place for it. */
+    internal val wideOnly: Boolean
+        get() = fallback != this
+
+    internal companion object {
+        /** Those that have their page. Program, Library and History come with theirs. */
+        val THERE = entries - setOf(PROGRAM, LIBRARY, HISTORY)
+    }
 }
 
 /** Plan's place, the root of its tab. */
@@ -62,6 +92,18 @@ data class PlanDayKey(
     val mesocycleID: String,
     val dayID: String,
 ) : NavKey
+
+/** Program's place, the root of its tab. */
+@Serializable
+data object ProgramKey : NavKey
+
+/** Library's place, the root of its tab. */
+@Serializable
+data object LibraryKey : NavKey
+
+/** History's place, the root of its tab. On a phone it's a page over Progress, [HistoryKey]. */
+@Serializable
+data object HistoryTabKey : NavKey
 
 /** Progress's place, the root of its tab. */
 @Serializable
@@ -113,15 +155,27 @@ data object PhotosKey : NavKey
  * goes from any other tab's first page to Today, and from Today out of the app.
  *
  * A page opens another only while it's the one on top, and goes by name, so the second of two quick taps opens or closes nothing more.
+ *
+ * A window that [isWide] has a place for all the tabs. In any other one that has none shows as its [fallback][MainTab.fallback], as it was
+ * left, and isn't forgotten: folded and unfolded again, the phone shows the tab the person was on.
  */
 @Stable
 internal class MainStacks(
     private val tabs: Map<MainTab, NavBackStack<NavKey>>,
     private val over: NavBackStack<NavKey>,
-    shown: MutableState<MainTab>,
+    chosen: MutableState<MainTab>,
+    private val isWide: State<Boolean>,
 ) {
-    var tab by shown
-        private set
+    /** The tab the person went to last, whether or not this window has a place for it. */
+    private var chosen by chosen
+
+    /** The one that shows. */
+    val tab: MainTab
+        get() = if (isWide.value) chosen else chosen.fallback
+
+    /** Those that have a place in this window. */
+    val places: List<MainTab>
+        get() = tabs.keys.filter { isWide.value || !it.wideOnly }
 
     private val ofTheTab: NavBackStack<NavKey>
         get() = tabs.getValue(tab)
@@ -143,11 +197,8 @@ internal class MainStacks(
 
     /** Shows [next] as it was left; the one shown already goes back to its first page. */
     fun select(next: MainTab) {
-        if (next == tab) {
-            while (ofTheTab.size > 1) ofTheTab.removeAt(ofTheTab.lastIndex)
-        } else {
-            tab = next
-        }
+        if (next == tab) while (ofTheTab.size > 1) ofTheTab.removeAt(ofTheTab.lastIndex)
+        chosen = next
     }
 
     /** Whether the session's page is open under another one, which nobody sees and which hears of nothing until it shows. */
@@ -160,6 +211,13 @@ internal class MainStacks(
         from: NavKey,
     ) {
         if (top == from) showing.add(page)
+    }
+
+    /** The settings, over whatever the tab shows, which a wide window has a button for beside all of its pages. From one of theirs, the first. */
+    fun openSettings() {
+        if (!tabsShow) return
+        if (SettingsKey !in ofTheTab) ofTheTab.add(SettingsKey)
+        while (ofTheTab.last() != SettingsKey) ofTheTab.removeAt(ofTheTab.lastIndex)
     }
 
     /** Opens [page] over the tabs, once. */
@@ -198,7 +256,7 @@ internal class MainStacks(
         when {
             over.isNotEmpty() -> over.removeAt(over.lastIndex)
             ofTheTab.size > 1 -> ofTheTab.removeAt(ofTheTab.lastIndex)
-            else -> tab = MainTab.TODAY
+            else -> chosen = MainTab.TODAY
         }
     }
 
@@ -231,8 +289,10 @@ internal class MainStacks(
                 val before = stack.subList(0, index).count { it == key }
                 // Told as it's asked, and not by the place it had: a closed page is still drawn, and its like may be further down.
                 val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
+                // Beside a wide window's tabs. A tab's first page is told by its entry, and those over the tabs have the whole window.
+                val isOverAFirst = stack !== over && index > 0
                 NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) {
-                    StackPage(onTop) { entry.Content() }
+                    StackPage(onTop) { if (isOverAFirst) SubPage { entry.Content() } else entry.Content() }
                 }
             }
         return rememberDecoratedNavEntries(
@@ -244,19 +304,23 @@ internal class MainStacks(
 
 /**
  * The stacks a launch starts with: [initial]'s pages, each on its own tab's, and the first one that's over the tabs with all that follows
- * it. It opens on the last tab they name.
+ * it. It opens on the last tab they name. There's one for each of the [places], those too that this window has no place for.
  */
 @Composable
-internal fun rememberMainStacks(initial: List<NavKey>): MainStacks {
+internal fun rememberMainStacks(
+    initial: List<NavKey>,
+    places: List<MainTab> = MainTab.THERE,
+): MainStacks {
     val inTabs = initial.takeWhile { it.tab != null }
     val tabs =
-        MainTab.entries.associateWith { tab ->
+        places.associateWith { tab ->
             val pages = inTabs.filter { it.tab == tab && it != tab.root }
             key(tab) { rememberNavBackStack(tab.root, *pages.toTypedArray()) }
         }
     val over = rememberNavBackStack(*initial.drop(inTabs.size).toTypedArray())
-    val shown = rememberSaveable { mutableStateOf(inTabs.lastOrNull()?.tab ?: MainTab.TODAY) }
-    return remember(over, shown, *tabs.values.toTypedArray()) { MainStacks(tabs, over, shown) }
+    val chosen = rememberSaveable { mutableStateOf(inTabs.lastOrNull()?.tab ?: MainTab.TODAY) }
+    val isWide = rememberUpdatedState(LocalWindow.current.shape == WindowShape.Wide)
+    return remember(over, chosen, *tabs.values.toTypedArray()) { MainStacks(tabs, over, chosen, isWide) }
 }
 
 /** The tab a page is on when the app opens with it, and none for one that's over them. An exercise's opens from Plan, Settings from Today. */

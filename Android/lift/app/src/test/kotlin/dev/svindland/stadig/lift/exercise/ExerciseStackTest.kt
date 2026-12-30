@@ -75,6 +75,7 @@ class ExerciseStackTest {
             mapOf(MainTab.TODAY to today, MainTab.PLAN to plan, MainTab.PROGRESS to progress),
             over,
             mutableStateOf(MainTab.PLAN),
+            isWide = mutableStateOf(false),
         )
 
     /** Two taps can both come before the page is there to cover what they're on. */

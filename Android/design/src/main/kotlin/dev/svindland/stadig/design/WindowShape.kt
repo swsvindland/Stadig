@@ -66,8 +66,11 @@ data class Window(
     /** Whether the tabs go down its side. With little across as well, as in a phone's split screen, that would take too much from the page. */
     val sideBar: Boolean get() = shape == WindowShape.Low && width >= WIDE
 
-    /** Whether there's room for the sidebar, and so for a button that opens it. It's open by itself from 1200 dp. */
+    /** Whether there's room for the sidebar, and so for a button that opens it. */
     val sidebarFits: Boolean get() = shape == WindowShape.Wide && width >= SIDEBAR
+
+    /** Whether it's open by itself, for whoever hasn't said. */
+    val sidebarOpens: Boolean get() = shape == WindowShape.Wide && width >= OPEN_SIDEBAR
 }
 
 /** How a phone with a hinge stands: like a laptop, with the hinge across, or like a book, with it upright. */
@@ -197,3 +200,6 @@ private val WIDE = 600.dp
 
 /** From this width a sidebar leaves the page a column's room. */
 private val SIDEBAR = 840.dp
+
+/** From this width there are two columns beside it. */
+private val OPEN_SIDEBAR = 1200.dp

@@ -1,12 +1,20 @@
 package dev.svindland.stadig.lift
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -17,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
@@ -25,7 +34,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.Window
+import dev.svindland.stadig.design.windowShape
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
@@ -170,6 +182,9 @@ class MainTabsTest {
         )
     private val restoring = StateRestorationTester(rule)
 
+    /** The window the app is told of, in dp, drawn as small as this phone's has it; null for the phone's own. */
+    private var window by mutableStateOf<Pair<Int, Int>?>(null)
+
     @After
     fun letGo() {
         model.close()
@@ -196,20 +211,34 @@ class MainTabsTest {
         restoring.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                StadigTheme(accent = Ink.lift) {
-                    MainScreen(
-                        model,
-                        arguments,
-                        initial = initial,
-                        sessionSheet = arguments.sessionSheet,
-                        clock = clock,
-                        links = links,
-                    )
+                InTheWindow {
+                    StadigTheme(accent = Ink.lift) {
+                        MainScreen(
+                            model,
+                            arguments,
+                            initial = initial,
+                            sessionSheet = arguments.sessionSheet,
+                            clock = clock,
+                            links = links,
+                        )
+                    }
                 }
             }
         }
         waitFor(first)
         rule.letADoubleTapPass()
+    }
+
+    @Composable
+    private fun InTheWindow(content: @Composable () -> Unit) {
+        val own = LocalWindow.current
+        val base = LocalDensity.current
+        val (across, down) = window?.let { (across, down) -> across.dp to down.dp } ?: (own.width to own.height)
+        val small = minOf(1f, own.width / across, own.height / down)
+        CompositionLocalProvider(
+            LocalWindow provides Window(across, down, windowShape(across, down), fold = null),
+            LocalDensity provides Density(base.density * small, base.fontScale),
+        ) { Box(Modifier.size(across, down)) { content() } }
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -398,6 +427,162 @@ class MainTabsTest {
         tap("today.assessmentBack")
         waitFor("tab.plan")
         waitFor("session.accessory")
+    }
+
+    /** A tablet's rail stays where a phone's bar goes, and so does the session at the foot of the page. */
+    @Test
+    fun aSubpageKeepsTheRailAndHidesTheBar() {
+        window = UPRIGHT
+        host(sessionAt = "set")
+        waitFor("session.accessory")
+        rule.onNodeWithTag("today.assessment").performScrollTo()
+        tap("today.assessment")
+        waitFor("today.assessmentPage")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+        assertTrue("The session's", exists("session.accessory"))
+
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val room = bounds("session.accessory")
+        assertTrue("The row is beside the rail", room.left >= bounds("tab.today").right)
+        val page = bounds("today.assessmentPage")
+        assertEquals("And the page's column over the middle of it", room.center.x, page.center.x, 1f)
+        rule.runOnIdle { window = PHONE }
+        waitForNo("tab.today")
+        assertFalse("The session's", exists("session.accessory"))
+        assertTrue("The page is still there", exists("today.assessmentPage"))
+        rule.runOnIdle { window = UPRIGHT }
+        waitFor("tab.today")
+        tap("tab.plan")
+        waitFor("plan.screen")
+        tap("tab.today")
+        waitFor("today.assessmentPage")
+        tap("tab.today")
+        waitFor("today.screen")
+        waitForNo("today.assessmentPage")
+    }
+
+    @Test
+    fun theSessionHidesAllOfThem() {
+        for (size in listOf(PHONE, ON_ITS_SIDE, UPRIGHT, TABLET)) {
+            rule.runOnUiThread { window = size }
+            if (size == PHONE) host(sessionAt = "set")
+            waitFor("session.accessory")
+            assertTrue("$size: the tabs", exists("tab.plan"))
+            tap("session.accessory")
+            waitFor("session.screen")
+            assertFalse("$size: the tabs", exists("tab.plan"))
+            assertFalse("$size: its bar, and the settings", exists("session.accessory") || exists("nav.settings"))
+            tap("session.minimize")
+            waitForNo("session.screen")
+        }
+    }
+
+    /** Folded, the phone has no place for Program, and shows Plan. Unfolded, it's as it was, unless the person went on meanwhile. */
+    @Test
+    fun aNarrowWindowShowsPlanForProgramAndDoesntForget() {
+        window = TABLET
+        lateinit var stacks: MainStacks
+        rule.setContent {
+            InTheWindow {
+                stacks = rememberMainStacks(emptyList(), places = MainTab.entries)
+                val entries = stacks.entries(entryProvider(fallback = { NavEntry(it) {} }) {})
+                NavDisplay(entries, onBack = stacks::back)
+            }
+        }
+
+        fun goTo(size: Pair<Int, Int>) {
+            rule.runOnIdle { window = size }
+            rule.waitForIdle()
+        }
+
+        fun assertShows(
+            tab: MainTab,
+            top: NavKey = tab.root,
+        ) = rule.runOnIdle { assertEquals(tab to top, stacks.tab to stacks.top) }
+
+        rule.runOnIdle {
+            assertEquals("A wide one has them all, in iOS's order", MainTab.entries, stacks.places)
+            stacks.select(MainTab.PROGRAM)
+        }
+        assertShows(MainTab.PROGRAM)
+        for (size in listOf(PHONE, ON_ITS_SIDE)) {
+            goTo(size)
+            assertShows(MainTab.PLAN)
+            rule.runOnIdle { assertEquals("A phone's four", MainTab.THERE, stacks.places) }
+        }
+        rule.runOnIdle { stacks.open(PlanDaysKey, from = PlanKey) }
+        goTo(TABLET)
+        assertShows(MainTab.PROGRAM)
+        goTo(PHONE)
+        assertShows(MainTab.PLAN, top = PlanDaysKey)
+        rule.runOnIdle { stacks.select(MainTab.PLAN) }
+        assertShows(MainTab.PLAN)
+        goTo(TABLET)
+        assertShows(MainTab.PLAN)
+        for ((tab, instead) in listOf(MainTab.LIBRARY to MainTab.PLAN, MainTab.HISTORY to MainTab.PROGRESS)) {
+            goTo(TABLET)
+            rule.runOnIdle { stacks.select(tab) }
+            goTo(PHONE)
+            assertShows(instead)
+        }
+        rule.runOnIdle { stacks.back() }
+        assertShows(MainTab.TODAY)
+        goTo(TABLET)
+        assertShows(MainTab.TODAY)
+    }
+
+    /** The settings are beside every page of a wide window, and go over the one that shows. */
+    @Test
+    fun theSettingsOpenFromBesideAnyPage() {
+        window = TABLET
+        host()
+        tap("tab.plan")
+        waitFor("plan.screen")
+        tap("nav.settings")
+        waitFor("settings.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        tap("settings.profile")
+        waitForNo("settings.screen")
+        tap("nav.settings")
+        waitFor("settings.screen")
+        tap("nav.settings")
+        rule.waitForIdle()
+        tap("settings.back")
+        waitFor("plan.screen")
+        waitForNo("settings.screen")
+        assertFalse("They're there once", exists("settings.screen"))
+    }
+
+    @Test
+    fun theChoiceIsKeptThroughARecreation() {
+        window = 1024 to 768
+        host()
+
+        fun offers(words: String) = hasContentDescription(words) and hasTestTag("nav.sidebar")
+        rule.onNode(offers("Show sidebar")).assertExists()
+        tap("nav.sidebar")
+        rule.onNode(offers("Hide sidebar")).assertExists()
+        restoring.emulateSavedInstanceStateRestore()
+        waitFor("tab.plan")
+        rule.onNode(offers("Hide sidebar")).assertExists()
+    }
+
+    /** One for the session, whatever the window and whichever page it's on. */
+    @Test
+    fun aNotificationsPageOpensInAnyWindow() {
+        val links = LiftLinks(model.state, MutableStateFlow(false))
+        window = TABLET
+        host(sessionAt = "rest", links = links)
+        for (size in listOf(TABLET, UPRIGHT, ON_ITS_SIDE, PHONE)) {
+            rule.runOnIdle { window = size }
+            tap("tab.plan")
+            waitFor("plan.screen")
+            rule.runOnUiThread { links.came(LiftLink.SESSION) }
+            waitFor("session.screen")
+            tap("session.minimize")
+            waitForNo("session.screen")
+            rule.onNodeWithTag("tab.plan").assertIsSelected()
+        }
     }
 
     @Test
@@ -738,6 +923,12 @@ class MainTabsTest {
     }
 
     private companion object {
+        /** Windows, in dp: a phone and one on its side, and a tablet held upright and on its side. */
+        val PHONE = 411 to 914
+        val ON_ITS_SIDE = 914 to 411
+        val UPRIGHT = 800 to 1280
+        val TABLET = 1280 to 800
+
         /** What a phone has kept of the stacks: the session with an exercise's page over it. */
         val PUT_BACK = listOf(TodayKey, SessionKey, ExerciseKey("barbell-bench-press"))
 
