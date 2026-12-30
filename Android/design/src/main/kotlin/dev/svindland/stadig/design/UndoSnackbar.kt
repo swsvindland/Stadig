@@ -12,8 +12,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -64,7 +67,7 @@ private class Showing(
     val latest: State<UndoMessage>,
     val waits: Boolean,
 ) : SnackbarVisuals {
-    var open = true
+    var open by mutableStateOf(true)
 
     override val message get() = latest.value.words
     override val actionLabel get() = latest.value.undo
@@ -98,10 +101,18 @@ internal fun UndoSnackbarHost(
     val state = remember { SnackbarHostState() }
     val reader = rememberReadersFocus()
     val inSight by rememberUpdatedState(seen)
+    // Where the reader's focus was as the message came.
+    var before by remember { mutableStateOf<String?>(null) }
     if (message != null) {
         val context = LocalContext.current
         val settings = LocalAccessibilityManager.current
         key(message.about) {
+            LaunchedEffect(Unit) {
+                // One that takes another's place can come with the focus on that one's buttons, and has it go back to the same.
+                if (reader.isIn(THE_MESSAGE)) return@LaunchedEffect
+                before = null
+                before = reader.whereItIs()
+            }
             val latest = rememberUpdatedState(message)
             LaunchedEffect(Unit) {
                 snapshotFlow { inSight }.first { it }
@@ -164,19 +175,32 @@ internal fun UndoSnackbarHost(
             fun press(act: (UndoMessage) -> Unit) {
                 // Asked before the button goes, and the focus with it. A keyboard can press it with the reader's on something else.
                 val goesWithIt = !reader.isOffThe(THE_MESSAGE)
-                if (answer(data, act) && goesWithIt) places.press = UndoPress(up.row)
+                if (!answer(data, act) || !goesWithIt) return
+                val from = before.takeIf { up.row == null }
+                from?.let { reader.goBackTo(it, left = THE_MESSAGE) }
+                places.press = UndoPress(up.row, from)
             }
             val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
             val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }
             Message(
                 up.words,
                 listOfNotNull(dismiss.takeIf { showing.waits }, undo),
-                Modifier.ignoringSecondTap(data).testTag("toast").readersPlace(THE_MESSAGE),
+                Modifier
+                    .ignoringSecondTap(data)
+                    .testTag("toast")
+                    .readersPlace(THE_MESSAGE)
+                    .goneForAReader(!showing.open),
                 Modifier.testTag("toast.message"),
             )
         }
     }
 }
+
+/**
+ * An answered message fades out, and what it brings back can be there before it has. That moves the row a reader is on, which would be off
+ * the page for as long as it's under the message, and its focus with it.
+ */
+private fun Modifier.goneForAReader(isAnswered: Boolean): Modifier = if (isAnswered) clearAndSetSemantics {} else this
 
 private const val THE_MESSAGE = "the message"
 

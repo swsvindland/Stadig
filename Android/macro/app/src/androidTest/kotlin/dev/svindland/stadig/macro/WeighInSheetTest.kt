@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -195,6 +197,10 @@ class WeighInSheetTest {
     @Test
     fun aStepAndSaveIsTodaysWeight() {
         open()
+        rule
+            .onNodeWithTag(
+                "weighIn.sheet",
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Weigh in"))
         val last = checkNotNull(sheet().text)
         assertEquals(last, typed)
         val before = recent

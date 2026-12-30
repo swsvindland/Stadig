@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -36,9 +37,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/** One press of a button of a message's own, and the [row] that was about ([UndoMessage.row]). */
+/** One press of a button of a message's own, the [row] that was about ([UndoMessage.row]), and without one where it was called [from]. */
 internal class UndoPress(
     val row: String?,
+    val from: String?,
 )
 
 /** The places an app's snackbar can stand in, for [RootPage]'s [message], and the one that has it. */
@@ -46,6 +48,7 @@ internal class UndoPlaces(
     val message: State<UndoMessage?>,
 ) {
     private class Standing(
+        val window: WindowInfo,
         val isInFront: Boolean,
         val shows: Boolean,
     )
@@ -66,6 +69,9 @@ internal class UndoPlaces(
     /** What the message that's up covers of the foot of the place it's in, in pixels: 0 without one. */
     var covered by mutableIntStateOf(0)
 
+    /** The same for what's in the [window]: 0 while the message is still in another one, as over the keyboard of a sheet that has just gone. */
+    fun coveredIn(window: WindowInfo): Int = if (places[at]?.window === window) covered else 0
+
     /** How many have been answered, wherever each stood: no place takes a tap that comes right after one. */
     var answers by mutableIntStateOf(0)
 
@@ -77,10 +83,11 @@ internal class UndoPlaces(
 
     fun put(
         place: Any,
+        window: WindowInfo,
         isInFront: Boolean,
         shows: Boolean,
     ) {
-        places[place] = Standing(isInFront, shows)
+        places[place] = Standing(window, isInFront, shows)
         settle()
     }
 
@@ -92,10 +99,13 @@ internal class UndoPlaces(
     /** With none in front it stays where it was: a menu, or another app beside this one, leaves it in sight. */
     private fun settle() {
         val front = places.filterValues { it.isInFront }
+        val was = at
         at =
             front.keys.lastOrNull { places[it]?.shows == true }
                 ?: at?.takeIf { front.isEmpty() && places[it]?.shows == true }
         waitsAt = front.keys.lastOrNull().takeIf { at == null }
+        // Until it's laid out there. What it covered of the last place says nothing of this one.
+        if (at !== was) covered = 0
     }
 }
 
@@ -150,8 +160,9 @@ fun UndoPlace(
     val places = LocalUndoPlaces.current
     val here = remember { Any() }
     var covers by remember { mutableIntStateOf(0) }
-    val inFront = LocalWindowInfo.current.isWindowFocused
-    SideEffect { places?.put(here, inFront, shows) }
+    val window = LocalWindowInfo.current
+    val inFront = window.isWindowFocused
+    SideEffect { places?.put(here, window, inFront, shows) }
     DisposableEffect(places) { onDispose { places?.take(here) } }
     val bars = WindowInsets.safeDrawing
     Layout(

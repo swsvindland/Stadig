@@ -27,6 +27,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -256,11 +257,14 @@ class LoggerTest {
     private fun nodes(tag: String): List<SemanticsNode> =
         rule.onAllNodes(hasTestTag(tag) and isPlaced).fetchSemanticsNodes()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitForNo(tag: String) = waitUntil { nodes(tag).isEmpty() }
+    private fun waitForNo(tag: String) = waitUntil("$tag has gone") { nodes(tag).isEmpty() }
 
     /** All there is to list for what's in the field is listed, and a tap on it counts. */
     private fun waitForRows() {
@@ -762,6 +766,59 @@ class LoggerTest {
         rule.waitForIdle()
     }
 
+    /** From an hour with its Enter, and back by Done's: the hour goes once there's a meal at it, and the first thing on the page is for another day. */
+    @Test
+    fun aKeyboardIsBackOnTheHourOrOnTheMealThatsThereNow() {
+        show("-tab", "log", "-daysAgo", "1")
+        waitFor("log.left")
+        val hour = "log.add.${at(day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }).hour}"
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+
+        // The window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
+        fun enter(tag: String) {
+            val node = rule.onNodeWithTag(tag)
+            waitUntil("$tag has the focus") {
+                node.performSemanticsAction(SemanticsActions.RequestFocus)
+                node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+            }
+            rule.letADoubleTapPass()
+            node.performKeyInput { pressKey(Key.Enter) }
+        }
+
+        fun openTheLogger() {
+            rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(hour))
+            enter(hour)
+            waitFor("logger.search")
+            waitForRows()
+        }
+
+        fun close() {
+            enter("logger.done")
+            waitForNo("logger.search")
+            rule.waitForIdle()
+        }
+        openTheLogger()
+        close()
+        rule.onNodeWithTag(hour).assertIsFocused()
+        openTheLogger()
+        val before = foods(TUESDAY)
+        type("banana")
+        rule.onNodeWithTag("logger.search").performKeyInput { pressKey(Key.Enter) }
+        waitUntil { foods(TUESDAY).size == before.size + 1 }
+        close()
+        assertEquals("The hour has gone", emptyList<SemanticsNode>(), nodes(hour))
+        val logged = (foods(TUESDAY) - before.toSet()).single().id
+        val meal =
+            day(TUESDAY).items.firstNotNullOf { item ->
+                item.meal?.takeIf {
+                    logged in
+                        it.foods.map(MacroFoodRow::id)
+                }
+            }
+        val words = "${meal.title}, ${DateTimeFormatter.ofPattern("h:mm").format(at(meal.startMillis))}"
+        rule.onNode(hasTestTag("log.meal") and hasText(words, substring = true)).assertIsFocused()
+    }
+
     @Test
     fun nothingFoundIsSaid() {
         open()
@@ -769,8 +826,9 @@ class LoggerTest {
         waitFor("logger.noMatches")
         assertEquals("No matches, Try fewer words, or add just the calories.", said("logger.noMatches"))
         bringIntoSight("logger.packaged")
-        val line = bounds("logger.packaged")
-        assertTrue(nodes("logger.noMatches").all { it.boundsInRoot.top >= line.bottom })
+        // By where they stand: under the line there can be no room for what was found.
+        val line = nodes("logger.packaged").single()
+        assertTrue(nodes("logger.noMatches").single().positionInRoot.y >= line.positionInRoot.y + line.size.height)
         rule.onNodeWithTag("logger.search").performImeAction()
         rule.waitForIdle()
         assertEquals("zzzz", typed())
@@ -1537,16 +1595,17 @@ class LoggerTest {
     }
 
     /**
-     * Whole on a phone without a bar at its foot. With one a phone on its side has less than a row's room under the handle, [LEAST_ROOM] at
-     * the least, and all of that is the row's but for its edges. It would be no more without the bar at the phone's top: the keyboard is higher
-     * by as much then.
+     * Whole where there's room for a row and its [EDGES] under the handle, as there always is without a bar at the phone's foot. With one a small
+     * phone on its side has less, [LEAST_ROOM] at the least, and all of that is the row's but for its edges. It would be no more without the bar
+     * at the phone's top: the keyboard is higher by as much then.
      */
     private fun assertIsInSight(node: SemanticsNode) {
-        if (!rule.hasABarUnderTheLogger()) return assertIsWhole(node)
         val seen = node.boundsInWindow
         val room = keyboardTop() - nodes("logger").single().boundsInWindow.top
         with(rule.density) {
-            val least = minOf(node.size.height.toFloat(), maxOf(room, LEAST_ROOM.toPx())) - 4.dp.toPx()
+            val row = maxOf(node.size.height.toFloat(), ROW.toPx())
+            if (!rule.hasABarUnderTheLogger() || room >= row + EDGES.toPx()) return assertIsWhole(node)
+            val least = minOf(node.size.height.toFloat(), maxOf(room, LEAST_ROOM.toPx())) - EDGES.toPx()
             assertTrue("${node.said()} is in sight at $seen, of ${node.size}, with $room for it", seen.height >= least)
         }
         assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
@@ -1854,6 +1913,29 @@ class LoggerTest {
         waitUntil { isKeyboardUp() }
     }
 
+    /** With the last food's Undo up there's room for the best match alone on a small phone. The next one is a drag away. */
+    @Test
+    fun aDragOfTheListBringsTheNextFoodOverTheUndo() {
+        open()
+        val before = foods().size
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("toast.undo")
+        waitUntil { typed() == "" }
+        type("chicken")
+        rule.onNodeWithTag("logger.results").performTouchInput { swipeDown() }
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        val undo = bounds("toast").top
+        val clear =
+            nodes("logger.addFood").indexOfFirst {
+                it.boundsInRoot.height.roundToInt() == it.size.height && it.boundsInRoot.bottom <= undo
+            }
+        assertTrue("There's another", clear >= 0)
+        rule.onAllNodes(hasTestTag("logger.addFood") and isPlaced)[clear].performClick()
+        waitUntil { foods().size == before + 2 }
+    }
+
     /** They stay in sight on a small phone as the keyboard comes up. */
     @Test
     fun theTimesAreOverTheFieldWithTheKeyboardUp() {
@@ -1902,6 +1984,12 @@ class LoggerTest {
 
         /** Between the handle and the keyboard, at 640x320 with a bar and the newest Android's higher one at its top. */
         val LEAST_ROOM = 34.dp
+
+        /** The least that's high, with words of a line in it: a finger needs that. */
+        val ROW = 48.dp
+
+        /** Over a row and under it, with little room for it. */
+        val EDGES = 4.dp
 
         /** "Bananas, raw", in the catalog that ships. */
         const val BANANA = "usda:173944"

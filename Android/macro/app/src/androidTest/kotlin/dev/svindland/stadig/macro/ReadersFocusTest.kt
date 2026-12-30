@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.ReadersFocus
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.readersPlace
 import dev.svindland.stadig.design.rememberReadersFocus
 import org.junit.Assert.assertEquals
@@ -52,7 +52,7 @@ class ReadersFocusTest {
             MacroTheme {
                 focus = rememberReadersFocus()
                 window = LocalWindowInfo.current
-                Column(Modifier.height(PAGE.dp).verticalScroll(scroll)) {
+                Column(Modifier.height(PAGE.dp).pageScroll(scroll)) {
                     for (id in listOf("a", "b", "c")) {
                         BasicText(id, Modifier.readersPlace(id).testTag(id).heightIn(min = 48.dp))
                     }

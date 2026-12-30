@@ -826,6 +826,29 @@ class ComposerTest {
         assertEquals("eg", typed())
     }
 
+    /** Closed and tapped at once: Android tells of the last keyboard's going only once the field is typed in again. */
+    @Test
+    fun theLastKeyboardsGoingDoesntCloseIt() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { arrives() }
+        back()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertFalse("After Back", isTyping())
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("today.composer").performClick()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("Typed in again", isTyping())
+        keyboard.then { headsFor(0) }
+        assertTrue("The last one goes", isTyping())
+        keyboard.then { headsFor(TALL) }
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("Its own is on its way", isTyping())
+        keyboard.then { arrives() }
+        keyboard.then { headsFor(0) }
+        assertFalse("And goes", isTyping())
+    }
+
     /** Back is no less the way out while a keyboard has its time to come back, and what's typed in next has nothing to do with that one. */
     @Test
     fun backDoesntWaitForAKeyboardToComeBack() {
@@ -879,6 +902,8 @@ class ComposerTest {
         waitUntilTheKeyboardIsUp()
         rule.onNodeWithTag("today.closeKeyboard").performClick()
         waitForNo("today.typingHeader")
+        // By the phone's time: the test's own goes on without its keyboard.
+        waitUntil { keyboardHeight() == 0 }
         rule.letADoubleTapPass()
         rule.onNodeWithTag("today.composer").performClick()
         waitFor("today.typingHeader")
@@ -1134,7 +1159,8 @@ class ComposerTest {
         waitFor("today.usual.3")
         key()
         waitForTheFocusOn(from)
-        waitUntil { keyboardHeight() == 0 }
+        // All the way down: the tiles go with it.
+        waitUntil { keyboardHeight() == 0 && keyboardNow() == 0 }
         rule.waitForIdle()
         assertFalse(asksForTheKeyboard())
         val tile = bounds("today.usual.3")

@@ -30,6 +30,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroLoggerRequest
+import dev.svindland.stadig.macro.shared.MacroLoggerScreen
 import dev.svindland.stadig.macro.shared.MacroMealChange
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
@@ -45,12 +47,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-/** The app's own bridge, which counts what's sent to change a meal, and whose next change a test can fail. */
+/** The app's own bridge, which knows what the logger last found, counts what's sent to change a meal, and whose next change a test can fail. */
 private class FailingMeals(
     private val real: MacroAppBridge,
 ) : MacroAppBridge by real {
     val failsAChange = AtomicBoolean(false)
     val changes = AtomicInteger()
+
+    /** What the logger has once all of its words have been searched for. */
+    @Volatile var found: MacroLoggerScreen? = null
+
+    override suspend fun logger(
+        request: MacroLoggerRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLoggerScreen> {
+        val answer = real.logger(request, nowMillis, zoneId)
+        if (answer is BridgeResult.Ok && !answer.value.searching) found = answer.value
+        return answer
+    }
 
     override suspend fun changeMeal(
         change: MacroMealChange,
@@ -88,15 +103,21 @@ class SavedMealTest {
     private fun openLogger() {
         show("-log", "search")
         waitFor("logger.when")
-        waitFor("logger.savedMeal")
         waitUntil { rule.loggerStandsOnTheKeyboard() }
+        waitUntil { bridge.found?.text == "" }
         rule.letADoubleTapPass()
+    }
+
+    /** What's likelier stands nearer the field, and with words typed that's up to sixty foods, as on iOS: the meals are further up. */
+    private fun pressASavedMeal() {
+        assertTrue("There's a meal", lists(""))
+        press("logger.savedMeal")
     }
 
     /** The first saved meal's page. */
     private fun openMeal() {
         openLogger()
-        press("logger.savedMeal")
+        pressASavedMeal()
         waitFor("savedMeal.food")
         rule.letADoubleTapPass()
     }
@@ -144,7 +165,7 @@ class SavedMealTest {
     private fun logTwo() {
         for ((index, words) in listOf("banana", "chicken").withIndex()) {
             rule.onNodeWithTag("logger.search").performTextInput(words)
-            waitUntil { nodes("logger.addFood").isNotEmpty() }
+            waitUntil { bridge.found?.text == words }
             rule.letADoubleTapPass()
             rule.onNodeWithTag("logger.search").performImeAction()
             waitUntil { foods().size == index + 1 }
@@ -246,7 +267,7 @@ class SavedMealTest {
 
     /** Whether the search has a saved meal that's called [name], wherever in its list. */
     private fun lists(name: String): Boolean {
-        val row = hasTestTag("logger.savedMeal") and hasContentDescription(name, substring = true)
+        val row = hasTestTag("logger.savedMeal") and hasContentDescription(name, substring = true) and isPlaced
         return try {
             rule.onNodeWithTag("logger.results").performScrollToNode(row)
             true
@@ -357,8 +378,16 @@ class SavedMealTest {
     fun aMealThatsInOnceTheActivityIsMadeAgainTakesItsWordsWithIt() {
         openLogger()
         rule.onNodeWithTag("logger.search").performTextInput("oat")
-        waitUntil { nodes("logger.savedMeal").size == 1 }
-        press("logger.savedMeal")
+        waitUntil { bridge.found?.text == "oat" }
+        assertEquals(
+            "One has oats in it",
+            1,
+            checkNotNull(bridge.found)
+                .groups
+                .last()
+                .rows.size,
+        )
+        pressASavedMeal()
         waitFor("savedMeal.food")
         val before = foods().size
         bridge.failsAChange.set(true)

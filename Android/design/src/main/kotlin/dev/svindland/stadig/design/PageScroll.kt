@@ -179,6 +179,9 @@ private val NOWHERE =
 /**
  * The fingers on the pages. There's one screen, and so one of these. While one is down on any of them the app moves none: two can stand one
  * over the other, and [InSight], which tells Compose how far to go, isn't told by which page it's asked.
+ *
+ * A sheet has its own ([pulledByAFingerOnly]): a finger beside its page pulls it too, and is still counted for a frame after it has gone, in
+ * which the last of a drag is made. These let the pages go in the lift itself.
  */
 private object Fingers {
     val pages = mutableSetOf<HoldsStillNode>()

@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -48,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.rememberRowsFocus
+import dev.svindland.stadig.macro.log.HourSlots
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.shared.MacroAgainRequest
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroAppBridge
@@ -58,12 +63,14 @@ import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroDayItems
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
+import dev.svindland.stadig.macro.shared.MacroHours
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroPlaceIntents
 import dev.svindland.stadig.macro.shared.MacroReceipt
+import dev.svindland.stadig.macro.shared.MacroSelection
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -76,6 +83,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -428,6 +436,28 @@ class LogPageTest {
             before,
             scrollTo(food).fetchSemanticsNode().boundsInRoot,
         )
+    }
+
+    /** The next food can be hours further down. A screen reader's focus goes on to it, and the list with that. A finger has no use for it. */
+    @Test
+    fun aSwipesDeleteLeavesTheListWhereItIs() {
+        open("-daysAgo", "2")
+        val meals = day(MONDAY_ISO).items.mapNotNull { it.meal }
+        val (meal, _) =
+            meals.zipWithNext().first { (meal, next) ->
+                scrollTo(meal.foods.last())
+                meal.foods.size > 1 && rule.onAllNodes(next.foods.first().row()).fetchSemanticsNodes().isEmpty()
+            }
+        val food = meal.foods.last()
+        val list = rule.onNodeWithTag("log.list")
+
+        fun down() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val before = down()
+        scrollTo(food).performTouchInput { swipeLeft() }
+        waitForWords("Deleted ${food.fullName}")
+        waitUntil { rule.onAllNodes(food.row()).fetchSemanticsNodes().isEmpty() }
+        rule.waitForIdle()
+        assertEquals(before, down(), 0f)
     }
 
     @Test
@@ -834,6 +864,40 @@ class LogPageTest {
             asked.single() in
                 day(MONDAY_ISO).items.flatMap { it.hours?.run { offered + earlier + shown + later }.orEmpty() },
         )
+    }
+
+    /** Three of the widest, and More beside them. */
+    @Test
+    fun anHourIsOnOneLineOnTheNarrowestPhone() = theHoursAreOnOneLine(fontScale = 1f)
+
+    @Test
+    fun soItIsAtTwiceTheFont() = theHoursAreOnOneLine(fontScale = 2f)
+
+    private fun theHoursAreOnOneLine(fontScale: Float) {
+        val noon = LocalDate.of(2026, 12, 15).atTime(12, 0).atZone(ZoneId.systemDefault())
+        val late = listOf(noon.minusHours(2), noon, noon.plusHours(10)).map { it.toInstant().toEpochMilli() }
+        val hours = MacroHours(offered = late, more = true, earlier = emptyList(), shown = late, later = emptyList())
+        var said = emptyList<String>()
+        show(fontScale, width = 320) {
+            val format = logFormat()
+            said = late.map(format::hour)
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                HourSlots(hours, MacroSelection(), format, rememberRowsFocus(), onAdd = {})
+            }
+        }
+        rule.waitForIdle()
+        for (words in said) {
+            val drawn = mutableListOf<TextLayoutResult>()
+            rule
+                .onNode(
+                    hasText(words),
+                    useUnmergedTree = true,
+                ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                    val _ = it(drawn)
+                }
+            assertEquals("Lines of $words", 1, drawn.single().lineCount)
+        }
+        rule.assertNothingIsCut(atLeast = 3)
     }
 
     @Test
