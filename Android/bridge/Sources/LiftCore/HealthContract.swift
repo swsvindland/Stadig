@@ -167,7 +167,8 @@ struct HealthWritesRequest: Codable, Equatable {
     var done: [Int]
     /// No record it takes.
     var refused: [Int]
-    /// Didn't get in, though another did in the same round: a try, of which one has so many (`HealthWriting.mostRounds`).
+    /// Didn't get in, though another did in the same round, and for a save another save: a try, of which one has so many
+    /// (`HealthWriting.mostRounds`).
     var failed: [Int]
     /// Didn't get in, and nor did anything else, which can be Health Connect being away: no try, but the others go before it the next time.
     var putOff: [Int]

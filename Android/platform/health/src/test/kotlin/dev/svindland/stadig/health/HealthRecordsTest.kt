@@ -1091,6 +1091,35 @@ class HealthRecordsTest {
             }
         }
 
+    /**
+     * With the phone's storage full a deletion gets in and no save does, and each deletion in the app is a round of its own: five of them
+     * would let go of a workout within a minute. Another save that gets in does say something of it, and so does any write of a deletion.
+     */
+    @Test
+    fun aDeletionSaysNothingOfASave() =
+        runTest {
+            val another = gone.copy(id = "another")
+            for (thrown in noes()) {
+                client.before = { if (it is ExerciseSessionRecord) throw thrown }
+                assertEquals(
+                    HealthWritten(listOf(2), emptyList(), putOff = listOf(1)),
+                    records.write(listOf(session, another)),
+                )
+                assertEquals(
+                    HealthWritten(listOf(2, 3), emptyList(), failed = listOf(1)),
+                    records.write(listOf(session, another, fat)),
+                )
+                // Both in one round: the deletion that failed has another beside it, and the workout no save.
+                client.deletes = { ids -> if ("bad" in ids) throw thrown }
+                val waiting = listOf(session, another, noFat.copy(id = "bad"))
+                assertEquals(
+                    HealthWritten(listOf(2), emptyList(), failed = listOf(4), putOff = listOf(1)),
+                    records.write(waiting),
+                )
+                client.deletes = {}
+            }
+        }
+
     /** It went away in the middle, as when it's updated. Two are blamed for it, once, and it isn't asked for each of the others. */
     @Test
     fun whatGoesAwayInARoundIsntAskedForEachOfThem() =

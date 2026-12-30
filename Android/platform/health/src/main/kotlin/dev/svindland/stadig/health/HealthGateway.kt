@@ -187,11 +187,13 @@ data class HealthWrite(
 
     enum class Kind(
         val key: String,
+        /** Puts something there, for which there has to be room. */
+        val saves: Boolean,
     ) {
-        SAVE_SESSION("saveSession"),
-        DELETE_SESSION("deleteSession"),
-        SAVE_BODY_FAT("saveBodyFat"),
-        DELETE_BODY_FAT("deleteBodyFat"),
+        SAVE_SESSION("saveSession", saves = true),
+        DELETE_SESSION("deleteSession", saves = false),
+        SAVE_BODY_FAT("saveBodyFat", saves = true),
+        DELETE_BODY_FAT("deleteBodyFat", saves = false),
     }
 }
 
@@ -200,9 +202,12 @@ data class HealthWritten(
     val done: List<Int>,
     /** Not a record Health Connect takes, however often it's tried. */
     val refused: List<Int>,
-    /** Each was sent by itself and isn't in, though something else got in in the same round: that's not Health Connect being away. */
+    /**
+     * Each was sent by itself and isn't in, though something else got in in the same round, and for a save another save: that's neither
+     * Health Connect being away nor the phone being full.
+     */
     val failed: List<Int> = emptyList(),
-    /** Each was sent by itself and isn't in, and nor is anything else, so it can be Health Connect's doing. */
+    /** Each was sent by itself and isn't in, and nor is anything that says it could have been, so it can be Health Connect's doing. */
     val putOff: List<Int> = emptyList(),
     /** Whether it stopped at one that isn't allowed, which a look finds out about. */
     val isNotAllowed: Boolean = false,

@@ -106,6 +106,13 @@ class SessionLeftTest {
 
     private fun saved() = LiveFixtures.ok(LiveFixtures.loggerScreen(revision = 2, saved = true))
 
+    /** The set is in front still, and Swift has something to ask of it first. */
+    private val asked =
+        LiveFixtures.screen(
+            LiveFixtures.live(LiveFixtures.dock(DockKind.Logger, logger = LiveFixtures.logger("set-1", "item-1"))),
+            saved = false,
+        )
+
     /** Swift has closed the session, and what was sent isn't in it. */
     private fun over(live: LiveView? = null) =
         LiveFixtures.ok(
@@ -222,6 +229,82 @@ class SessionLeftTest {
             assertEquals(List(2) { tapped }, fake.finishCalls.map { it.tappedMillis })
             assertEquals(Ended.Summary("session-1"), viewModel.state.value.ended)
             assertNull(model.problem.value)
+        }
+
+    /** It's sent once more ahead of anything else, and by its own tap too: Swift would close the session on the set behind it. */
+    @Test
+    fun aCancelThatFailedDoesntCloseTheSession() =
+        runTest {
+            val (model, viewModel) = waits(hours = 0)
+            passed = 60_000
+            val cancelled = now()
+            fake.sessionAnswers += failed
+            viewModel.send(SessionRequest.of(SessionActions.EDIT_CANCEL, itemID = "item-1", setID = "set-0"))
+            runCurrent()
+            passed = 7 * HOUR
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            fake.sessionAnswers += saved()
+            revision = 2
+            model.refresh()
+            runCurrent()
+            assertEquals(listOf("session:editCancel", "session:editCancel", "session:log", "status"), fake.log)
+            assertEquals(
+                listOf(cancelled, cancelled, tapped),
+                fake.sessionCalls.takeLast(3).map { it.tappedMillis },
+            )
+            assertNull(model.problem.value)
+        }
+
+    /**
+     * Swift asked how many reps they got, or wouldn't have a number. That one is said too for as long as it's open, and not once they've
+     * closed the question or skipped the exercise.
+     */
+    @Test
+    fun aTapTheyCalledOffIsNoNews() =
+        runTest {
+            val close = SessionRequest.of(SessionActions.MISSED_CLOSE, itemID = "item-1", setID = "set-1")
+            val skip = SessionRequest.of(SessionActions.SKIP_ITEM, itemID = "item-1")
+            for ((request, isCalledOff) in listOf(
+                close to true,
+                skip to true,
+                close.copy(setID = "set-2") to false,
+                skip.copy(itemID = "item-2") to false,
+                SessionRequest.of(SessionActions.SHOW) to false,
+            )) {
+                val (model, viewModel) = waits(hours = 0)
+                model.sessionShows(true)
+                fake.sessionAnswers += LiveFixtures.ok(asked)
+                viewModel.retry()
+                runCurrent()
+                assertNull(model.problem.value)
+                assertNull(viewModel.state.value.problem)
+                fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+                viewModel.send(request)
+                runCurrent()
+                model.sessionShows(false)
+                passed = 7 * HOUR
+                fake.sessionAnswers += over()
+                viewModel.send(SessionRequest.of(SessionActions.SHOW))
+                runCurrent()
+                if (isCalledOff) {
+                    assertNull(model.problem.value, "${request.action} ${request.itemID} ${request.setID}")
+                } else {
+                    assertIsSaidToBeLost(model)
+                }
+            }
+        }
+
+    /** A set that isn't in and waits for Try again is theirs still, whatever they do about the question that was asked on the way to it. */
+    @Test
+    fun aSetThatFailedIsntCalledOff() =
+        runTest {
+            for (action in listOf(SessionActions.MISSED_CLOSE, SessionActions.SKIP_ITEM)) {
+                val (model, viewModel) = waits(hours = 0)
+                fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+                viewModel.send(SessionRequest.of(action, itemID = "item-1", setID = "set-1"))
+                runCurrent()
+                assertEquals(true, model.problem.value?.canTryAgain, action)
+            }
         }
 
     /** It couldn't be saved this time either, and Swift closed the session without it. */
