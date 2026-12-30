@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   build:
+    if: false # For the try only: the widget's tests on Android 12, and nothing else.
     # ubuntu-24.04 rather than ubuntu-latest: the Swift toolchain is a tarball made for one Ubuntu release.
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -120,10 +121,10 @@ jobs:
       # nothing newer than that. One failing doesn't hide the other.
       fail-fast: false
       matrix:
-        level: [current, min]
+        level: [min]
         # A job for each app: one after the other they took 97 of the 120 minutes. The packages' tests go with Stadig Lift's, whose
         # are the most by now, and the two apps together with Stadig Macro's.
-        app: [lift, macro]
+        app: [lift]
     env:
       ANDROID_AVD_LEVEL: ${{ matrix.level }}
     steps:
@@ -148,16 +149,6 @@ jobs:
           ANDROID_TEST_ABI: x86_64
         run: Scripts/build.sh android-doctor phone
 
-      - name: Packages' tests on the emulator
-        if: matrix.app == 'lift'
-        env:
-          ANDROID_BOOT_TIMEOUT: "420"
-          ANDROID_AVD_RAM: "4096"
-          ANDROID_EMULATOR_TIMEZONE: America/New_York
-          ANDROID_TEST_ABI: x86_64
-          STRICT: "1"
-        run: Scripts/build.sh android-test
-
       - name: The app's device tests on the emulator
         env:
           ANDROID_BOOT_TIMEOUT: "420"
@@ -165,7 +156,14 @@ jobs:
           ANDROID_EMULATOR_TIMEZONE: America/New_York
           ANDROID_TEST_ABI: x86_64
           STRICT: "1"
-        run: Scripts/build.sh android-connected ${{ matrix.app }}
+        run: |
+          serial=$(Scripts/android.sh android_serial phone)
+          Scripts/android.sh gradle_run :lift:app:assembleDebug :lift:app:assembleDebugAndroidTest
+          code=0
+          ANDROID_SERIAL=$serial Scripts/android.sh gradle_run :lift:app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=dev.svindland.stadig.lift.widget.NextSessionWidgetTest || code=$?
+          Scripts/android.sh android_connected_counts :lift:app || code=1
+          exit $code
 
       - name: The two apps together
         # On the oldest Android the apps run on: a newer one is tried by hand. A device test that failed above says nothing of this.
