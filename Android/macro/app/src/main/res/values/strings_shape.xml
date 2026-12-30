@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your shape's own words (YourShape.swift). What it says of the scores is :macro:shared's. -->
+<resources>
+    <string name="shape_title">Your shape</string>
+    <!-- Android's own: iOS has nothing to load. -->
+    <string name="shape_problem">Couldn\'t load Your shape.</string>
+</resources>

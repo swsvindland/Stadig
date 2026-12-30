@@ -48,6 +48,8 @@ data class LaunchArguments(
     val log: String?,
     /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
     val logHour: Int?,
+    /** `-showShape`, with `-tab progress`: Your shape, over it. */
+    val showShape: Boolean,
 ) {
     /**
      * Whether what shows outside the window goes by this launch: the person's own, or one that asks for reminders (`-reminders`,
@@ -72,6 +74,7 @@ data class LaunchArguments(
                 miniCutLength = false,
                 log = null,
                 logHour = null,
+                showShape = false,
             )
 
         fun parse(
@@ -91,6 +94,7 @@ data class LaunchArguments(
                 miniCutLength = "-miniCutLength" in args,
                 log = valueAfter("-log", args),
                 logHour = valueAfter("-logHour", args)?.toIntOrNull()?.takeIf { it in 0..23 },
+                showShape = "-showShape" in args,
             )
         }
 

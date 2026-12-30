@@ -42,6 +42,35 @@ class ShapeTextTest {
         assertEquals("Measured by Stadig Lift", ShapeText.appSpoken(strength.app, strings))
     }
 
+    /** In VoiceOver's order. The dash is words, and Stadig Lift is named once. */
+    @Test
+    fun aRowIsOneSentenceToAReader() {
+        fun spoken(line: MacroShapeLine) = ShapeText.lineSpoken(line, strings, us)
+        val (vitality, discipline, strength) = shape.rows
+        assertEquals(
+            "92, Vitality, Measured by Stadig Macro, Logged 96% of days, up 12 since October 2025",
+            spoken(vitality),
+        )
+        assertEquals(
+            "28, Discipline, Measured by Stadig Macro, Nutrition 28%, down 1 this month",
+            spoken(discipline),
+        )
+        assertEquals(
+            "0, Discipline, Measured by Stadig Macro, Nutrition 28%",
+            spoken(discipline.copy(score = 0, change = null)),
+            "With nothing to measure from yet",
+        )
+        assertEquals("Strength not measured yet, Measured by Stadig Lift. Also free.", spoken(strength))
+        assertEquals(
+            "Vitality not measured yet, Measured by Stadig Macro, Nothing from Stadig Macro yet",
+            spoken(ProgressFixtures.SHAPE_FIRST_DAY.rows.single()),
+        )
+        assertEquals(
+            "60, Strength, Measured by Stadig Lift, Intermediate, steady this month",
+            spoken(ProgressFixtures.SHAPE_WHOLE.rows.single()),
+        )
+    }
+
     @Test
     fun aChangeIsShownAndSpoken() {
         fun both(change: MacroScoreChange) =

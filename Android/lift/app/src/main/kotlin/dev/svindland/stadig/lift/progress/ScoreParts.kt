@@ -1,21 +1,16 @@
 package dev.svindland.stadig.lift.progress
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,6 +38,7 @@ import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.shared.ScoreChangeView
 import dev.svindland.stadig.lift.shared.ScoreText
 import dev.svindland.stadig.lift.today.PageHeading
+import dev.svindland.stadig.design.SourceChip as SharedSourceChip
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 // What Today's card, Progress and the pages over it draw of a score alike.
@@ -150,17 +146,7 @@ internal fun SourceChip(apps: List<String>) {
             apps.firstOrNull() == MACRO -> SharedR.string.shape_source_macro
             else -> SharedR.string.shape_source_lift
         }
-    Row(
-        Modifier.clip(CircleShape).background(Ink.raised.resolve()).padding(horizontal = 7.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (app in apps) Box(Modifier.size(6.dp).background(appInk(app).resolve(), CircleShape))
-        BasicText(
-            stringResource(name),
-            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink.text2.resolve()),
-        )
-    }
+    SharedSourceChip(stringResource(name), apps.map(::appInk))
 }
 
 /** The colour of the app that measures a score. */
