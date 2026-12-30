@@ -164,8 +164,8 @@ private fun Score(line: MacroShapeLine) {
             .fillMaxWidth()
             .testTag("progress.shape.${line.stat}")
             .spokenAs(ShapeText.lineSpoken(line, strings, textLocale()))
-            .heightIn(min = 50.dp)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .heightIn(min = 50.dp),
         source = { SourceChip(ShapeText.app(line.app, strings), listOf(appInk(line.app))) },
         moved = {
             line.change?.let {

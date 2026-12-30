@@ -39,8 +39,8 @@ data object ProgressKey : NavKey
 data object CheckInsKey : NavKey
 
 /**
- * Your shape, over the tab it was opened [from], which the page names. It can be open over two, and what a page keeps goes by its key's text:
- * with the tab in that, each keeps its own.
+ * Your shape, over the tab it was opened [from], which the page names. It can be open over two, once the tabs stand at the side of a wide
+ * window, and what a page keeps goes by its key's text: with the tab in that, each keeps its own.
  */
 @Serializable
 data class ShapeKey(

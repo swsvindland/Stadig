@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -28,7 +28,7 @@ class ScoreLineLook(
     /** How large the score's name is, and its line. */
     val name: TextUnit,
     val nameLine: TextUnit,
-    /** What the number gets at least, so that the names stand in one column. */
+    /** What the number gets, getting smaller where it needs more, so that the names stand in one column. */
     val number: Dp,
     /** The ink of the line under the name, and how far under it. */
     val says: InkColor,
@@ -97,7 +97,7 @@ fun ScoreLine(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.widthIn(min = look.number)) { number(Modifier) }
+            Box(Modifier.width(look.number)) { number(Modifier) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(look.gap)) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),

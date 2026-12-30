@@ -95,6 +95,11 @@ class ReadersFocus internal constructor(
             }
     }
 
+    /** A keyboard's focus alone to the [place] that opened a page, once that page has gone. */
+    internal fun sendTheKeysTo(place: String) {
+        scope.launch { takeTheKeysTo(place) }
+    }
+
     /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
     private suspend fun takeTheKeysTo(place: String) {
         withTimeoutOrNull(LONG_ENOUGH) { while (!takesTheKeys(place)) withFrameNanos {} }
