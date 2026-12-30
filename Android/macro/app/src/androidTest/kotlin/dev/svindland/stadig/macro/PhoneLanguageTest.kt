@@ -31,6 +31,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.macro.catalog.phoneRegion
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroNumbers
@@ -310,6 +311,26 @@ class PhoneLanguageTest {
             model.close()
             scope.cancel()
         }
+    }
+
+    /**
+     * Packaged foods sold where the phone is used come first, whatever language the app's words are in. For Nynorsk, which nothing here is in,
+     * Android has the next language at the head of the configuration's list, and the first country there is that one's.
+     */
+    @Test
+    fun theRegionIsOfTheLanguageTheyPutFirst() {
+        fun region(tags: String): String {
+            phoneIn(tags)
+            // What else goes with the change is in the same turn of the main thread.
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            return phoneRegion()
+        }
+        assertEquals("NO", region("nn-NO,en-US"))
+        val heard = context.resources.configuration.locales
+        assertEquals("Or it's no test", "en-US", heard[0].toLanguageTag())
+        assertEquals("NO", region("nb-NO,en-US"))
+        assertEquals("US", region("en-US,nn-NO"))
+        assertEquals("English without a country", "NO", region("en,nn-NO"))
     }
 
     private companion object {

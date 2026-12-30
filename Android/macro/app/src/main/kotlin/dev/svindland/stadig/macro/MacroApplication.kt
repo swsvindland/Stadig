@@ -35,11 +35,7 @@ class MacroApplication : Application() {
                     RealMacroAppBridge(
                         macroStorePath(this),
                         catalogPath = { catalog.path() },
-                        region = {
-                            resources.configuration.locales.let { all ->
-                                phoneRegion(List(all.size(), all::get))
-                            }
-                        },
+                        region = { phoneRegion() },
                         inMemory = store == MacroStoreChoice.InMemory,
                     ),
                 clock = System::currentTimeMillis,
