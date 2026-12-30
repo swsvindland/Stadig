@@ -671,43 +671,89 @@ class DockTest {
 
     /**
      * The answers come up from under the edge as the keyboard goes, by as far as the dock was from its end. Where Just right was just before
-     * is Easy then, and a tap meant for the one would log the other. Where Easy was too it's meant.
+     * is Easy then, and where the reps' + was is Just right: a tap meant for the one would be the other. Where Easy was too it's meant.
      */
     @Test
     fun anAnswerThatComesUpUnderTheFingerTakesNoTap() {
         sizes.resize(320, 700)
         withText(2f) {
-            for (onAnother in listOf(true, false)) {
+            val (justRight, easy) = RATINGS
+            for ((was, answer) in listOf(justRight to easy, easy to easy, "logger.reps.plus" to justRight)) {
                 launchAgain("set")
                 waitFor("logger.reps.entry")
                 rule.onNodeWithTag("logger.reps.entry").performScrollTo()
                 click("logger.reps.entry")
                 rule.waitForTheKeyboard(checkNotNull(scenario), "logger.reps.entry")
                 assertNotEquals("An answer is under the edge first", emptyList<String>(), cut("", *RATINGS))
-                // By hand: where it goes in one step the keyboard was under the finger, and a tap there counts.
-                val letGo = lowerTheKeyboard(checkNotNull(scenario))
-                // Halfway down, wherever opening the number has left it: the answers come up by as far as the dock is from its end.
-                val dock = scrolling(RATINGS[0]).config
-                val down = dock[SemanticsProperties.VerticalScrollAxisRange].let { it.maxValue() / 2 - it.value() }
-                rule.runOnUiThread { check(checkNotNull(dock[SemanticsActions.ScrollBy].action).invoke(0f, down)) }
-                rule.waitToStandStill("logger.reps.entry")
-                val (justRight, easy) = RATINGS.take(2).map(::place)
-                theNumbersScrollAfter("logger.reps.entry", letGo)
-                val answer = place(RATINGS[1])
-                // Its top edge has come up to where the foot of Just right was. Its middle is where it was itself.
-                val finger = if (onAnother) answer.intersect(justRight).center else answer.center
-                val was = "$finger is on $answer, and was on $justRight or $easy"
-                assertTrue(was, finger in answer && finger in (if (onAnother) justRight else easy))
-                tapForSomeFrames(finger)
-                if (onAnother) {
-                    Thread.sleep(500)
-                    assertFalse("The set is logged: $was", exists("rest.clock"))
-                    rule.letADoubleTapPass()
-                    rule.onRoot().performTouchInput { click(finger) }
-                }
-                waitFor("rest.clock")
+                assertTapGoesBy(was, answer)
             }
         }
+    }
+
+    /**
+     * The dock's way to what's typed, which a finger can break off. What stood where before the keyboard came says nothing once it goes.
+     * This guards against a later Compose whose `bringIntoView` throws there: today's comes back as if it had arrived, and with a throw the
+     * places from before the keyboard would stay.
+     */
+    @Test
+    fun aScrollBrokenOffLeavesNoOldPlaces() {
+        sizes.resize(320, 700)
+        withText(2f) {
+            launchAgain("set")
+            waitFor("logger.reps.entry")
+            rule.onNodeWithTag("logger.reps.entry").performScrollTo()
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag("logger.reps.entry").performClick()
+            var last = 0f
+            rule.waitUntil("The dock is on its way", timeoutMillis = 10_000) {
+                rule.mainClock.advanceTimeByFrame()
+                val now = scrolling(RATINGS[0]).config[SemanticsProperties.VerticalScrollAxisRange].value()
+                (now > last && last > 0).also { last = now }
+            }
+            val top = scrolling(RATINGS[0]).boundsInRoot.topCenter + Offset(0f, 4f)
+            rule.onRoot().performTouchInput {
+                down(top)
+                moveBy(Offset(0f, 4f))
+                up()
+            }
+            rule.mainClock.autoAdvance = true
+            rule.waitForTheKeyboard(checkNotNull(scenario), "logger.reps.entry")
+            rule.onNodeWithTag("logger.reps.entry").performTextReplacement("7")
+            assertTapGoesBy(RATINGS[0], RATINGS[1])
+        }
+    }
+
+    /**
+     * The reps' keyboard goes, and a tap comes at once where [answer] is now and [was] stood just before: it counts if that's the same one,
+     * and else only once a double tap's time has gone.
+     */
+    private fun assertTapGoesBy(
+        was: String,
+        answer: String,
+    ) {
+        // By hand: where it goes in one step the keyboard was under the finger, and a tap there counts.
+        val letGo = lowerTheKeyboard(checkNotNull(scenario))
+        // Halfway down, wherever opening the number has left it: the answers come up by as far as the dock is from its end.
+        val dock = scrolling(RATINGS[0]).config
+        val down = dock[SemanticsProperties.VerticalScrollAxisRange].let { it.maxValue() / 2 - it.value() }
+        rule.runOnUiThread { check(checkNotNull(dock[SemanticsActions.ScrollBy].action).invoke(0f, down)) }
+        rule.waitToStandStill("logger.reps.entry")
+        val before = place(was)
+        theNumbersScrollAfter("logger.reps.entry", letGo)
+        val after = place(answer)
+        // The middle of the answer, where it was there itself, or of what it has come over.
+        val finger = if (was == answer) after.center else after.intersect(before).center
+        val said = "$finger: $was was at $before, $answer is at $after"
+        assertTrue(said, finger in before && finger in after)
+        tapForSomeFrames(finger)
+        if (was != answer) {
+            Thread.sleep(500)
+            assertFalse("The set is logged, $said", exists("rest.clock"))
+            rule.letADoubleTapPass()
+            rule.onRoot().performTouchInput { click(finger) }
+        }
+        waitFor("rest.clock")
     }
 
     /** A tap on a drop's weight opens its stepper under the last of the rows, and one more burst can begin a row: both where the edge is. */
