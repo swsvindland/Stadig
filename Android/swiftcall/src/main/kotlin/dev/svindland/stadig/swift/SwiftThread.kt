@@ -37,7 +37,16 @@ object SwiftThread {
     @Volatile
     internal var failureLog: (
         Throwable,
-    ) -> Unit = { failure -> Log.e(NAME, "A job on the Swift thread failed", failure) }
+    ) -> Unit = { failure -> Log.e(NAME, "A job on the Swift thread failed: ${nameOf(failure)}") }
+
+    /**
+     * What it is and where in the code it was thrown. Its message is left out, since it can say which exercise or session it was about, but for
+     * a library that doesn't load: that one says which, and has nothing of the person's.
+     */
+    internal fun nameOf(failure: Throwable): String {
+        val library = if (failure is LinkageError) " (${failure.message})" else ""
+        return "${failure.javaClass.simpleName}$library at ${failure.stackTrace.firstOrNull() ?: "nowhere known"}"
+    }
 
     /**
      * Whether the caller is on the Swift thread. By name, so a worker the executor made after an Error ended the last

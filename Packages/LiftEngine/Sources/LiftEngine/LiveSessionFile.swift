@@ -40,7 +40,7 @@ public enum LiveSessionFile {
                 return .unreadable(reason: error.localizedDescription, setAside: false)
             }
         }
-        return now.timeIntervalSince(session.updatedAt) >= restoreWindow ? .left(session) : .open(session)
+        return session.isLeft(now: now) ? .left(session) : .open(session)
     }
 
     /// Writes the session with SystemJSON, atomically, making the folder; nil removes the file (none there is fine).
@@ -54,4 +54,13 @@ public enum LiveSessionFile {
             try FileManager.default.removeItem(at: url)
         }
     }
+}
+
+extension LiveSession {
+    /// When it counts as left, if nothing more is done in it.
+    public var openUntil: Date { updatedAt.addingTimeInterval(LiveSessionFile.restoreWindow) }
+
+    /// Whether it was left for good: it's over then, and `SessionEnding.closing` ends it at the last thing done in it. That goes for one an
+    /// app still holds in memory as for one it reads from the file.
+    public func isLeft(now: Date) -> Bool { now >= openUntil }
 }

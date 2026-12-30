@@ -71,10 +71,14 @@ class DueAlarm internal constructor(
         checkMainThread()
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val sent = PendingIntent.getBroadcast(context, requestCode, Intent(broadcast).putExtras(extras), flags)
-        if (waiting[key]?.isAboutToCome(atMillis, now(), elapsed()) == true) return
+        if (isAboutToCome(atMillis)) return
         give(atMillis, sent)
         waiting[key] = Waiting(atMillis, now(), elapsed())
     }
+
+    /** Whether the one there is, set by this process, is for [atMillis] and in its last seconds: [set] leaves it to come. */
+    internal fun isAboutToCome(atMillis: Long): Boolean =
+        waiting[key]?.isAboutToCome(atMillis, now(), elapsed()) == true
 
     /** Takes it back, whoever set it. */
     fun cancel() {

@@ -21,6 +21,10 @@ class FakeHealthGateway(
     val plans = mutableListOf<HealthPlan>()
     val writes = mutableListOf<HealthWrite>()
 
+    /** What the last writes were given to ask before each call. */
+    var mayGo: (HealthWrite.Kind) -> Boolean = { true }
+        private set
+
     override suspend fun availability() = available
 
     override suspend fun granted() = allowed
@@ -50,7 +54,11 @@ class FakeHealthGateway(
         return reading(plan)
     }
 
-    override suspend fun write(writes: List<HealthWrite>): HealthWritten {
+    override suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean,
+    ): HealthWritten {
+        this.mayGo = mayGo
         this.writes += writes
         return written(writes)
     }

@@ -54,6 +54,15 @@ class SwiftThreadTest {
             assertSame(thread, SwiftThread.scope.async { Thread.currentThread() }.await())
         }
 
+    /** The phone's log goes with a report to its maker, and a message can have a session's or an exercise's id in it. */
+    @Test
+    fun theLogSaysWhatFailedAndNotOver() {
+        val said = SwiftThread.nameOf(IllegalStateException("No session 7741, bench press"))
+        assertTrue(said.startsWith("IllegalStateException at ") && "SwiftThreadTest" in said, said)
+        assertFalse("7741" in said, said)
+        assertTrue("libLiftCore" in SwiftThread.nameOf(UnsatisfiedLinkError("no libLiftCore")))
+    }
+
     @Test
     fun isCurrentOnlyOnTheSwiftThread() =
         runBlocking {

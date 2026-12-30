@@ -8,7 +8,8 @@ import SystemRecords
 // deleted, in the order it happened, and Kotlin works through it (`healthWritesJSON`). One that's done twice is the same record there, by its
 // id, so a list whose answer was lost is simply worked through again.
 //
-// The list is memory: with the process it's gone, as a save that didn't finish is on iOS.
+// People close the app right after Finish, and Android ends one that nobody looks at. So what still waits is on disk too, each by its kind and
+// its record's id, with how often it has failed and nothing more, and the next process makes the writes anew from the records.
 
 extension LiftApp {
     /// What's to be saved to Health Connect and taken out of it.
@@ -21,19 +22,31 @@ extension LiftApp {
             var isDeletion: Bool { self == .deleteSession || self == .deleteBodyFat }
         }
 
+        static let fileName = "health-writes.json"
+
+        /// One that waits, as it's on disk.
+        struct Kept: Codable, Equatable {
+            /// A `Kind`.
+            var kind: String
+            var id: String
+            /// `Waiting.rounds`, where there are any. The app is open for one round at a time, more often than not.
+            var failed: Int?
+        }
+
         struct Waiting {
             var kind: Kind
             var write: HealthWrite
-            /// How often it has failed with nothing to explain it.
+            /// In how many rounds it has failed though others got in.
             var rounds = 0
         }
 
-        /// One that fails in so many rounds is let go of: nothing behind it would ever get there. Health Connect being away, or asked too often,
-        /// isn't one of those, or that would be what loses a deletion.
+        /// One that fails in so many rounds is let go of: Health Connect won't ever take it. Being away, or asked too often, isn't one of those,
+        /// or that would be what loses a deletion.
         static let mostRounds = 5
 
         private(set) var waiting: [Waiting] = []
-        /// Whether a restore has put other records in the store since these were put on the list (`followTheStore`).
+        /// Whether a restore has put other records in the store since these were put on the list, or they're from before the app was closed
+        /// (`followTheStore`).
         private(set) var isBehind = false
         /// The last number given out. It never goes back, or what became of one that's forgotten would be another's.
         private var last = 0
@@ -46,19 +59,42 @@ extension LiftApp {
             waiting.append(Waiting(kind: kind, write: write))
         }
 
+        var kept: [Kept] { waiting.map { Kept(kind: $0.kind.rawValue, id: $0.write.id, failed: $0.rounds > 0 ? $0.rounds : nil) } }
+
+        /// Takes up what waited when the app was closed. It has only their ids, so it's behind the records until each is made anew from them.
+        mutating func takeUp(_ kept: [Kept]) {
+            for one in kept {
+                guard let kind = Kind(rawValue: one.kind), let id = UUID(uuidString: one.id) else { continue }
+                add(kind, id)
+                waiting[waiting.count - 1].rounds = one.failed ?? 0
+            }
+            recordsChanged()
+        }
+
+        /// Has each of these go on from the rounds that the same one in `before` had failed in.
+        mutating func goOn(from before: [Waiting]) {
+            for index in waiting.indices {
+                let same = before.filter { $0.kind == waiting[index].kind && $0.write.id == waiting[index].write.id }
+                waiting[index].rounds = same.map(\.rounds).max() ?? 0
+            }
+        }
+
         /// Keeps those that may still go, where that's known.
         mutating func keep(where allowed: (Kind) -> Bool) { waiting.removeAll { !allowed($0.kind) } }
 
-        /// Takes what became of the ones that were tried: done, or refused, which stays so however often it's tried. The first that's neither
-        /// has failed, and what's behind it waits. Returns the kind of one that has failed too often, which goes.
-        mutating func settle(_ request: HealthWritesRequest) -> Kind? {
+        /// Takes what became of the ones that were sent: done, or refused, which stays so however often it's sent. One that didn't get in goes
+        /// behind the others, so that it's never what keeps them out, and with it all there is of its record: a deletion mustn't come before the
+        /// save it's of. Returns the kinds of those that have failed too often, which go.
+        mutating func settle(_ request: HealthWritesRequest) -> [Kind] {
             let over = Set(request.done).union(request.refused)
             waiting.removeAll { over.contains($0.write.number) }
-            guard let number = request.tried.first(where: { !over.contains($0) }),
-                let index = waiting.firstIndex(where: { $0.write.number == number })
-            else { return nil }
-            waiting[index].rounds += 1
-            return waiting[index].rounds < Self.mostRounds ? nil : waiting.remove(at: index).kind
+            for index in waiting.indices where request.failed.contains(waiting[index].write.number) { waiting[index].rounds += 1 }
+            let hopeless = waiting.filter { $0.rounds >= Self.mostRounds }.map(\.kind)
+            waiting.removeAll { $0.rounds >= Self.mostRounds }
+            let left = Set(request.failed).union(request.putOff)
+            let behind = Set(waiting.filter { left.contains($0.write.number) }.map(\.write.id))
+            waiting = waiting.filter { !behind.contains($0.write.id) } + waiting.filter { behind.contains($0.write.id) }
+            return hopeless
         }
 
         func isDone(_ kind: Kind, _ request: HealthWritesRequest) -> Bool {
@@ -79,10 +115,11 @@ extension LiftApp {
         try restoreLive(moment)
         // The body fat that was read last can be the one that's gone, and would go on counting: it's read again at the next look, as iOS does.
         if health.writing.isDone(.deleteBodyFat, request) { health.lastRead = nil }
-        if let kind = health.writing.settle(request) {
+        for kind in health.writing.settle(request) {
             Self.log.error("Health Connect couldn't in \(HealthWriting.mostRounds) rounds, let go of: \(kind.rawValue, privacy: .public)")
         }
         try judgeWrites(moment)
+        keepWaiting()
         return BridgeJSON.string(HealthWrites(writes: health.knowsAllowed ? health.writing.waiting.map(\.write) : []))
     }
 
@@ -96,10 +133,60 @@ extension LiftApp {
         let saves = health.choice.savesNow(synced: state.settings.saveToHealth)
         let (isUsed, allowed) = (!health.choice.isDisconnected, health.knowsAllowed ? health.allowed : nil)
         health.writing.keep { isUsed && (allowed?.contains($0.permission) ?? true) && ($0 != .saveSession || saves) }
+        keepWaiting()
     }
 
-    /// After a restore, what waits is still to be done, but by the records there are now: one that's there is saved as it is, and one that
-    /// isn't is deleted. Each has a new number, since what becomes of the old one isn't this one's, and what was done twice is done once.
+    /// Takes up what waited when the app was closed, on this handle's first call. If it can't be read, Health Connect alone goes without.
+    func takeUpWaiting() {
+        guard keptWaiting == nil else { return }
+        keptWaiting = []
+        guard let waitingURL, FileManager.default.fileExists(atPath: waitingURL.path(percentEncoded: false)) else { return }
+        do {
+            let kept = try JSONDecoder().decode([HealthWriting.Kept].self, from: Data(contentsOf: waitingURL))
+            keptWaiting = kept
+            health.writing.takeUp(kept)
+        } catch {
+            Self.log.error("Couldn't read what waited for Health Connect, and let go of it: \(LogWords.of(error), privacy: .public)")
+            removeWaitingFile()
+        }
+    }
+
+    /// Lets go of all that waits, and of the file whatever is in it: also one that couldn't be read, and wouldn't go then.
+    func forgetWaiting() {
+        health.writing.forget()
+        removeWaitingFile()
+    }
+
+    private func removeWaitingFile() {
+        guard let waitingURL, FileManager.default.fileExists(atPath: waitingURL.path(percentEncoded: false)) else { return }
+        do {
+            try FileManager.default.removeItem(at: waitingURL)
+            keptWaiting = []
+        } catch {
+            Self.log.error("Couldn't remove what waited for Health Connect: \(LogWords.of(error), privacy: .public)")
+        }
+    }
+
+    /// Writes down what waits, where that has changed. If it can't be, what waits is lost only if the app is closed before it's done. Nothing
+    /// waits for a Health Connect that isn't there and that nobody has ever connected: before Android 14 most phones have none.
+    func keepWaiting() {
+        if health.knowsChoice, health.standing?.state == .missing, !health.isAsked { health.writing.forget() }
+        let kept = health.writing.kept
+        guard let waitingURL, let known = keptWaiting, kept != known else { return }
+        do {
+            if !kept.isEmpty {
+                try JSONEncoder().encode(kept).write(to: waitingURL, options: .atomic)
+            } else if FileManager.default.fileExists(atPath: waitingURL.path(percentEncoded: false)) {
+                try FileManager.default.removeItem(at: waitingURL)
+            }
+            keptWaiting = kept
+        } catch {
+            Self.log.error("Couldn't write down what waits for Health Connect: \(LogWords.of(error), privacy: .public)")
+        }
+    }
+
+    /// After a restore or a launch, what waits is still to be done, but by the records there are now: one that's there is saved as it is, and
+    /// one that isn't is deleted. Each has a new number, since what becomes of the old one isn't this one's, and what was done twice is done once.
     private func followTheStore(_ state: ReadState, _ moment: Moment) {
         let before = health.writing.waiting
         health.writing.forget()
@@ -121,6 +208,7 @@ extension LiftApp {
                 }
             }
         }
+        health.writing.goOn(from: before)
     }
 
     /// Puts a finished session on the list, as iOS's `keep` saves it. One without a length isn't a workout there.
@@ -173,6 +261,7 @@ extension LiftApp {
             case (_, .activity), (_, .photo): break
             }
         }
+        keepWaiting()
     }
 
     /// The record as it is now. One that can't be read has been put back all the same, and only Health Connect goes without.

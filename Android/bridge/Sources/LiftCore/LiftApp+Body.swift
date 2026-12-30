@@ -64,6 +64,7 @@ extension LiftApp {
                 try save([MeasurementRecord(changed, updatedAt: moment.now)])
                 let stamp = copies[MeasurementRecord.kind]?[id] ?? moment.now
                 saveToHealth(MeasurementRecord(changed, updatedAt: stamp), was: stored?.bodyFatPercent, moment)
+                keepWaiting()
             }
         }
         return BridgeJSON.string(

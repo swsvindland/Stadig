@@ -339,6 +339,45 @@ class HealthSyncTest {
             assertEquals("disconnected", sync.link.value?.state)
         }
 
+    /** The list was made before they said it. What's on its way can't be called back, and no other call begins. */
+    @Test
+    fun aNoIsHeardByTheWritesUnderWay() =
+        runTest {
+            val all = HealthWrite.Kind.entries.toSet()
+            val noes =
+                listOf<Pair<Set<HealthWrite.Kind>, suspend (HealthSync) -> Boolean>>(
+                    emptySet<HealthWrite.Kind>() to { it.disconnect() },
+                    // The switch is about sessions that are saved. What's to go still goes, and so does a body fat.
+                    all - HealthWrite.Kind.SAVE_SESSION to { it.saves(false) },
+                )
+            for (couldBeKept in listOf(true, false)) {
+                for ((mayGo, no) in noes) {
+                    val sync = settled()
+                    swift.list += listOf(save(1), deleteFat(2))
+                    swift.fails = { !couldBeKept && it != "writes" }
+                    var allowed = emptyList<Set<HealthWrite.Kind>>()
+                    gateway.written = {
+                        allowed += setOf(all.filterTo(mutableSetOf(), gateway.mayGo))
+                        assertEquals(couldBeKept, no(sync))
+                        allowed += setOf(all.filterTo(mutableSetOf(), gateway.mayGo))
+                        HealthWritten(emptyList(), emptyList())
+                    }
+                    sync.changed()
+                    advanceUntilIdle()
+                    assertEquals(listOf(all, mayGo), allowed)
+                    // Said yes to again, they go.
+                    swift.fails = { false }
+                    gateway.written = { writes -> HealthWritten(writes.map { it.number }, emptyList()) }
+                    sync.answered()
+                    sync.saves(true)
+                    advanceUntilIdle()
+                    assertEquals(all, all.filterTo(mutableSetOf(), gateway.mayGo))
+                    assertEquals(emptyList<Any>(), swift.list)
+                    sync.close()
+                }
+            }
+        }
+
     /** Swift's list may hold what they've just said no to. */
     @Test
     fun nothingIsWrittenBeforeAChoiceThatFailed() =
@@ -507,7 +546,7 @@ class HealthSyncTest {
             sync.changed()
             advanceUntilIdle()
             assertEquals("Nothing is looked at for it", listOf("writes?", "write 1, 2", "writes?"), log)
-            assertEquals(HealthWritesRequest(listOf(1, 2), listOf(1, 2), emptyList()), swift.became.last())
+            assertEquals(HealthWritesRequest(listOf(1, 2), emptyList(), emptyList(), emptyList()), swift.became.last())
         }
 
     /** Asked for again at once, Swift would let go of it after five that didn't work: in a second. */
@@ -516,11 +555,11 @@ class HealthSyncTest {
         runTest {
             val sync = settled()
             swift.list += listOf(save(1), save(2), save(3))
-            gateway.written = { HealthWritten(listOf(1), emptyList(), failed = 2) }
+            gateway.written = { HealthWritten(listOf(1), emptyList(), failed = listOf(2)) }
             sync.changed()
             advanceUntilIdle()
             assertEquals("It says so once", listOf("writes?", "writes?"), log)
-            assertEquals(HealthWritesRequest(listOf(1, 2), listOf(1), emptyList()), swift.became.last())
+            assertEquals(HealthWritesRequest(listOf(1), emptyList(), listOf(2), emptyList()), swift.became.last())
             assertEquals(listOf(1, 2, 3), gateway.writes.map { it.number })
             sync.look()
             advanceUntilIdle()
@@ -536,12 +575,12 @@ class HealthSyncTest {
             gateway.written = { HealthWritten(listOf(1), emptyList()) }
             sync.changed()
             advanceUntilIdle()
-            assertEquals(HealthWritesRequest(listOf(1), listOf(1), emptyList()), swift.became.last())
-            gateway.written = { HealthWritten(emptyList(), emptyList()) }
+            assertEquals(HealthWritesRequest(listOf(1), emptyList(), emptyList(), emptyList()), swift.became.last())
+            gateway.written = { HealthWritten(emptyList(), emptyList(), putOff = listOf(2)) }
             repeat(6) {
                 sync.changed()
                 advanceUntilIdle()
-                assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList()), swift.became.last())
+                assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList(), listOf(2)), swift.became.last())
             }
             assertEquals(listOf(2, 3), swift.list.map { it.number })
         }
@@ -556,7 +595,7 @@ class HealthSyncTest {
             advanceUntilIdle()
             // Once: allowed by what the look found, and still not to be done, it would go round and round.
             assertEquals(listOf("writes?", "writes?", "look", "writes?", "writes?"), log)
-            assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList()), swift.became.last())
+            assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList(), emptyList()), swift.became.last())
         }
 
     /** The body fat that was read last can be the one that's gone, and goes on counting until it's read again. */
@@ -605,7 +644,7 @@ class HealthSyncTest {
             sync.changed()
             advanceTimeBy(40_000)
             assertEquals("It isn't known what came of it", emptyList<Int>(), swift.became.last().done)
-            assertEquals("Nor that it was tried", emptyList<Int>(), swift.became.last().tried)
+            assertEquals("Nor that it didn't get in", emptyList<Int>(), swift.became.last().run { failed + putOff })
         }
 
     /**

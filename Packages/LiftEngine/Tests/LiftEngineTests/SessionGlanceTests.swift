@@ -118,7 +118,8 @@ struct SessionGlanceTests {
         #expect(glance.openUntil == DockSupport.at(90 + 6 * 3600))
     }
 
-    /// Counted from the last thing done, not from the start or the last set, and just as long as the file is taken up again.
+    /// Counted from the last thing done, not from the start or the last set, and just as long as the file is taken up again and an app goes on
+    /// with the one it holds.
     @Test func openForSixHoursAfterTheLastThingDone() throws {
         var live = squat()
         #expect(glance(live).openUntil == DockSupport.at(6 * 3600))
@@ -127,6 +128,8 @@ struct SessionGlanceTests {
         live.endRest(now: DockSupport.at(420))
         let until = glance(live).openUntil
         #expect(until == DockSupport.at(420 + 6 * 3600))
+        #expect(!live.isLeft(now: until.addingTimeInterval(-0.001)) && live.isLeft(now: until) && live.isLeft(now: until + 86_400))
+        #expect(!live.isLeft(now: DockSupport.at(-86_400)), "by a clock that was set back")
 
         let url = FileManager.default.temporaryDirectory.appending(path: "glance-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
