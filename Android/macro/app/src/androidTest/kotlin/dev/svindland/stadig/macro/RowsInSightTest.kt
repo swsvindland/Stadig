@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
@@ -15,17 +16,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.RootPage
@@ -58,6 +62,12 @@ class RowsInSightTest {
     /** The page's, for a test to change. */
     private var bring: (String?) -> Unit = brought::add
     private var menu by mutableStateOf(false)
+
+    /** Swiped away, and with its room there still. */
+    private var aside by mutableStateOf<String?>(null)
+
+    /** Of the whole page, with null for all there is. */
+    private var height by mutableStateOf<Dp?>(null)
     private lateinit var scroll: ScrollState
     private lateinit var focus: RowsFocus
     private lateinit var window: WindowInfo
@@ -69,25 +79,35 @@ class RowsInSightTest {
         scroll = ScrollState(with(rule.density) { 900.dp.roundToPx() })
         rule.setContent {
             MacroTheme {
-                RootPage(problem = null, said) {
-                    focus = rememberRowsFocus().also { it.bring = { row -> bring(row) } }
-                    window = LocalWindowInfo.current
-                    undo = LocalUndoAction.current
-                    Column(Modifier.fillMaxSize().testTag("page").verticalScroll(scroll)) {
-                        for (id in rows) {
-                            key(id) {
-                                val height = if (id == "a") 1000.dp else 60.dp
-                                BasicText(id, Modifier.followedBy(focus, id).testTag(id).height(height))
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(height?.let { Modifier.fillMaxWidth().height(it) } ?: Modifier.fillMaxSize()) {
+                        RootPage(problem = null, said) {
+                            focus = rememberRowsFocus().also { it.bring = { row -> bring(row) } }
+                            window = LocalWindowInfo.current
+                            undo = LocalUndoAction.current
+                            Column(Modifier.fillMaxSize().testTag("page").verticalScroll(scroll)) {
+                                for (id in rows) {
+                                    key(id) {
+                                        val height = if (id == "a") 1000.dp else 60.dp
+                                        val said =
+                                            if (id == aside) {
+                                                Modifier.clearAndSetSemantics {}
+                                            } else {
+                                                Modifier.followedBy(focus, id).testTag(id)
+                                            }
+                                        BasicText(id, said.height(height))
+                                    }
+                                }
+                                BasicText("not a row", Modifier.testTag("other").height(60.dp))
+                                Box(Modifier.testTag("low").size(100.dp, 20.dp).clickable {})
+                                Spacer(Modifier.height(2000.dp))
                             }
+                            DropdownMenu(
+                                expanded = menu,
+                                onDismissRequest = {},
+                            ) { BasicText("Ignore", Modifier.testTag("menu")) }
                         }
-                        BasicText("not a row", Modifier.testTag("other").height(60.dp))
-                        Box(Modifier.testTag("low").size(100.dp, 20.dp).clickable {})
-                        Spacer(Modifier.height(2000.dp))
                     }
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = {},
-                    ) { BasicText("Ignore", Modifier.testTag("menu")) }
                 }
             }
         }
@@ -104,12 +124,15 @@ class RowsInSightTest {
         }
 
     /** Each says the same, whichever row it's about, and so is as high as the others. Its Undo has the row be the first again. */
-    private fun say(row: String?) {
+    private fun say(
+        row: String?,
+        words: String = "Deleted",
+    ) {
         val takeBack = {
             rows = listOfNotNull(row) + rows
             said = null
         }
-        said = UndoMessage(Any(), "Deleted", "Undo", "Dismiss", onUndo = takeBack, onGone = {}, row = row)
+        said = UndoMessage(Any(), words, "Undo", "Dismiss", onUndo = takeBack, onGone = {}, row = row)
     }
 
     private fun frames(until: () -> Boolean) =
@@ -205,6 +228,21 @@ class RowsInSightTest {
         rule.mainClock.advanceTimeBy(200)
         rows = rows - "a"
         rule.mainClock.autoAdvance = true
+        isInSightWithTheReader("b")
+    }
+
+    /** As a swiped row is: it's nothing to a reader before Swift has said that it has gone, and takes its room with it after that. */
+    @Test
+    fun itsBroughtBackOnceTheDeletedOnesRoomHasGone() {
+        goOnFromA()
+        aside = "a"
+        say("a")
+        rule.waitUntil("The message is up", 5_000) { isThere("toast") }
+        isInSightWithTheReader("b")
+        rule.mainClock.advanceTimeBy(500)
+        rows = rows - "a"
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
         isInSightWithTheReader("b")
     }
 
@@ -550,6 +588,59 @@ class RowsInSightTest {
             assertEquals("The page has a row to bring, by its name", "c", brought.first())
             assertEquals(at + 1, brought.size)
         }
+    }
+
+    /** At the page's foot, with the clock running. */
+    private fun bringToTheFoot(tag: String) {
+        val foot = node("page").fetchSemanticsNode().boundsInRoot.bottom
+        val row = node(tag).fetchSemanticsNode()
+        rule.runOnUiThread { val _ = scroll.dispatchRawDelta(row.positionInRoot.y + row.size.height - foot) }
+        rule.waitForIdle()
+    }
+
+    /** That one takes nothing from the page, and comes over what the focus is on. */
+    @Test
+    fun whatItWasOnIsClearOfAMessageThatsAboutNoRow() {
+        bringToTheFoot("c")
+        reader.goTo(node("c"))
+        say(row = null)
+        rule.waitUntil("The message is up", 5_000) { isThere("toast") }
+        isInSightWithTheReader("c")
+    }
+
+    private fun aMessageOverAllOfThePageHasTheFocusFor(
+        row: String?,
+        next: String,
+    ) {
+        say(
+            row,
+            words = "Deleted something with a name that takes more than one line, or two of them, beside the buttons",
+        )
+        waitForTheReaderOn("toast.message")
+        rule.letADoubleTapPass()
+        reader.goTo(node("toast.dismiss"))
+        rule.onNodeWithTag("toast.dismiss").performClick()
+        rule.waitUntil("It has gone", 5_000) { !isThere("toast") }
+        waitForTheReaderOn(next)
+    }
+
+    /** A long name at twice the text can have all of a low page. Nothing under that can have the focus, and it isn't on nothing meanwhile. */
+    @Test
+    fun aMessageOverAllOfThePageHasTheFocusItself() {
+        height = 80.dp
+        rule.waitForIdle()
+        bringToTheFoot("c")
+        reader.goTo(node("c"))
+        aMessageOverAllOfThePageHasTheFocusFor(row = null, next = "c")
+    }
+
+    @Test
+    fun soHasOneAboutARowThatHasGone() {
+        height = 80.dp
+        rule.waitForIdle()
+        goOnFromA()
+        rows = rows - "a"
+        aMessageOverAllOfThePageHasTheFocusFor(row = "a", next = "b")
     }
 
     /** The next one comes as Undo has the focus: from there it goes back to where it was before the first. */

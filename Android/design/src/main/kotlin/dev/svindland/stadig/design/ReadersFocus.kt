@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,6 +203,15 @@ class ReadersFocus internal constructor(
                 going?.cancel()
                 bring()
                 put(place)
+                // A row that's swiped away has gone for a reader before its room has: that closes once Swift has said so, and the place goes up.
+                withTimeoutOrNull(COMES) {
+                    while (isThere() && window.isWindowFocused && !isApartFrom(place, place)) {
+                        delay(LOOKS)
+                        if (isOnThePage()) continue
+                        bring()
+                        put(place)
+                    }
+                }
             }
     }
 
@@ -239,6 +249,17 @@ class ReadersFocus internal constructor(
         }
     }
 
+    /** Keeps the [place] it was on clear of a message that's about no row, for as long as that can take to come up or until it's elsewhere. */
+    internal suspend fun staysClear(place: String) {
+        withTimeoutOrNull(COMES) {
+            snapshotFlow { messageCovers() }.collectLatest { covered ->
+                // The page has room for the message once it's laid out again.
+                repeat(2) { withFrameNanos {} }
+                if (covered > 0 && isThere() && window.isWindowFocused && !isApartFrom(place, place)) put(place)
+            }
+        }
+    }
+
     /**
      * What it [left] can go from the page before there's a message about it, and take the [place] out of sight. So it's still on its way
      * there until that has come, which ends this. So does anywhere else that the person goes: on the page, or to what they open over it.
@@ -273,11 +294,15 @@ class ReadersFocus internal constructor(
             // whatever TalkBack finds first on the page. A row that isn't drawn yet comes where it comes, and that can be under one.
             // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window.
             while (true) {
-                find(place)?.let { bringInSight(it) }
+                if (find(place)?.let { bringInSight(it) } == false &&
+                    isPut(THE_MESSAGES_WORDS, isLost)
+                ) {
+                    return@withTimeoutOrNull
+                }
                 if (isPut(place, isLost)) break
                 withFrameNanos {}
             }
-            find(place)?.let { bringInSight(it) }
+            val _ = find(place)?.let { bringInSight(it) }
         }
         // Under what has opened on the way it has the focus by Compose alone, which would say no to a reader that comes back to it.
         if (!window.isWindowFocused) find(place)?.let(::letGoOf)
@@ -319,22 +344,24 @@ class ReadersFocus internal constructor(
     /**
      * Scrolls it in sight, and up from where the message comes. What that covers is off the page for a reader, whose focus would go
      * elsewhere again. Of what's taller than the room there is, the top is cut and stays so: brought in sight, it would have the foot back
-     * under the message.
+     * under the message. False if there's none, as under a long name at twice the text on a low phone.
      *
      * It's there with the next frame, and doesn't glide. What had the focus is out of sight on the way, and with every scroll that TalkBack
      * hears of while nothing has it, it takes one of what's in sight and scrolls to that.
      */
-    private suspend fun bringInSight(there: SemanticsNode) {
+    private suspend fun bringInSight(there: SemanticsNode): Boolean {
         val around = generateSequence(there.parent) { it.parent }
-        val page = around.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
+        val page = around.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return true
+        if (messageCovers() >= page.size.height) return false
         val message = maxOf(with(there.layoutInfo.density) { messageHeight().toPx() }, messageCovers().toFloat())
         val foot = page.positionInRoot.y + page.size.height - message
         val under = there.positionInRoot.y + there.size.height - foot
         val over = there.positionInRoot.y - page.positionInRoot.y
         val by = if (under > 0) under else minOf(maxOf(over, under), 0f)
-        if (by == 0f) return
-        val scroll = page.config.getOrNull(SemanticsActions.ScrollByOffset) ?: return
+        if (by == 0f) return true
+        val scroll = page.config.getOrNull(SemanticsActions.ScrollByOffset) ?: return true
         val _ = withContext(AtOnce) { scroll(Offset(0f, by)) }
+        return true
     }
 
     private fun SemanticsNode.first(isIt: (SemanticsNode) -> Boolean): SemanticsNode? =
@@ -384,6 +411,9 @@ fun isReaderOn(): Boolean {
     }
     return isOn
 }
+
+/** The place of what a message says, which has the focus while that covers all there is to be on. */
+internal const val THE_MESSAGES_WORDS = "the message's words"
 
 /** About what a message with an Undo takes at the foot of a page. It's to be clear of before it's there to be measured. */
 private fun Density.messageHeight(): Dp = 72.dp * fontScale
