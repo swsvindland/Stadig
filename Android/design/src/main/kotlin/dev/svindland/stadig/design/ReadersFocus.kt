@@ -100,6 +100,36 @@ class ReadersFocus internal constructor(
         scope.launch { takeTheKeysTo(place) }
     }
 
+    /**
+     * A keyboard's focus alone, along to a page that has opened, which [takes] it once it has [settled] and the one under it has gone. What
+     * the focus was on has gone with that, and Android gives it to the first thing in the window: on a phone that's the page's own, and in a
+     * wide window it's at the side. It's followed until then, as somebody can take it elsewhere meanwhile, and there it stays. A finger
+     * needs none: the page could have a field, and that would bring up the phone's own keyboard.
+     */
+    internal suspend fun comesAlong(
+        settled: suspend () -> Unit,
+        takes: () -> Unit,
+    ) {
+        var on = keysAreOn() ?: return
+        withTimeoutOrNull(FADES) {
+            val follows =
+                launch {
+                    while (true) {
+                        withFrameNanos {}
+                        if (isThereStill(on)) on = keysAreOn() ?: on
+                    }
+                }
+            settled()
+            follows.cancel()
+        }
+        if (!view.isInTouchMode && !isThereStill(on)) takes()
+    }
+
+    /** By its number, as Compose has it, also on a page that's on its way out. */
+    private fun keysAreOn(): Int? = root()?.first { it.config.getOrNull(SemanticsProperties.Focused) == true }?.id
+
+    private fun isThereStill(number: Int): Boolean = root()?.first { it.id == number } != null
+
     /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
     private suspend fun takeTheKeysTo(place: String) {
         withTimeoutOrNull(LONG_ENOUGH) { while (!takesTheKeys(place)) withFrameNanos {} }
@@ -380,6 +410,9 @@ class ReadersFocus internal constructor(
     private companion object {
         /** For what's next to be drawn, in milliseconds. */
         const val LONG_ENOUGH = 1_000L
+
+        /** For one page to fade into another. That's 0.7 seconds and says when it's done: this is only an end to the wait. */
+        const val FADES = 2_000L
 
         /**
          * For what was asked for to come up: a menu, a sheet, or the message about a Delete. Each can wait for Swift's answer first. That's

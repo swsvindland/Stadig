@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift
 
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,6 +35,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.StackPage
@@ -166,8 +169,11 @@ private class Kept : ViewModel() {
 
 /** The tabs and the stacks behind them, and the running session's bar over them, over the real Swift app model in memory. */
 class MainTabsTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val rule = createComposeRule()
+
+    @get:Rule(order = 1)
+    val keys = KeyboardRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val bridge = Watched(RealLiftAppBridge("", "", inMemory = true))
@@ -345,6 +351,80 @@ class MainTabsTest {
             rule.mainClock.autoAdvance = true
             rule.waitForIdle()
         }
+    }
+
+    /** One key, as somebody at a keyboard has it. */
+    private fun press(key: Int) {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
+        rule.waitForIdle()
+    }
+
+    /** What a keyboard's focus is on, by its tag. */
+    private fun focused(): String? =
+        rule
+            .onAllNodes(isFocused())
+            .fetchSemanticsNodes()
+            .firstOrNull()
+            ?.config
+            ?.getOrNull(SemanticsProperties.TestTag)
+
+    private fun tabTo(place: String) {
+        var pressed = 0
+        while (focused() != place && pressed++ < 40) press(KeyEvent.KEYCODE_TAB)
+        assertEquals(place, focused())
+    }
+
+    /** Plan in a window with the tabs at its side, and a keyboard's focus on the row that opens a page there. */
+    private fun atTheRowOfAPage() {
+        window = 900 to 700
+        host()
+        tap("tab.plan")
+        waitFor("plan.why")
+        rule.letADoubleTapPass()
+        useTheKeys()
+        tabTo("plan.why")
+    }
+
+    /** Android gives it to the first thing in the window once what it was on has gone, and here that's at the side. */
+    @Test
+    fun aKeyboardComesAlongToAPageBesideTheTabs() {
+        atTheRowOfAPage()
+        press(KeyEvent.KEYCODE_ENTER)
+        waitFor("plan.whyPage")
+        rule.waitUntil("Plan has gone", 10_000) { !exists("page.leaving") }
+        rule.waitForIdle()
+        assertEquals("plan.back", focused())
+        // And from there to the page that's back.
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor("plan.why")
+        rule.waitUntil("Why has gone", 10_000) { !exists("page.leaving") }
+        rule.waitForIdle()
+        assertFalse("Not at the side: ${focused()}", isAtTheSide(focused()))
+    }
+
+    private fun isAtTheSide(place: String?) = place != null && (place.startsWith("tab.") || place.startsWith("nav."))
+
+    /** Whoever goes to the tabs while the page is still coming is about to press one. */
+    @Test
+    fun aKeyboardStaysWhereItsTakenAsAPageComes() {
+        atTheRowOfAPage()
+        rule.mainClock.autoAdvance = false
+        press(KeyEvent.KEYCODE_ENTER)
+        rule.waitUntil("Why is there", 10_000) {
+            exists("plan.whyPage").also { if (!it) rule.mainClock.advanceTimeByFrame() }
+        }
+        repeat(5) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("Plan is still seen", exists("page.leaving"))
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        rule.mainClock.advanceTimeByFrame()
+        val taken = focused()
+        assertTrue("To the side: $taken", isAtTheSide(taken))
+        repeat(50) {
+            rule.mainClock.advanceTimeBy(50)
+            assertEquals(taken, focused())
+        }
+        assertFalse("Plan has gone", exists("page.leaving"))
+        rule.mainClock.autoAdvance = true
     }
 
     /** Each set logged would have Swift read Today again, behind whatever is over it. It reads it as the person comes back. */
