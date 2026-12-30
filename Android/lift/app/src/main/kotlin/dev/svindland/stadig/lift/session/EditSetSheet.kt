@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,8 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalPressPlaces
 import dev.svindland.stadig.design.PageSheet
 import dev.svindland.stadig.design.SheetHeading
+import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
@@ -94,21 +97,29 @@ internal fun EditSetSheet(
         }
         SheetHeading(eyebrow = stringResource(R.string.edit_eyebrow), title = edit.name)
         if (problem != null) CorrectionProblem(problem, "editSet")
-        LoadAndReps(
-            load = edit.load,
-            loadTitle = edit.loadTitle,
-            reps = edit.reps,
-            repsLabel = stringResource(R.string.logger_reps),
-            // The correction keeps its titles, as iOS's does.
-            showsLoadTitle = true,
-            showsRepsTitle = true,
-            tagPrefix = "editSet",
-            request = { action, step, text -> about(action, step = step, text = text, draft = true) },
-            send = sendCommitted,
-            refused = refused,
-        )
-        edit.parts?.let { parts ->
-            SetPartsRow(parts, PartsTarget.edit(edit), sendCommitted, refused)
+        // A burst more or less makes the sheet taller or shorter, and the reps move as well.
+        val places = placesThatMoveWith(edit.parts?.parts?.size ?: 0)
+        CompositionLocalProvider(LocalPressPlaces provides places) {
+            Column(
+                Modifier.fillMaxWidth().ignoringSecondTap(places.moves.intValue, fromTheFirst = false, places),
+                // The sheet's own.
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LoadAndReps(
+                    load = edit.load,
+                    loadTitle = edit.loadTitle,
+                    reps = edit.reps,
+                    repsLabel = stringResource(R.string.logger_reps),
+                    // The correction keeps its titles, as iOS's does.
+                    showsLoadTitle = true,
+                    showsRepsTitle = true,
+                    tagPrefix = "editSet",
+                    request = { action, step, text -> about(action, step = step, text = text, draft = true) },
+                    send = sendCommitted,
+                    refused = refused,
+                )
+                edit.parts?.let { SetPartsRow(it, PartsTarget.edit(edit), sendCommitted, refused) }
+            }
         }
         BasicText(
             stringResource(R.string.edit_hint),

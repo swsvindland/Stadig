@@ -339,13 +339,14 @@ internal fun Modifier.comesInSight(): Modifier {
  * both, as iOS's cardio ratings do at its largest text sizes: nobody should have to guess that there's a third answer. All of it scrolls
  * where that would leave too little for the first number, and from when a number is [refused] until the next set: that number comes before
  * the answers, and once + has put it right a second tap has to find + where it was. While the keyboard is up all of it does too, also where
- * the answers would fit over it, so that what scrolls is the same from its first step to its last. An answer that comes up where a number's
- * button or another answer was, as what scrolls changes, takes no tap for a double tap's time.
+ * the answers would fit over it, so that what scrolls is the same from its first step to its last. What comes to where something else to
+ * press was, as what scrolls changes or a tap adds one of the [rows] or takes one off, takes no tap for a double tap's time.
  */
 @Composable
 internal fun AnsweredDock(
     refused: RefusedNumbers,
     answers: @Composable () -> Unit,
+    rows: Int = 0,
     numbers: @Composable ColumnScope.() -> Unit,
 ) {
     val room = LocalDockRoom.current
@@ -354,9 +355,7 @@ internal fun AnsweredDock(
     val over = remember { DockNumbers() }
     var wasRefused by remember { mutableStateOf(false) }
     if (refused.all.isNotEmpty()) wasRefused = true
-    // Known by the window they're in: in another they'd say nothing.
-    val places = remember(LocalWindow.current) { PressPlaces() }
-    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val places = placesThatMoveWith(rows)
     LaunchedEffect(over, places) {
         snapshotFlow { over.scrollWhole.value }.drop(1).collectLatest {
             val latest = over.latest
@@ -365,8 +364,6 @@ internal fun AnsweredDock(
                 latest.bringIntoView()
                 places.move()
             }
-            delay(doubleTap)
-            places.rest()
         }
     }
     val answering: @Composable () -> Unit = {
@@ -381,6 +378,7 @@ internal fun AnsweredDock(
                     .fillMaxWidth()
                     .scrollMark(scroll)
                     .pageScroll(scroll)
+                    .ignoringSecondTap(places.moves.intValue, fromTheFirst = false, places)
                     .onPlaced { over.column = it },
                 verticalArrangement = Arrangement.spacedBy(DOCK_GAP),
                 content = numbers,
@@ -400,6 +398,29 @@ internal fun AnsweredDock(
             foot.place(0, top.height + gap)
         }
     }
+}
+
+/**
+ * Where what can be pressed stands in a part of a page that a tap makes longer or shorter by one of its [rows], or that says itself when it
+ * moves: for its [LocalPressPlaces] and its hold. Nothing has moved any longer once a double tap's time has gone.
+ */
+@Composable
+internal fun placesThatMoveWith(rows: Int): PressPlaces {
+    // Known by the window they're in: in another they'd say nothing.
+    val places = remember(LocalWindow.current) { PressPlaces() }
+    val had = remember(places) { intArrayOf(rows) }
+    if (had[0] != rows) {
+        had[0] = rows
+        places.move()
+    }
+    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    LaunchedEffect(places) {
+        snapshotFlow { places.moves.intValue }.drop(1).collectLatest {
+            delay(doubleTap)
+            places.rest()
+        }
+    }
+    return places
 }
 
 /**
