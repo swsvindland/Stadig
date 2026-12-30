@@ -96,7 +96,7 @@ extension MacroReminders {
         let wanted = DoseReminders.wanted(
             tracks: tracks, settings: settings, today: moment.today, now: moment.now, timeZone: moment.zone, doses: doses)
         self.init(
-            doses: wanted.map { MacroDoseReminder($0, minutes: settings.minutes($0.time)) },
+            doses: wanted.map { MacroDoseReminder($0, settings) },
             fast: settings.remindsOfFasts ? (outlook?.reminders ?? []).map(MacroFastReminder.init) : [],
             // One that was given at half past eleven is still there past midnight. With the reminders turned off since, too, as on iOS.
             open: tracks ? [moment.today.adding(days: -1), moment.today].flatMap { DoseReminders.open(on: $0, doses: doses($0)) } : [])
@@ -104,9 +104,10 @@ extension MacroReminders {
 }
 
 extension MacroDoseReminder {
-    fileprivate init(_ reminder: DoseReminder, minutes: Int) {
+    fileprivate init(_ reminder: DoseReminder, _ settings: MacroSettings) {
         self.init(
-            id: reminder.id, day: reminder.day.iso, minutes: minutes, untilMinutes: DoseReminders.worthGivingUntil(minutes), title: reminder.title,
+            id: reminder.id, day: reminder.day.iso, minutes: settings.minutes(reminder.time),
+            untilMinutes: DoseReminders.worthGivingUntil(reminder.time, settings: settings), title: reminder.title,
             doses: reminder.doses.map { due in
                 MacroReminderDose(
                     supplement: due.supplement.id.uuidString, dose: due.dose.id.uuidString, name: due.supplement.name,

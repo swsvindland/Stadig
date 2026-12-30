@@ -4,6 +4,7 @@ Product calls an agent made without your sign-off, newest first: what was decide
 
 - **Android M5j: what Stadig Macro says outside its window** (2026-12-30, `claude/android-apps`), not signed off by the owner. How it works is in `docs/android.md` (Stadig Macro outside its window).
   - **A fast's hours are said on time on Android when dessert was logged ahead.** At its time dessert moves the fast's start, and Android counts that in from the moment it's logged. The iPhone goes by the start it knew when it was last opened, so with it closed "12 h in" comes early by as much. If the iPhone should have it too, `FastOutlook` in NutritionEngine is there for it.
+  - **A long fast that already runs is reminded of on Android also for somebody who isn't offered one** (`FastSafety.block`: under 18 or underweight), as on the iPhone. Only an iPhone's data brings one there.
 - **Android M5e: what's tracked beside the food** (2026-12-29, `claude/android-apps`), not signed off by the owner. How it works is in `docs/android.md` (Stadig Macro's supplements, drinks and meal times).
   - **A dose marked on two devices before they synced is one again after the next tap on it on Android,** which deletes the older mark. The iPhone leaves both, and they count twice. If the iPhone should do the same, it's one more delete there.
   - **The caffeine ruler with a limit of 0 is full once anything was drunk.** The iPhone's stays empty, though it says you're over. If wrong, one line.

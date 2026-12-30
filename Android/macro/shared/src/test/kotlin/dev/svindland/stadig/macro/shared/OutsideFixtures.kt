@@ -21,9 +21,10 @@ object OutsideFixtures {
         day: String,
         time: String,
         minutes: Int,
+        untilMinutes: Int,
         title: String,
         dose: MacroReminderDose,
-    ) = MacroDoseReminder("dose-$day-$time", day, minutes, untilMinutes = 1_440, title, listOf(dose), time)
+    ) = MacroDoseReminder("dose-$day-$time", day, minutes, untilMinutes, title, listOf(dose), time)
 
     private val fastId = TrackerFixtures.id(40)
 
@@ -86,6 +87,7 @@ object OutsideFixtures {
                                 "2026-12-14",
                                 "morning",
                                 480,
+                                750,
                                 "Morning supplements",
                                 dose(1, 11, "Fish oil", 2.0, "softgels"),
                             ),
@@ -93,6 +95,7 @@ object OutsideFixtures {
                                 "2026-12-14",
                                 "midday",
                                 750,
+                                900,
                                 "Midday supplements",
                                 dose(2, 21, "Vitamin D 2.5", 0.5, "tablet"),
                             ),
@@ -100,6 +103,7 @@ object OutsideFixtures {
                                 "2026-12-14",
                                 "evening",
                                 1_140,
+                                1_350,
                                 "Evening supplements",
                                 dose(1, 12, "Fish oil", 1.0, "softgel"),
                             ),
@@ -107,6 +111,7 @@ object OutsideFixtures {
                                 "2026-12-15",
                                 "morning",
                                 480,
+                                750,
                                 "Morning supplements",
                                 dose(2, 22, "Vitamin D 2.5", 0.5, "tablet"),
                             ),

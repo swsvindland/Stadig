@@ -40,7 +40,7 @@
         "minutes" : 480,
         "time" : "morning",
         "title" : "Morning supplements",
-        "untilMinutes" : 1440
+        "untilMinutes" : 750
       },
       {
         "day" : "2026-12-14",
@@ -59,7 +59,7 @@
         "minutes" : 750,
         "time" : "midday",
         "title" : "Midday supplements",
-        "untilMinutes" : 1440
+        "untilMinutes" : 900
       },
       {
         "day" : "2026-12-14",
@@ -78,7 +78,7 @@
         "minutes" : 1140,
         "time" : "evening",
         "title" : "Evening supplements",
-        "untilMinutes" : 1440
+        "untilMinutes" : 1350
       },
       {
         "day" : "2026-12-15",
@@ -97,7 +97,7 @@
         "minutes" : 480,
         "time" : "morning",
         "title" : "Morning supplements",
-        "untilMinutes" : 1440
+        "untilMinutes" : 750
       }
     ],
     "fast" : [

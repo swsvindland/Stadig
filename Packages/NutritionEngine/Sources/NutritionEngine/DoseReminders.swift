@@ -62,7 +62,12 @@ public enum DoseReminders {
         DoseTime.allCases.filter { time in doses.contains { $0.dose.time == time && $0.open } }.map { DoseReminder.id(day, $0) }
     }
 
-    /// Until when a reminder at `minutes` past its day's midnight is worth giving on a phone that's late with it, in minutes past the same
-    /// midnight: until the day is over, or two hours after its time when that's later.
-    public static func worthGivingUntil(_ minutes: Int) -> Int { max(24 * 60, minutes + 2 * 60) }
+    /// Until when a time of day's reminder is worth giving on a phone that's late with it, one that was off, in minutes past its day's midnight:
+    /// until the next of the person's times of day, or after the last until the day is over, and for two hours at the least. A bedtime past
+    /// midnight has the morning after it, and isn't said the next evening.
+    public static func worthGivingUntil(_ time: DoseTime, settings: MacroSettings) -> Int {
+        let minutes = settings.minutes(time)
+        let next = DoseTime.allCases.map(settings.minutes).filter { $0 > minutes }.min() ?? 24 * 60
+        return max(next, minutes + 2 * 60)
+    }
 }

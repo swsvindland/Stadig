@@ -84,11 +84,12 @@ extension MacroCoreSuites {
             #expect(
                 reminders.doses.prefix(1) == [
                     MacroDoseReminder(
-                        id: "dose-2026-12-14-morning", day: today, minutes: 480, untilMinutes: 1_440, title: "Morning supplements",
+                        id: "dose-2026-12-14-morning", day: today, minutes: 480, untilMinutes: 750, title: "Morning supplements",
                         doses: [Self.dose(Self.fishOil, 0, 2, "softgels")], time: "morning")
                 ])
             // The name with its own number, and the amount as one: Kotlin writes that as the phone does.
             #expect(reminders.doses[3].doses == [Self.dose(Self.vitaminD, 1, 0.5, "tablet")] && reminders.doses[3].minutes == 1_350)
+            #expect(reminders.doses[2].untilMinutes == 1_350, "till bedtime comes")
             #expect(reminders.doses[3].untilMinutes == 1_470, "two hours after half past ten")
             #expect(reminders.fast.isEmpty)
         }
@@ -346,7 +347,7 @@ extension MacroCoreSuites {
             let app = try Self.app(entries: [dinner, lunch], fasts: [Self.fast(from: evening)])
             let outside = try Hand.page(app, at: evening + HandLog.hour)
             let morning = try #require(outside.reminders.doses.first { $0.time == "morning" })
-            #expect(morning.day == "2027-03-14" && morning.minutes == 480 && morning.untilMinutes == 1_440)
+            #expect(morning.day == "2027-03-14" && morning.minutes == 480 && morning.untilMinutes == 750)
             #expect(outside.reminders.fast.map(\.atMillis) == [evening + 12 * HandLog.hour], "nine o'clock, on a clock an hour ahead")
             // Lunch is at noon, in a day that's 23 hours long.
             #expect(
@@ -396,6 +397,8 @@ extension MacroCoreSuites {
             let stored = try HandSettings.stored(app)
             #expect(stored.doseTimes == [.midday: 0, .afternoon: 900] && stored.supplementReminders == true && stored.fastAlerts == false)
             #expect(try Hand.page(app).reminders.doses.first?.id == "dose-2026-12-14-evening", "midday's is a minute past midnight's now")
+            let midday = try Hand.page(app).reminders.doses.first { $0.time == "midday" }
+            #expect(midday?.day == "2026-12-15" && midday?.minutes == 0 && midday?.untilMinutes == 480, "till the morning's, by their own times")
             #expect(try !Hand.settings(try Self.app { $0.tracksMealTiming = false }).tracksMealTiming)
         }
 

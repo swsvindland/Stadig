@@ -36,7 +36,7 @@ data class MacroDoseReminder(
     val day: String,
     /** When it comes, on the clock of that day, wherever the phone is then. */
     val minutes: Int,
-    /** Until when it's worth giving late, in minutes past the same midnight. Past 1440 it's the next day's. */
+    /** Until when it's worth giving late, in minutes past the same midnight: about when the next time of day comes. Past 1440 it's the next day's. */
     val untilMinutes: Int,
     /** "Morning supplements". */
     val title: String,
