@@ -21,7 +21,8 @@ gradle.projectsEvaluated {
 
 allprojects {
     tasks.register("verifyConfiguration") {
-        val root = configurations.getByName(checkNotNull(wanted)).incoming.resolutionResult.rootComponent
-        doLast { println("RESOLVED ${root.get()}") }
+        // The descriptions alone say nothing: Gradle keeps what it finds against them until something asks for files. So this asks for none of them.
+        val files = configurations.getByName(checkNotNull(wanted)).incoming.artifactView { componentFilter { false } }.files
+        doLast { println("RESOLVED with ${files.files.size} files") }
     }
 }

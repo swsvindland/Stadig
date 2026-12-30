@@ -9,7 +9,7 @@ out=${1:A} part=$2 parts=$3
 work=$(mktemp -d)
 export GRADLE_USER_HOME=$work/home
 gradle() { Scripts/build.sh android-gradle --no-daemon --init-script $PWD/Scripts/verify-try/configurations.init.gradle.kts "$@" }
-modules=$GRADLE_USER_HOME/caches/modules-2
+library=$GRADLE_USER_HOME/caches/modules-2
 
 # What the plugins themselves ask for has to be in the file before anything else can be asked.
 for try in {1..5}; do
@@ -22,12 +22,12 @@ done
 # The first of those that ask the same.
 all=("${(@f)$(awk '$1 == "VERIFY" && !seen[$4]++ { print $2, $3 }' $work/list.log)}")
 print "$(grep -c '^VERIFY' $work/list.log) configurations, ${#all} of them different"
-rsync -a --delete $modules/ $work/base/
+rsync -a --delete $library/ $work/base/
 
 failed=0
 for (( i = part; i <= ${#all}; i += parts )); do
   project=${all[i]% *} name=${all[i]#* }
-  rsync -a --delete $work/base/ $modules/
+  rsync -a --delete $work/base/ $library/
   gradle -q ${project%:}:verifyConfiguration -PverifyName=$name > $work/one.log 2>&1; code=$?
   if (( code == 0 )); then print "$project $name"
   elif grep -q 'failed verification' $work/one.log; then
