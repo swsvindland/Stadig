@@ -134,8 +134,11 @@ class LiveSessionViewModel(
     fun send(request: SessionRequest) {
         if (left) return
         if (request.action == SessionActions.TEST_STOP) hold?.cancel()
-        val act = model.unsaved.does(request, clock())
-        queue(if (act == null) Work.Request(request) else Work.Save(act))
+        val now = clock()
+        val act = model.unsaved.does(request, now)
+        // A Cancel that fails is sent again ahead of what waits, and mustn't be what closes the session on it.
+        val sent = if (request.action == SessionActions.EDIT_CANCEL) request.copy(tappedMillis = now) else request
+        queue(if (act == null) Work.Request(sent) else Work.Save(act))
     }
 
     private fun show() = queue(Work.Request(SessionRequest.of(SessionActions.SHOW)))

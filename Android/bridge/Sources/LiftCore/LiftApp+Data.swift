@@ -126,7 +126,7 @@ extension LiftApp {
         }
         forgetRecords()
         // And with nobody's records, nothing's to be written of them.
-        health.writing.forget()
+        forgetWaiting()
         forgetSession()
         try refresh(moment)
         return BridgeJSON.string(status(moment))

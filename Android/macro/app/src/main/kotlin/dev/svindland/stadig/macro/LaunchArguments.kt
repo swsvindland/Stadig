@@ -48,6 +48,8 @@ data class LaunchArguments(
     val log: String?,
     /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
     val logHour: Int?,
+    /** `-showShape`, with `-tab progress`: Your shape, over it. */
+    val showShape: Boolean,
     /**
      * `-catalogs <state>`: the packaged foods and the supplements' labels as if they'd come no further than `coming`, `wifi` (waiting for it),
      * `placing`, `noRoom` or `failed`, or the foods as if they waited for the `nextTime`, and without either.
@@ -77,6 +79,7 @@ data class LaunchArguments(
                 miniCutLength = false,
                 log = null,
                 logHour = null,
+                showShape = false,
                 catalogs = null,
             )
 
@@ -97,6 +100,7 @@ data class LaunchArguments(
                 miniCutLength = "-miniCutLength" in args,
                 log = valueAfter("-log", args),
                 logHour = valueAfter("-logHour", args)?.toIntOrNull()?.takeIf { it in 0..23 },
+                showShape = "-showShape" in args,
                 catalogs = valueAfter("-catalogs", args),
             )
         }

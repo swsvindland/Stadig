@@ -664,7 +664,8 @@ for file in files:
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
         why = said.splitlines()[0].strip()
         why = why if len(why) <= 200 else why[:197] + "..."
-        ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
+        # The hyphen is Kotlin's: a function that takes a Dp is waitForTheKeyboard-wH6b6FI in a trace.
+        ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$-]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
         at = [line for _, line in ours[:1]] + [line for method, line in ours if method.startswith(name)][:1]
         print(f"  {module} {name}: {why}" + (f" ({' from '.join(dict.fromkeys(at))})" if at else ""))
 PYTHON
@@ -697,12 +698,39 @@ android_boxed() { # <serial>
     == *"Application Not Responding: com.android.systemui"* ]]
 }
 
+# What a process that Android starts for an alarm, a restart or the widget does without: Swift, and WorkManager's start. Only one that
+# ran nothing before can tell, so among the others these are skipped, and each runs here in a process of its own. One that's skipped here
+# too has found nothing out, so that fails as well. Some half a minute for them all, with the app that connectedDebugAndroidTest puts on
+# next and takes off again.
+LIFT_ALONE=(
+  LiftAlertsReceiverTest#swiftIsNotLoaded
+  LiftAlertsReceiverTest#swiftIsNotLoadedAtARestsEnd
+  LiftAlertsReceiverTest#swiftIsNotLoadedWhenASessionWasLeft
+  LiftAlertsReceiverTest#workManagerIsntStarted
+  widget.NextSessionWidgetTest#swiftIsNotLoaded
+)
+
+android_connected_alone() { # <serial>
+  local test said failed=0 package=dev.svindland.stadig.lift
+  ANDROID_SERIAL=$1 gradle_run :lift:app:installDebug :lift:app:installDebugAndroidTest || return 1
+  for test in $LIFT_ALONE; do
+    said=$($ANDROID_HOME/platform-tools/adb -s $1 shell am instrument -w -r -e class $package.$test \
+      $package.test/androidx.test.runner.AndroidJUnitRunner </dev/null 2>&1)
+    # Status -3 is a test that's ignored and -4 one whose assumption didn't hold: the last line counts both as passed.
+    [[ $said == *"OK (1 test)"* && $said != *"INSTRUMENTATION_STATUS_CODE: -"[34]* ]] && continue
+    print -u2 "  :lift:app $test, in a process of its own: $(print -r -- $said | sed -n 's/^INSTRUMENTATION_STATUS: stack=//p' | head -1 | cut -c1-200)"
+    failed=$(( failed + 1 ))
+  done
+  (( ! failed )) || { print -u2 ":lift:app: $failed of the ${#LIFT_ALONE} device tests in a process of their own failed or were skipped"; return 1 }
+  print ":lift:app: ${#LIFT_ALONE} device tests, each in a process of its own"
+}
+
 # The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own
 # (without one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running.
 # ANDROID_SERIAL points Gradle's connected tasks at it alone, so another device or emulator on the machine never runs them. Each
 # module's old results are removed first and counted after (android_connected_counts), so a run that ran nothing fails instead of
-# passing, and one with failures names them. With --continue a module's failures don't keep the next from running: without it, the
-# next runs only if it had begun by then.
+# passing, and one with failures names them. Some of Stadig Lift's need a process of their own, and run first (android_connected_alone).
+# With --continue a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) && android_unboxed $serial || return 1
@@ -725,6 +753,7 @@ android_connected() {
   # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
   gradle_run --continue $builds || code=$?
   android_unboxed $serial || return 1
+  (( ! ${modules[(I):lift:app]} )) || android_connected_alone $serial || code=1
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
@@ -2104,6 +2133,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_catalogs|android_family|android_start_times|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_alone|android_connected_counts|android_shot|android_catalogs|android_family|android_start_times|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

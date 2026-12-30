@@ -117,6 +117,7 @@ class TodayPageTest {
                 onOpenDay = {},
                 onWeighIn = {},
                 onTrend = {},
+                onShape = {},
                 onPlan = {},
                 onReplan = {},
                 onLogger = {},

@@ -18,6 +18,7 @@
     <!-- A score, and one that isn't measured. -->
     <string name="shape_score">%1$d</string>
     <string name="shape_none">–</string>
+    <string name="shape_not_measured">%1$s not measured yet</string>
 
     <!-- Which app measures it. -->
     <string name="shape_macro">Macro</string>

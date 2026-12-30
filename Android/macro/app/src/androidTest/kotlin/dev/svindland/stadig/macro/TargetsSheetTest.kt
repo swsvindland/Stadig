@@ -73,7 +73,11 @@ class TargetsSheetTest {
     @get:Rule(order = 1)
     val phone = PhoneRule()
 
+    /** Setup's Continue rides up over the keyboard in the app's own window, and in a bare one it may not. */
     @get:Rule(order = 2)
+    val appsWindow = AppsWindow()
+
+    @get:Rule(order = 3)
     val rule = createComposeRule()
 
     /** Plan, of the sample person as [seeds] have them. */

@@ -27,6 +27,7 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Percentage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
@@ -92,44 +93,83 @@ internal class HealthRecords(
         return Round(client, plan, allowed).read()
     }
 
-    suspend fun write(writes: List<HealthWrite>): HealthWritten {
+    /**
+     * Works through [writes] for as long as a round has. One that Health Connect doesn't take can't be told from Health Connect being away by
+     * the error, at least not before Android 14. But then the others get in. So a call that failed comes apart until the one it's about is by
+     * itself, that one is left, and the rest go on without it.
+     */
+    suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean = { true },
+    ): HealthWritten {
         val done = mutableListOf<Int>()
         val refused = mutableListOf<Int>()
-        val client = connected() ?: return HealthWritten(done, refused)
+        // Each went by itself and didn't get in.
+        val left = mutableListOf<HealthWrite>()
+        var savedAny = false
+
+        fun became(isNotAllowed: Boolean = false): HealthWritten {
+            // With the phone's storage full a deletion gets in and no save does, so it says nothing of one.
+            val (failed, putOff) = left.partition { if (it.kind.saves) savedAny else done.isNotEmpty() }
+            return HealthWritten(
+                done,
+                refused,
+                failed = failed.map(HealthWrite::number),
+                putOff = putOff.map(HealthWrite::number),
+                isNotAllowed = isNotAllowed,
+            )
+        }
+        val client = connected() ?: return became()
         val end = elapsed() + WRITES_MILLIS
         // The next one is the last of these.
         val waiting = groups(writes).asReversed().toMutableList()
+        var inARow = 0
         // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
         while (waiting.isNotEmpty() && elapsed() + WRITE_MILLIS <= end) {
-            val group = waiting.removeAt(waiting.lastIndex)
+            // What's to be done to the same record later waits with the one that was left, or that would undo it the next time.
+            val group = waiting.removeAt(waiting.lastIndex).filter { write -> left.none { it.id == write.id } }
+            if (group.isEmpty() || !mayGo(group.first().kind)) continue
             val began = elapsed()
             try {
                 withTimeout(WRITE_MILLIS) { client.send(group) }
                 done += group.map(HealthWrite::number)
+                savedAny = savedAny || group.first().kind.saves
+                inARow = 0
                 // Twice as many would take half of the time there is.
                 if (group.size == most && elapsed() - began <= WRITE_MILLIS / 4) most = minOf(MOST_WRITES, most * 2)
             } catch (e: Exception) {
                 note(group.first().kind.key, e)
-                if (isAboutHealthConnect(e)) {
-                    // It can be the size: more than there's time for on this phone, or, before Android 14, than goes in one call. With only a few
-                    // it isn't, and most calls have one session in them.
-                    val mayBeTheSize = e is CancellationException || e is RemoteException
-                    if (mayBeTheSize && group.size > FEWEST_WRITES) most = maxOf(FEWEST_WRITES, group.size / 2)
-                    return HealthWritten(done, refused, isNotAllowed = e is SecurityException)
-                }
+                if (isAboutHealthConnect(e)) return became(isNotAllowed = e is SecurityException)
+                // It can be the size: more than there's time for on this phone, or, before Android 14, than goes in one call. With only a few it
+                // isn't, and most calls have one session in them.
+                val hangs = e is TimeoutCancellationException
+                val mayBeTheSize = hangs || e is RemoteException
+                if (mayBeTheSize && group.size > FEWEST_WRITES) most = maxOf(FEWEST_WRITES, group.size / 2)
                 if (group.size > 1) {
-                    // It's taken whole or not at all, so the one it's about keeps out all beside it.
-                    val half = group.size / 2
-                    waiting += group.drop(half)
-                    waiting += group.take(half)
+                    // It's taken whole or not at all, so the one it's about keeps out all beside it. That's found by halves, once it's known that
+                    // anything gets in. Until then one by itself tells, and Health Connect being away takes a few calls and not one for each half.
+                    if (done.isNotEmpty() || isRefusal(e)) {
+                        val half = group.size / 2
+                        waiting += group.drop(half)
+                        waiting += group.take(half)
+                    } else {
+                        waiting += group.drop(1).chunked(most).asReversed()
+                        waiting += group.take(1)
+                    }
                     continue
                 }
-                val number = group.single().number
-                if (!isRefusal(e)) return HealthWritten(done, refused, failed = number)
-                refused += number
+                val one = group.single()
+                if (isRefusal(e)) {
+                    refused += one.number
+                    continue
+                }
+                left += one
+                inARow += 1
+                // It's most likely Health Connect, and no more is asked of it now. The next round begins with others.
+                if (hangs || inARow == MOST_IN_A_ROW) return became()
             }
         }
-        return HealthWritten(done, refused)
+        return became()
     }
 
     /**
@@ -158,9 +198,9 @@ internal class HealthRecords(
         return groups
     }
 
-    /** It lets nobody in, isn't there or doesn't answer, now or this often: every call would end the same way, whatever was in it. */
+    /** It says that it lets nobody in or isn't there, now or this often: every call would end the same way, whatever was in it. */
     private fun isAboutHealthConnect(e: Exception) =
-        e is CancellationException || e is SecurityException || e is RemoteException ||
+        (e is CancellationException && e !is TimeoutCancellationException) || e is SecurityException ||
             e is UnsupportedOperationException || codeOf(e) in NOT_NOW
 
     /** It's no record: a session that ends before it began, or in a zone there isn't. */
@@ -540,6 +580,9 @@ internal class HealthRecords(
          */
         const val MOST_WRITES = 500
         const val FEWEST_WRITES = 50
+
+        /** Sent by themselves, one after the other, without one getting in. */
+        const val MOST_IN_A_ROW = 2
 
         /** ERROR_RATE_LIMIT_EXCEEDED, ERROR_DATA_SYNC_IN_PROGRESS and ERROR_UNSUPPORTED_OPERATION of Android's HealthConnectException. */
         val NOT_NOW = setOf(7, 8, 9)

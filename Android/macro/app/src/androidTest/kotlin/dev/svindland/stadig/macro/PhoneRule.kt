@@ -4,6 +4,7 @@ import android.app.LocaleManager
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
@@ -143,8 +144,15 @@ class PhoneRule : TestWatcher() {
     }
 
     private fun size(scale: Float) {
-        shell("settings put system font_scale $scale")
-        waitFor("The text is $scale of its size") { fontScale == scale }
+        val put = { shell("settings put system font_scale $scale") }
+        put()
+        waitFor("The text is $scale of its size") {
+            // Android writes the size it has just passed on back to its settings (`Settings.System.putConfigurationForUser`). The one before
+            // this can be written after it, and would stay.
+            val set = Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f)
+            if (fontScale != scale && set != scale) put()
+            fontScale == scale
+        }
     }
 
     private fun shell(command: String) {

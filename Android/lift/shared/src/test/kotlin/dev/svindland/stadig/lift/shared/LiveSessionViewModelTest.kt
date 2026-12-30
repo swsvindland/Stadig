@@ -1988,7 +1988,10 @@ class LiveSessionViewModelTest {
             fake.sessionAnswers += LiveFixtures.ok(other.copy(live = other.live?.copy(id = "session-2")))
             model.tryAgain()
             advanceUntilIdle()
-            assertEquals(List(2) { DISCARD }, fake.sessionCalls.filter { it.action == SessionActions.DISCARD })
+            assertEquals(
+                List(2) { DISCARD },
+                fake.sessionCalls.untimed().filter { it.action == SessionActions.DISCARD },
+            )
             assertNull(model.problem.value)
             assertEquals(emptyList(), model.sessionNews.value)
         }
@@ -2096,9 +2099,9 @@ class LiveSessionViewModelTest {
             assertEquals(listOf(SessionNews.Over(Ended.Summary("session-1"))), model.sessionNews.value)
         }
 
-    /** Another session has other sets: Try again would send this one's to nobody. */
+    /** Another session has other sets: Try again would send this one's to nobody. It's only said then. */
     @Test
-    fun anotherSessionLetsGoOfTheLastOnes() =
+    fun withAnotherSessionTheLastOnesCantBeSentAgain() =
         runTest {
             val model = model()
             setFailedWithoutItsPage(model)
@@ -2107,7 +2110,7 @@ class LiveSessionViewModelTest {
             fake.sessionAnswers += LiveFixtures.ok(other.copy(live = other.live?.copy(id = "session-2")))
             viewModel(model)
             runCurrent()
-            assertNull(model.problem.value)
+            assertEquals(true to false, model.problem.value?.run { write to canTryAgain })
         }
 
     private fun finished() = BridgeResult.Ok(FinishResult(LiveFixtures.status(revision = 9), "session-1"))

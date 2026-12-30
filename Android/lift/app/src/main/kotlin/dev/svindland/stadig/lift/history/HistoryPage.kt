@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.history
 
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -180,6 +181,7 @@ internal fun HistoryContent(
     PageFrame("history.screen", bar = { BackBar("history.back", onHistory.back) }, modifier) {
         // A list drawn shorter than the place it was left at moves to its end for good. Of a page made again that would be the heading.
         if (screen == null && !problem) return@PageFrame
+        ReportDrawn()
         AsksForMore(list, onHistory.more)
         PageList(
             Modifier.fillMaxSize().ignoringSecondTap(step, fromTheFirst = false),

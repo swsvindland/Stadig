@@ -725,14 +725,32 @@ class HealthRecordsTest {
             assertEquals(listOf("1", "2"), records.read(workouts).workouts.map { it.id })
         }
 
-    /** Whether it's saved isn't known then: saved again, it's the same record. */
+    /** Whether it's saved isn't known then: saved again, it's the same record. The other got in, so this was one of its tries. */
     @Test
     fun aWriteThatNeverAnswersIsNotNow() =
         runTest {
             client.before = { if (it is ExerciseSessionRecord) awaitCancellation() }
-            assertEquals(HealthWritten(listOf(3), emptyList()), records.write(listOf(fat, session, gone)))
+            val written = records.write(listOf(fat, session, gone))
+            assertEquals(HealthWritten(listOf(3), emptyList(), failed = listOf(1)), written)
             assertEquals(emptyList(), client.deleted)
             assertEquals(5_000, currentTime)
+        }
+
+    /** They say no while the first is on its way. That one is there, and what may not go any more is neither done nor refused. */
+    @Test
+    fun noWriteIsBegunAfterANo() =
+        runTest {
+            val saving = setOf(HealthWrite.Kind.SAVE_SESSION)
+            for ((no, done) in listOf(HealthWrite.Kind.entries.toSet() to listOf(3), saving to listOf(3, 2))) {
+                var barred = emptySet<HealthWrite.Kind>()
+                client.inserted.clear()
+                client.deleted.clear()
+                client.before = { if (it is BodyFatRecord) barred = no }
+                val written = records.write(listOf(fat, session, gone)) { it !in barred }
+                assertEquals(HealthWritten(done, emptyList()), written)
+                assertEquals(1, client.inserted.size)
+                assertEquals(done.size - 1, client.deleted.size)
+            }
         }
 
     /** Twelve calls that take three seconds each: what's done is handed back while somebody still waits for it, and the next round has the rest. */
@@ -759,7 +777,7 @@ class HealthRecordsTest {
             elapsed = { currentTime }
             client.before = { if (client.deleted.size == 6) awaitCancellation() else delay(4_100) }
             val written = records.write(apart(12))
-            assertEquals(HealthWritten((1..6).toList(), emptyList()), written)
+            assertEquals(HealthWritten((1..6).toList(), emptyList(), failed = listOf(7)), written)
             assertEquals(6 * 4_100L + 5_000, currentTime)
         }
 
@@ -885,11 +903,12 @@ class HealthRecordsTest {
         runTest {
             val sizes = sizes { delay(it * 30L) }
             val waiting = deletions(1..600)
-            repeat(2) { assertEquals(HealthWritten(emptyList(), emptyList()), records.write(waiting)) }
-            repeat(2) { assertEquals(HealthWritten((1..600).toList(), emptyList()), records.write(waiting)) }
-            val fits = listOf(125, 125, 125, 125, 100)
+            val first = records.write(waiting)
+            assertEquals(HealthWritten((1..375).toList(), emptyList()), first)
+            assertEquals(HealthWritten((376..600).toList(), emptyList()), records.write(waiting.drop(375)))
             // And no more the time after, since these take most of the time there is.
-            assertEquals(listOf(500, 250) + fits + fits, sizes)
+            assertEquals(HealthWritten((1..600).toList(), emptyList()), records.write(waiting))
+            assertEquals(listOf(500, 1, 250, 125, 125, 249, 124) + listOf(124, 101) + List(4) { 124 } + 104, sizes)
         }
 
     /** What hangs is seldom the size: an update of Health Connect does, and the call there is most often has one session in it. */
@@ -899,10 +918,11 @@ class HealthRecordsTest {
             for (few in listOf(1, 3, 50)) {
                 for (thrown in listOf(null, RemoteException())) {
                     val sizes = sizes { thrown?.let { throw it } ?: awaitCancellation() }
-                    assertEquals(HealthWritten(emptyList(), emptyList()), records.write(deletions(1..few)))
+                    assertEquals(emptyList(), records.write(deletions(1..few)).done)
+                    sizes.clear()
                     client.deletes = { sizes += it.size }
                     assertEquals((1..1_200).toList(), records.write(deletions(1..1_200)).done)
-                    assertEquals(listOf(few, 500, 500, 200), sizes, "$thrown")
+                    assertEquals(listOf(500, 500, 200), sizes, "$few, $thrown")
                 }
             }
         }
@@ -915,7 +935,7 @@ class HealthRecordsTest {
             repeat(2) { records.write(deletions(1..1_000)) }
             client.deletes = { sizes += it.size }
             repeat(3) { assertEquals((1..1_000).toList(), records.write(deletions(1..1_000)).done) }
-            assertEquals(listOf(500, 250) + List(8) { 125 } + List(4) { 250 } + List(2) { 500 }, sizes)
+            assertEquals(listOf(500, 1, 250, 1) + List(8) { 125 } + List(4) { 250 } + List(2) { 500 }, sizes)
         }
 
     /** So few aren't slow by their number, and one at a time a history would be more calls than Android allows. */
@@ -924,17 +944,16 @@ class HealthRecordsTest {
         runTest {
             val sizes = sizes { awaitCancellation() }
             repeat(6) { records.write(deletions(1..500)) }
-            assertEquals(listOf(500, 250, 125, 62, 50, 50), sizes)
+            assertEquals(listOf(500, 250, 125, 62, 50, 50), sizes.filter { it > 1 })
         }
 
-    /** Before Android 14 the library says that a call was too large in the same way as that nobody was there. */
+    /** Before Android 14 the library says that a call was too large in the same way as that nobody was there. One by itself tells which. */
     @Test
     fun aCallThatMayBeTooLargeIsHalfAsLongTheNextTime() =
         runTest {
             val sizes = sizes { if (it > 300) throw RemoteException() }
-            assertEquals(HealthWritten(emptyList(), emptyList()), records.write(deletions(1..500)))
             assertEquals(HealthWritten((1..500).toList(), emptyList()), records.write(deletions(1..500)))
-            assertEquals(listOf(500, 250, 250), sizes)
+            assertEquals(listOf(500, 1, 250, 249), sizes)
         }
 
     /** One of several that Health Connect won't take, or that the library won't build, leaves the others as they are. */
@@ -955,7 +974,7 @@ class HealthRecordsTest {
             // Android's numbers for too many calls, a sync that's going on and what this Android hasn't got.
             val coded = (7..9).associateBy { IllegalStateException() }
             codes += coded
-            for (thrown in listOf(RemoteException(), UnsupportedOperationException()) + coded.keys) {
+            for (thrown in listOf(UnsupportedOperationException()) + coded.keys) {
                 var calls = 0
                 client.deletes = {
                     calls += 1
@@ -995,20 +1014,29 @@ class HealthRecordsTest {
             assertEquals(HealthWritten(listOf(3), listOf(1)), records.write(listOf(nowhere, fat)))
         }
 
-    /** It ends there, since the one after it may delete what this one saves. */
+    /** What Health Connect throws at one that it won't take: before Android 14 the same as when it's away, and from then on with a number. */
+    private fun noes(): List<Exception> {
+        val coded = IllegalStateException()
+        codes[coded] = 2
+        return listOf(RemoteException(), IOException(), IllegalStateException(), coded)
+    }
+
+    /** The rest goes on without it, but for what's to be done to the same session later: that may delete what this one saves. */
     @Test
-    fun whatNothingExplainsHasFailed() =
+    fun oneThatIsntTakenKeepsNoOtherOut() =
         runTest {
-            val coded = IllegalStateException()
-            codes[coded] = 2
-            for (thrown in listOf(IOException(), IllegalStateException(), coded)) {
-                client.inserted.clear()
-                client.before = { if (it is ExerciseSessionRecord) throw thrown }
-                assertEquals(
-                    HealthWritten(listOf(3), emptyList(), failed = 1),
-                    records.write(listOf(fat, session, gone, noFat)),
-                )
-                assertEquals(emptyList(), client.deleted)
+            for (thrown in noes()) {
+                for (waiting in listOf(listOf(fat, session, gone, noFat), listOf(session, gone, fat, noFat))) {
+                    client.inserted.clear()
+                    client.deleted.clear()
+                    client.before = { if (it is ExerciseSessionRecord) throw thrown }
+                    assertEquals(HealthWritten(listOf(3, 4), emptyList(), failed = listOf(1)), records.write(waiting))
+                    assertEquals(
+                        listOf(listOf("m")),
+                        client.deleted.map { it.second },
+                        "only the body fat, and not the session",
+                    )
+                }
             }
         }
 
@@ -1016,12 +1044,105 @@ class HealthRecordsTest {
     @Test
     fun theOneThatFailsIsFound() =
         runTest {
-            client.deletes = { ids -> if ("s137" in ids) throw IOException() }
-            assertEquals(
-                HealthWritten((1..136).toList(), emptyList(), failed = 137),
-                records.write(deletions(1..500)),
-            )
-            assertEquals((1..136).toList(), client.deleted.flatMap(::numbers))
+            for (thrown in noes()) {
+                for ((count, bad) in listOf(500 to 137, 500 to 1, 500 to 500, 50 to 25, 3 to 2, 2 to 2)) {
+                    client.deleted.clear()
+                    var calls = 0
+                    client.deletes = { ids ->
+                        calls += 1
+                        if ("s$bad" in ids) throw thrown
+                    }
+                    val good = (1..count).filter { it != bad }
+                    val written = records.write(deletions(1..count))
+                    assertEquals(
+                        HealthWritten(good, emptyList(), failed = listOf(bad)),
+                        written,
+                        "$bad of $count: $thrown",
+                    )
+                    assertEquals(good, client.deleted.flatMap(::numbers))
+                    assertTrue(calls <= if (count > 50) 22 else 15, "$calls calls for $bad of $count")
+                    // Large calls again for the next, as after a quick answer.
+                    client.deletes = {}
+                    repeat(5) { records.write(deletions(1..1_000)) }
+                }
+            }
+        }
+
+    /** Nothing says whose doing it is, so it's no try of anyone's. That's known in a few calls, and the next round is to begin with others. */
+    @Test
+    fun withNothingInItMayBeHealthConnect() =
+        runTest {
+            elapsed = { currentTime }
+            for (thrown in noes() + null) {
+                for ((count, left) in listOf(1 to 1, 2 to 2, 50 to 2, 1_000 to 2)) {
+                    var calls = 0
+                    client.deletes = {
+                        calls += 1
+                        thrown?.let { throw it } ?: awaitCancellation()
+                    }
+                    val began = currentTime
+                    // Without an answer, a second isn't waited for.
+                    val putOff = (1..if (thrown == null) 1 else left).toList()
+                    val written = records.write(deletions(1..count))
+                    assertEquals(HealthWritten(emptyList(), emptyList(), putOff = putOff), written, "$count: $thrown")
+                    assertTrue(calls <= 4, "$calls calls for $count: $thrown")
+                    assertTrue(currentTime - began <= 10_000, "${currentTime - began} ms for $count")
+                }
+            }
+        }
+
+    /**
+     * With the phone's storage full a deletion gets in and no save does, and each deletion in the app is a round of its own: five of them
+     * would let go of a workout within a minute. Another save that gets in does say something of it, and so does any write of a deletion.
+     */
+    @Test
+    fun aDeletionSaysNothingOfASave() =
+        runTest {
+            val another = gone.copy(id = "another")
+            for (thrown in noes()) {
+                client.before = { if (it is ExerciseSessionRecord) throw thrown }
+                assertEquals(
+                    HealthWritten(listOf(2), emptyList(), putOff = listOf(1)),
+                    records.write(listOf(session, another)),
+                )
+                assertEquals(
+                    HealthWritten(listOf(2, 3), emptyList(), failed = listOf(1)),
+                    records.write(listOf(session, another, fat)),
+                )
+                // Both in one round: the deletion that failed has another beside it, and the workout no save.
+                client.deletes = { ids -> if ("bad" in ids) throw thrown }
+                val waiting = listOf(session, another, noFat.copy(id = "bad"))
+                assertEquals(
+                    HealthWritten(listOf(2), emptyList(), failed = listOf(4), putOff = listOf(1)),
+                    records.write(waiting),
+                )
+                client.deletes = {}
+            }
+        }
+
+    /** It went away in the middle, as when it's updated. Two are blamed for it, once, and it isn't asked for each of the others. */
+    @Test
+    fun whatGoesAwayInARoundIsntAskedForEachOfThem() =
+        runTest {
+            var calls = 0
+            client.deletes = {
+                calls += 1
+                throw RemoteException()
+            }
+            val written = records.write(listOf(fat) + deletions(10..509))
+            assertEquals(HealthWritten(listOf(3), emptyList(), failed = listOf(10, 11)), written)
+            assertTrue(calls <= 11, "$calls calls")
+        }
+
+    /** One that never has an answer holds its own round up, and none after it. */
+    @Test
+    fun oneThatHangsIsLeft() =
+        runTest {
+            elapsed = { currentTime }
+            client.deletes = { ids -> if ("s1" in ids) awaitCancellation() }
+            assertEquals(HealthWritten(emptyList(), emptyList(), putOff = listOf(1)), records.write(deletions(1..3)))
+            val next = deletions(2..3) + deletions(1..1)
+            assertEquals(HealthWritten(listOf(2, 3), emptyList(), failed = listOf(1)), records.write(next))
         }
 
     private companion object {

@@ -49,10 +49,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.resolve
@@ -136,8 +137,8 @@ class UndoPlaceTest {
             }
         AtItsTextSize {
             RootPage(problem = null, message, Modifier.requiredWidth(WIDTH.dp).testTag("page")) {
-                InkTabBar(TABS, selected = 0, onSelect = { told += "tab" }, atRoot = true) {
-                    Page("page", if (footPads) Modifier else Modifier.safeDrawingPadding())
+                InkNavigation(TABS, selected = 0, onSelect = { told += "tab" }, atRoot = true, covered = false) {
+                    TabPage { Page("page", if (footPads) Modifier else Modifier.safeDrawingPadding()) }
                     DropdownMenu(
                         menu,
                         onDismissRequest = { menu = false },
@@ -531,8 +532,8 @@ class UndoPlaceTest {
 
         val TABS =
             listOf(
-                InkTab("Today", DesignR.drawable.ic_book, "tab.today"),
-                InkTab("Log", DesignR.drawable.ic_pencil, "tab.log"),
+                InkDestination("Today", DesignR.drawable.ic_book, "tab.today"),
+                InkDestination("Log", DesignR.drawable.ic_pencil, "tab.log"),
             )
     }
 }

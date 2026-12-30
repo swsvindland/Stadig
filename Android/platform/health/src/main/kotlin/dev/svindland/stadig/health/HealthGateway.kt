@@ -31,8 +31,15 @@ interface HealthGateway {
     /** Reads what [plan] says, as far as it's allowed. */
     suspend fun read(plan: HealthPlan): HealthReading
 
-    /** Does [writes] in their order, and stops at one that has to wait, since a later one can be about the same record. */
-    suspend fun write(writes: List<HealthWrite>): HealthWritten
+    /**
+     * Does [writes] in their order, and stops at one that has to wait, since a later one can be about the same record. Many of them take a
+     * while, and the person can say no meanwhile: before each call to Health Connect it asks [mayGo] of the kind that's next, and leaves out
+     * what may not, which is neither done nor refused then.
+     */
+    suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean = { true },
+    ): HealthWritten
 
     /** Where the person chooses what the app may use, best first: a phone can keep the first to itself, so the first one that opens is it. */
     fun manage(): List<Intent>
@@ -180,21 +187,28 @@ data class HealthWrite(
 
     enum class Kind(
         val key: String,
+        /** Puts something there, for which there has to be room. */
+        val saves: Boolean,
     ) {
-        SAVE_SESSION("saveSession"),
-        DELETE_SESSION("deleteSession"),
-        SAVE_BODY_FAT("saveBodyFat"),
-        DELETE_BODY_FAT("deleteBodyFat"),
+        SAVE_SESSION("saveSession", saves = true),
+        DELETE_SESSION("deleteSession", saves = false),
+        SAVE_BODY_FAT("saveBodyFat", saves = true),
+        DELETE_BODY_FAT("deleteBodyFat", saves = false),
     }
 }
 
-/** What became of the writes, by their numbers. One that's in none of these had to wait for Health Connect, and is to be tried again. */
+/** What became of the writes, by their numbers. One that's in none of these wasn't sent, or not by itself, and is to be tried again. */
 data class HealthWritten(
     val done: List<Int>,
     /** Not a record Health Connect takes, however often it's tried. */
     val refused: List<Int>,
-    /** The one that couldn't be done and that nothing explains: neither what's in it nor how things stand with Health Connect. */
-    val failed: Int? = null,
+    /**
+     * Each was sent by itself and isn't in, though something else got in in the same round, and for a save another save: that's neither
+     * Health Connect being away nor the phone being full.
+     */
+    val failed: List<Int> = emptyList(),
+    /** Each was sent by itself and isn't in, and nor is anything that says it could have been, so it can be Health Connect's doing. */
+    val putOff: List<Int> = emptyList(),
     /** Whether it stopped at one that isn't allowed, which a look finds out about. */
     val isNotAllowed: Boolean = false,
 )

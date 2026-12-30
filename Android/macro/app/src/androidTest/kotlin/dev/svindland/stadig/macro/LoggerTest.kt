@@ -772,9 +772,9 @@ class LoggerTest {
         show("-tab", "log", "-daysAgo", "1")
         waitFor("log.left")
         val hour = "log.add.${at(day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }).hour}"
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
 
-        // The window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
+        // A window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
         fun enter(tag: String) {
             val node = rule.onNodeWithTag(tag)
             waitUntil("$tag has the focus") {

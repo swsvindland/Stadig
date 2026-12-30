@@ -17,15 +17,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -48,9 +45,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.SubPage
 import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,7 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import dev.svindland.stadig.design.R as DesignR
 
-/** The tab bar both apps have, with made-up tabs: what a reader is told of it, how it looks, and the room it takes and gives back. */
+/** The tabs at the foot of a phone, with made-up ones: what a reader is told of them, how they look, and the room they take. */
 class InkTabBarTest {
     @get:Rule
     val rule = createEmptyComposeRule()
@@ -69,10 +67,6 @@ class InkTabBarTest {
     private var selected by mutableIntStateOf(0)
     private var atRoot by mutableStateOf(true)
     private val taps = mutableListOf<Int>()
-
-    /** Where the page's foot has ended, in the window's pixels, each time it moved. */
-    private val feet = mutableListOf<Float>()
-    private var pagesMade = 0
 
     @After
     fun close() {
@@ -87,8 +81,7 @@ class InkTabBarTest {
         fontScale: Float? = null,
         width: Int? = null,
         dark: Boolean = false,
-        tabs: List<InkTab> = TABS,
-        page: @Composable () -> Unit = { Page() },
+        tabs: List<InkDestination> = TABS,
         under: @Composable () -> Unit = {},
     ) {
         val launched = ActivityScenario.launch(ComponentActivity::class.java).also { scenario = it }
@@ -112,7 +105,10 @@ class InkTabBarTest {
                 ) {
                     StadigTheme(accent = Ink.lift) {
                         Column(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
-                            InkTabBar(tabs, selected, { taps += it }, atRoot, Modifier.weight(1f).testTag("bar"), page)
+                            val bar = Modifier.weight(1f).testTag("bar")
+                            InkNavigation(tabs, selected, { taps += it }, atRoot, covered = false, bar) {
+                                if (atRoot) TabPage { Page() } else SubPage { Page() }
+                            }
                             under()
                         }
                     }
@@ -125,17 +121,12 @@ class InkTabBarTest {
 
     @Composable
     private fun Page() {
-        remember { pagesMade++ }
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
             Box(
                 Modifier
                     .testTag("foot")
                     .fillMaxWidth()
-                    .height(40.dp)
-                    .onGloballyPositioned { at ->
-                        val bottom = at.boundsInWindow().bottom
-                        if (feet.lastOrNull() != bottom) feet += bottom
-                    },
+                    .height(40.dp),
             )
         }
     }
@@ -154,7 +145,7 @@ class InkTabBarTest {
     fun eachTabIsReadOnceWithWhetherItsTheOneShown() {
         host()
         for ((index, tab) in TABS.withIndex()) {
-            assertEquals(RowWords(listOf(tab.label), Role.Tab, selected = index == 0), rule.rowWords(tab.testTag))
+            assertEquals(RowWords(listOf(tab.label), Role.Tab, selected = index == 0), rule.rowWords(tab.tag))
         }
         rule.runOnUiThread { selected = 2 }
         assertEquals(RowWords(listOf("Today"), Role.Tab, selected = false), rule.rowWords("tab.today"))
@@ -166,7 +157,7 @@ class InkTabBarTest {
     fun aTabsPlaceAmongThemIsTold() {
         host()
         for ((index, tab) in TABS.withIndex()) {
-            val at = node(tab.testTag)
+            val at = node(tab.tag)
             val item = checkNotNull(info(at).collectionItemInfo) { "${tab.label} has no place" }
             assertEquals(tab.label, index, item.columnIndex)
             val list = generateSequence(at.parent) { it.parent }.firstNotNullOf { info(it).collectionInfo }
@@ -249,29 +240,6 @@ class InkTabBarTest {
         assertEquals("With no bar the page keeps clear by itself", windowHeight() - BAR, foot, 1f)
     }
 
-    /** An app goes from one call to the other, and on its way a page can be in a [TabPage] already. */
-    @Test
-    fun aTabPageHereTakesTheBarsRoomOnce() {
-        host(page = { TabPage { Page() } })
-        assertEquals(node("tab.today").boundsInWindow.top, node("foot").boundsInWindow.bottom, 1f)
-    }
-
-    @Test
-    fun hidingItGivesItsHeightBackInOneMove() {
-        host()
-        val with = node("tab.today").boundsInWindow.top
-        val without = windowHeight() - BAR
-        rule.runOnUiThread { feet.clear() }
-        rule.runOnUiThread { atRoot = false }
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.runOnIdle { assertEquals("Hidden", listOf(without), feet) }
-        rule.runOnUiThread { feet.clear() }
-        rule.runOnUiThread { atRoot = true }
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.runOnIdle { assertEquals("Shown again", listOf(with), feet) }
-        assertEquals("The page is the one it was", 1, pagesMade)
-    }
-
     /** Drawings come in sizes of their own (Body's is made for a page), and the words stay on one line across the bar. */
     @Test
     fun aLargerDrawingDoesntMoveItsLabel() {
@@ -294,10 +262,10 @@ class InkTabBarTest {
         scenario?.close()
         host(fontScale = 2f, width = 320)
         for (tab in TABS) {
-            rule.assertUncut(tab.testTag)
+            rule.assertUncut(tab.tag)
             assertEquals(tab.label, 1, rule.layoutOf(tab.label).lineCount)
             val label = rule.onNodeWithText(tab.label, useUnmergedTree = true).fetchSemanticsNode()
-            assertInside(tab.label, unclipped(label), node(tab.testTag).boundsInRoot)
+            assertInside(tab.label, unclipped(label), node(tab.tag).boundsInRoot)
         }
         val large = TABS.map { height(it.label) }
         assertEquals("One size: $large", large.min(), large.max(), 0.5f)
@@ -325,10 +293,10 @@ class InkTabBarTest {
 
         val TABS =
             listOf(
-                InkTab("Today", DesignR.drawable.ic_book, "tab.today"),
-                InkTab("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
-                InkTab("Progress", DesignR.drawable.ic_to_front, "tab.progress"),
-                InkTab("Body", R.drawable.ic_welcome_lifter, "tab.body"),
+                InkDestination("Today", DesignR.drawable.ic_book, "tab.today"),
+                InkDestination("Plan", DesignR.drawable.ic_pencil, "tab.plan"),
+                InkDestination("Progress", DesignR.drawable.ic_to_front, "tab.progress"),
+                InkDestination("Body", R.drawable.ic_welcome_lifter, "tab.body"),
             )
     }
 }

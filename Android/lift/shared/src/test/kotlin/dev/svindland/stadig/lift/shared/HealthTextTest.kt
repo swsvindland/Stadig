@@ -90,6 +90,13 @@ class HealthTextTest {
         assertEquals(null, HealthText.notAllowed(emptyList(), strings))
     }
 
+    /** "Connected" beside the name is about sessions, and a body fat typed on the tape wouldn't get there. */
+    @Test
+    fun aBodyFatThatMayNotBeSavedIsNamed() {
+        assertEquals("Not allowed: saving body fat.", notes("connected", true, "saveBodyFat")[1])
+        assertEquals("Not allowed: body fat, saving body fat.", notes("connected", true, "bodyFat", "saveBodyFat")[1])
+    }
+
     /** With saving alone allowed nothing comes in, from any day. */
     @Test
     fun withNothingReadThereAreNoDaysToSpeakOf() {
@@ -100,6 +107,8 @@ class HealthTextTest {
                 "exercise, heart rate, distance.",
             notes.last(),
         )
+        val nothing = everythingRead + "saveBodyFat"
+        assertEquals(2, notes("connected", true, *nothing.toTypedArray()).size)
     }
 
     /** Where Health Connect can't be had it brings nothing in, and nothing says it does. */

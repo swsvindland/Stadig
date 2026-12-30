@@ -1,12 +1,20 @@
 package dev.svindland.stadig.lift
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -17,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
@@ -25,10 +34,15 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.LocalWindow
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.Window
+import dev.svindland.stadig.design.windowShape
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
+import dev.svindland.stadig.lift.shared.GymEditRequest
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftLink
@@ -36,6 +50,8 @@ import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileTyping
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -53,6 +69,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -170,6 +187,9 @@ class MainTabsTest {
         )
     private val restoring = StateRestorationTester(rule)
 
+    /** The window the app is told of, in dp, drawn as small as this phone's has it; null for the phone's own. */
+    private var window by mutableStateOf<Pair<Int, Int>?>(null)
+
     @After
     fun letGo() {
         model.close()
@@ -196,20 +216,34 @@ class MainTabsTest {
         restoring.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                StadigTheme(accent = Ink.lift) {
-                    MainScreen(
-                        model,
-                        arguments,
-                        initial = initial,
-                        sessionSheet = arguments.sessionSheet,
-                        clock = clock,
-                        links = links,
-                    )
+                InTheWindow {
+                    StadigTheme(accent = Ink.lift) {
+                        MainScreen(
+                            model,
+                            arguments,
+                            initial = initial,
+                            sessionSheet = arguments.sessionSheet,
+                            clock = clock,
+                            links = links,
+                        )
+                    }
                 }
             }
         }
         waitFor(first)
         rule.letADoubleTapPass()
+    }
+
+    @Composable
+    private fun InTheWindow(content: @Composable () -> Unit) {
+        val own = LocalWindow.current
+        val base = LocalDensity.current
+        val (across, down) = window?.let { (across, down) -> across.dp to down.dp } ?: (own.width to own.height)
+        val small = minOf(1f, own.width / across, own.height / down)
+        CompositionLocalProvider(
+            LocalWindow provides Window(across, down, windowShape(across, down), fold = null),
+            LocalDensity provides Density(base.density * small, base.fontScale),
+        ) { Box(Modifier.size(across, down)) { content() } }
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -256,15 +290,50 @@ class MainTabsTest {
         assertEquals("Nor is Plan", 1, bridge.plans.get())
     }
 
-    /** Neither tab is a page over the other, so neither fades into it. */
+    /** Neither tab is a page over the other, so neither fades into it, whichever of its pages it was left on. */
     @Test
     fun theTabsChangePlacesAtOnce() {
         host()
         waitFor("today.startSession")
-        for ((next, page, before) in listOf(
-            Triple("tab.plan", "plan.screen", "today.screen"),
-            Triple("tab.today", "today.screen", "plan.screen"),
-        )) {
+        assertAtOnce("tab.plan" to "plan.screen", "tab.today" to "today.screen")
+        // The tabs are beside a page over one, too.
+        rule.runOnIdle { window = UPRIGHT }
+        tap("tab.plan")
+        waitFor("plan.why")
+        tap("plan.why")
+        waitFor("plan.whyPage")
+        waitForNo("plan.screen")
+        assertAtOnce(
+            "tab.today" to "today.screen",
+            "tab.plan" to "plan.whyPage",
+            "tab.progress" to "progress.screen",
+        )
+    }
+
+    /** It's the tabs that change at once, and not the pages: one that opens over another still comes as Navigation has it. */
+    @Test
+    fun aPageOverOneFadesInBesideTheTabsToo() {
+        window = UPRIGHT
+        host(sessionAt = "rest")
+        tap("tab.plan")
+        waitFor("plan.why")
+        for ((pressed, page) in listOf("plan.why" to "plan.whyPage", "session.accessory" to "session.screen")) {
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag(pressed).performClick()
+            rule.waitUntil("$page is there", 10_000) {
+                exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            assertTrue("The one under $page is still seen", exists("page.leaving"))
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    /** Each tab pressed and the page it shows. The one before has no tag of its own any more while it fades, but its mark ([StackPage]). */
+    private fun assertAtOnce(vararg changes: Pair<String, String>) {
+        for ((next, page) in changes) {
             rule.letADoubleTapPass()
             rule.mainClock.autoAdvance = false
             rule.onNodeWithTag(next).performClick()
@@ -272,7 +341,7 @@ class MainTabsTest {
                 exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
             }
             repeat(2) { rule.mainClock.advanceTimeByFrame() }
-            assertFalse("$before has gone", exists(before))
+            assertFalse("Nothing fades as $page comes", exists("page.leaving"))
             rule.mainClock.autoAdvance = true
             rule.waitForIdle()
         }
@@ -398,6 +467,261 @@ class MainTabsTest {
         tap("today.assessmentBack")
         waitFor("tab.plan")
         waitFor("session.accessory")
+    }
+
+    /** A tablet's rail stays where a phone's bar goes, and so does the session at the foot of the page. */
+    @Test
+    fun aSubpageKeepsTheRailAndHidesTheBar() {
+        window = UPRIGHT
+        host(sessionAt = "set")
+        waitFor("session.accessory")
+        rule.onNodeWithTag("today.assessment").performScrollTo()
+        tap("today.assessment")
+        waitFor("today.assessmentPage")
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+        assertTrue("The session's", exists("session.accessory"))
+
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val room = bounds("session.accessory")
+        assertTrue("The row is beside the rail", room.left >= bounds("tab.today").right)
+        val page = bounds("today.assessmentPage")
+        assertEquals("And the page's column over the middle of it", room.center.x, page.center.x, 1f)
+        rule.runOnIdle { window = PHONE }
+        waitForNo("tab.today")
+        assertFalse("The session's", exists("session.accessory"))
+        assertTrue("The page is still there", exists("today.assessmentPage"))
+        rule.runOnIdle { window = UPRIGHT }
+        waitFor("tab.today")
+        tap("tab.plan")
+        waitFor("plan.screen")
+        tap("tab.today")
+        waitFor("today.assessmentPage")
+        tap("tab.today")
+        waitFor("today.screen")
+        waitForNo("today.assessmentPage")
+    }
+
+    @Test
+    fun theSessionHidesAllOfThem() {
+        for (size in listOf(PHONE, ON_ITS_SIDE, UPRIGHT, TABLET)) {
+            rule.runOnUiThread { window = size }
+            if (size == PHONE) host(sessionAt = "set")
+            waitFor("session.accessory")
+            assertTrue("$size: the tabs", exists("tab.plan"))
+            tap("session.accessory")
+            waitFor("session.screen")
+            assertFalse("$size: the tabs", exists("tab.plan"))
+            assertFalse("$size: its bar, and the settings", exists("session.accessory") || exists("nav.settings"))
+            tap("session.minimize")
+            waitForNo("session.screen")
+        }
+    }
+
+    /** Folded, the phone has no place for Program, and shows Plan. Unfolded, it's as it was, unless the person went on meanwhile. */
+    @Test
+    fun aNarrowWindowShowsPlanForProgramAndDoesntForget() {
+        window = TABLET
+        lateinit var stacks: MainStacks
+        rule.setContent {
+            InTheWindow {
+                stacks = rememberMainStacks(emptyList(), places = MainTab.entries)
+                val entries = stacks.entries(entryProvider(fallback = { NavEntry(it) {} }) {})
+                NavDisplay(entries, onBack = stacks::back)
+            }
+        }
+
+        fun goTo(size: Pair<Int, Int>) {
+            rule.runOnIdle { window = size }
+            rule.waitForIdle()
+        }
+
+        fun assertShows(
+            tab: MainTab,
+            top: NavKey = tab.root,
+        ) = rule.runOnIdle { assertEquals(tab to top, stacks.tab to stacks.top) }
+
+        rule.runOnIdle {
+            assertEquals("A wide one has them all, in iOS's order", MainTab.entries, stacks.places)
+            stacks.select(MainTab.PROGRAM)
+        }
+        assertShows(MainTab.PROGRAM)
+        for (size in listOf(PHONE, ON_ITS_SIDE)) {
+            goTo(size)
+            assertShows(MainTab.PLAN)
+            rule.runOnIdle { assertEquals("A phone's four", MainTab.THERE, stacks.places) }
+        }
+        rule.runOnIdle { stacks.open(PlanDaysKey, from = PlanKey) }
+        goTo(TABLET)
+        assertShows(MainTab.PROGRAM)
+        goTo(PHONE)
+        assertShows(MainTab.PLAN, top = PlanDaysKey)
+        rule.runOnIdle { stacks.select(MainTab.PLAN) }
+        assertShows(MainTab.PLAN)
+        goTo(TABLET)
+        assertShows(MainTab.PLAN)
+        for ((tab, instead) in listOf(MainTab.LIBRARY to MainTab.PLAN, MainTab.HISTORY to MainTab.PROGRESS)) {
+            goTo(TABLET)
+            rule.runOnIdle { stacks.select(tab) }
+            goTo(PHONE)
+            assertShows(instead)
+        }
+        rule.runOnIdle { stacks.back() }
+        assertShows(MainTab.TODAY)
+        goTo(TABLET)
+        assertShows(MainTab.TODAY)
+    }
+
+    /** The settings are beside every page of a wide window, and go over the one that shows. */
+    @Test
+    fun theSettingsOpenFromBesideAnyPage() {
+        window = TABLET
+        host()
+        tap("tab.plan")
+        waitFor("plan.screen")
+        tap("nav.settings")
+        waitFor("settings.screen")
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        tap("settings.profile")
+        waitForNo("settings.screen")
+        tap("nav.settings")
+        waitFor("settings.screen")
+        tap("nav.settings")
+        rule.waitForIdle()
+        tap("settings.back")
+        waitFor("plan.screen")
+        waitForNo("settings.screen")
+        assertFalse("They're there once", exists("settings.screen"))
+    }
+
+    /** One of the settings' pages, with [chip] pressed there, which is saved when the page is left. */
+    private fun change(
+        page: String,
+        chip: String,
+    ) {
+        tap("nav.settings")
+        waitFor("settings.$page")
+        tap("settings.$page")
+        waitFor(chip)
+        waitForNo("settings.screen")
+
+        fun look() =
+            rule.onNodeWithTag(chip).fetchSemanticsNode().config.let {
+                it.getOrNull(SemanticsProperties.Selected) to it.getOrNull(SemanticsProperties.ToggleableState)
+            }
+        val before = look()
+        rule.onNodeWithTag(chip).performScrollTo()
+        tap(chip)
+        rule.waitUntil("$chip has turned", 10_000) { look() != before }
+    }
+
+    private fun <Answer> stored(answer: BridgeResult<Answer>): Answer = (answer as BridgeResult.Ok).value
+
+    private fun daysAWeek(): Int =
+        runBlocking {
+            val nothing = ProfileTyping(birthYear = null, height = null, heightUnit = null)
+            val asked = ProfileEditRequest(save = false, original = null, draft = null, nothing)
+            stored(bridge.profileEdit(asked, clock(), "Europe/Oslo")).original.daysPerWeek
+        }
+
+    private fun hasASauna(): Boolean =
+        runBlocking {
+            val asked = GymEditRequest(save = false, original = null, draft = null, tap = null)
+            "sauna" in stored(bridge.gymEdit(asked, clock(), "Europe/Oslo")).original.apparatus
+        }
+
+    /** The page is out of sight then and still on its tab, so it isn't closed: it would be saved only once somebody came back to it. */
+    @Test
+    fun whatsChangedInAboutYouIsSavedByAnotherTab() {
+        window = UPRIGHT
+        host()
+        assertNotEquals(6, daysAWeek())
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    /** Today's pages stay under another tab's, and another tab's are under nobody's: they go another way. */
+    @Test
+    fun soItIsFromAnotherTabThanToday() {
+        window = UPRIGHT
+        host()
+        tap("tab.progress")
+        waitFor("progress.screen")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.today")
+        waitFor("today.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsFromThereToAThird() {
+        window = UPRIGHT
+        host()
+        tap("tab.progress")
+        waitFor("progress.screen")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsByResume() {
+        window = UPRIGHT
+        host(sessionAt = "rest")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("session.accessory")
+        waitFor("session.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsInTheGym() {
+        window = UPRIGHT
+        host()
+        val before = hasASauna()
+        change("gym", "gym.recovery.sauna")
+        assertEquals("Not before it's left", before, hasASauna())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("The sauna is as it was tapped", 10_000) { hasASauna() != before }
+    }
+
+    @Test
+    fun theChoiceIsKeptThroughARecreation() {
+        window = 1024 to 768
+        host()
+
+        fun offers(words: String) = hasContentDescription(words) and hasTestTag("nav.sidebar")
+        rule.onNode(offers("Show sidebar")).assertExists()
+        tap("nav.sidebar")
+        rule.onNode(offers("Hide sidebar")).assertExists()
+        restoring.emulateSavedInstanceStateRestore()
+        waitFor("tab.plan")
+        rule.onNode(offers("Hide sidebar")).assertExists()
+    }
+
+    /** One for the session, whatever the window and whichever page it's on. */
+    @Test
+    fun aNotificationsPageOpensInAnyWindow() {
+        val links = LiftLinks(model.state, MutableStateFlow(false))
+        window = TABLET
+        host(sessionAt = "rest", links = links)
+        for (size in listOf(TABLET, UPRIGHT, ON_ITS_SIDE, PHONE)) {
+            rule.runOnIdle { window = size }
+            tap("tab.plan")
+            waitFor("plan.screen")
+            rule.runOnUiThread { links.came(LiftLink.SESSION) }
+            waitFor("session.screen")
+            tap("session.minimize")
+            waitForNo("session.screen")
+            rule.onNodeWithTag("tab.plan").assertIsSelected()
+        }
     }
 
     @Test
@@ -738,6 +1062,12 @@ class MainTabsTest {
     }
 
     private companion object {
+        /** Windows, in dp: a phone and one on its side, and a tablet held upright and on its side. */
+        val PHONE = 411 to 914
+        val ON_ITS_SIDE = 914 to 411
+        val UPRIGHT = 800 to 1280
+        val TABLET = 1280 to 800
+
         /** What a phone has kept of the stacks: the session with an exercise's page over it. */
         val PUT_BACK = listOf(TodayKey, SessionKey, ExerciseKey("barbell-bench-press"))
 

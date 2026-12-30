@@ -140,13 +140,13 @@ internal data class HealthSpan(
 /** What became of the writes in the last answer, by their numbers: nothing of anything the first time, and on a return. */
 @Serializable
 internal data class HealthWritesRequest(
-    /**
-     * Those that are done or refused, then the one that failed with nothing to explain it, if one did. Not what had to wait for Health Connect.
-     */
-    val tried: List<Int>,
     val done: List<Int>,
     /** No record it takes. */
     val refused: List<Int>,
+    /** Didn't get in, though another did in the same round, and for a save another save: a try, of which one has so many. */
+    val failed: List<Int>,
+    /** Didn't get in, and nor did anything else, which can be Health Connect being away: no try, but the others go before it the next time. */
+    val putOff: List<Int>,
 )
 
 @Serializable

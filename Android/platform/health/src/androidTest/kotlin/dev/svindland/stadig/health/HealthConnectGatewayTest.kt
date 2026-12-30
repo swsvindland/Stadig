@@ -223,21 +223,23 @@ class HealthConnectGatewayTest {
     @Test
     fun aShareIsWrittenAndReadBack() {
         assumeItsThere()
+        // The newest is what's read, and the phone may have others.
+        val now = Instant.now().toEpochMilli()
         val share =
             HealthWrite(
                 1,
                 HealthWrite.Kind.SAVE_BODY_FAT,
                 ID,
                 1,
-                at(0).toEpochMilli(),
+                now,
                 fromOffsetSeconds = 0,
                 percent = 22.5,
             )
         val newest = nothing.copy(newest = setOf(HealthKind.BODY_FAT))
         write(share)
-        assertTrue("The share and its time", read(newest).bodyFat == HealthSample(at(0).toEpochMilli(), 22.5))
+        assertTrue("The share and its time", read(newest).bodyFat == HealthSample(now, 22.5))
         write(share.copy(kind = HealthWrite.Kind.DELETE_BODY_FAT))
-        assertNull("It's gone", read(newest).bodyFat)
+        assertTrue("It's gone", read(newest).bodyFat?.atMillis != now)
     }
 
     @Test

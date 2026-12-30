@@ -33,6 +33,10 @@ public final class LiftApp {
 
     /// The live session's file, `LiveSessionFile.name` beside the store; none for a store in memory. Kotlin never reads it.
     let liveURL: URL?
+    /// Where what waits for Health Connect is written down (`keepWaiting`), beside the live file. Nil for a store in memory.
+    let waitingURL: URL?
+    /// What's in that file, nil until it has been read (`takeUpWaiting`).
+    var keptWaiting: [HealthWriting.Kept]?
 
     /// The session in progress, and the numbers for the set in front of it. Both are kept here, in memory: only the session is in the
     /// file, so a handle opened again starts the draft again from the prescription (P60).
@@ -153,7 +157,9 @@ public final class LiftApp {
     public init(path: String, sharedPath: String, inMemory: Bool) throws(LiftCoreError) {
         temporaryFolder = inMemory ? Self.temporaryFolder() : nil
         sharedFiles = Self.files(at: temporaryFolder ?? URL(fileURLWithPath: sharedPath, isDirectory: true))
-        liveURL = inMemory ? nil : URL(fileURLWithPath: path).deletingLastPathComponent().appending(path: LiveSessionFile.name)
+        let folder = inMemory ? nil : URL(fileURLWithPath: path).deletingLastPathComponent()
+        liveURL = folder?.appending(path: LiveSessionFile.name)
+        waitingURL = folder?.appending(path: HealthWriting.fileName)
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {

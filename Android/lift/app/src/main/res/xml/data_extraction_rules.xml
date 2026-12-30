@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing of the app's goes to a cloud backup or another device: it holds no data of its own yet. -->
+<!-- Nothing of the app's goes to a cloud backup or another phone by Android's hand: it holds the person's training and health data. The
+     backup they make themselves in Settings is the way to move it. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

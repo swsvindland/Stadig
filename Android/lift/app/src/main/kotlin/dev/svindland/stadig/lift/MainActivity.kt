@@ -65,7 +65,8 @@ class MainActivity : ComponentActivity() {
                 health = arguments.health,
             )
         model = app
-        // `ReportDrawnWhen` on the first page has said that there's something to read. The model reads Stadig Macro after it.
+        // Whichever page comes up first says that there's something to read (`ReportDrawnWhen`). The model reads Stadig Macro after it, and
+        // looks at Health Connect: a page that didn't say so would have them two seconds late.
         fullyDrawnReporter.addOnReportDrawnListener { app.firstScreenIsDrawn() }
         val health = (application as LiftApplication).health
         val factory = viewModelFactory { initializer { LiftLinks(app.state, app.data.replacing) } }

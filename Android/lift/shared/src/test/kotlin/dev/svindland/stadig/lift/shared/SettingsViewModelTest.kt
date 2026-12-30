@@ -151,6 +151,58 @@ class SettingsViewModelTest {
             assertTrue(shown.conditioning && stored.conditioning)
         }
 
+    /** Settings can be open on two tabs of a wide window. A tap that's on its way already is one tap, and each page hears how it went. */
+    @Test
+    fun theSameTapOnTwoPagesIsOverOnBoth() =
+        runTest(dispatcher) {
+            open()
+            val other = SettingsViewModel(world.model)
+            world.show(this, other.state)
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            // The first is out by then. Of the other, this page has two on their way, and only one of them goes.
+            fake.sheetHold = hold
+            settings.set("conditioning", false)
+            advanceUntilIdle()
+            other.set("conditioning", false)
+            fake.sheetHold = hold
+            settings.set("supersets", false)
+            advanceUntilIdle()
+            settings.set("supersets", true)
+            other.set("supersets", false)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("conditioning", "supersets"), fake.settingCalls.map { it.name })
+            assertEquals(stored, shown)
+            // From here on it's Swift's on both: a change made elsewhere shows.
+            stored = stored.copy(conditioning = true, supersets = true)
+            world.moveOn()
+            advanceUntilIdle()
+            assertEquals(stored, shown)
+            assertEquals(stored, other.state.value.screen)
+        }
+
+    /** What was tapped here first didn't stay, and nothing else would tell this page so. */
+    @Test
+    fun theOtherPagesTapIsWhatStaysOnBoth() =
+        runTest(dispatcher) {
+            open()
+            val other = SettingsViewModel(world.model)
+            world.show(this, other.state)
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            settings.set("supersets", false)
+            advanceUntilIdle()
+            other.set("supersets", true)
+            assertEquals(listOf(false, true), listOf(shown, other.state.value.screen).map { it?.supersets })
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(false, true), fake.settingCalls.map { it.on })
+            assertEquals(stored, shown)
+            assertEquals(stored, other.state.value.screen)
+        }
+
     @Test
     fun itAsksAgainWhenTheRevisionMoves() =
         runTest(dispatcher) {

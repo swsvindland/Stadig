@@ -45,6 +45,7 @@
     <string name="health_kind_workouts">exercise</string>
     <string name="health_kind_heart_rate">heart rate</string>
     <string name="health_kind_distance">distance</string>
+    <string name="health_kind_save_body_fat">saving body fat</string>
 
     <!-- The page that Health Connect opens to say what for. -->
     <string name="health_reasons">What Stadig Lift uses</string>

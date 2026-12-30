@@ -2,12 +2,13 @@
   "done" : [
     1
   ],
+  "failed" : [
+    3
+  ],
+  "putOff" : [
+    4
+  ],
   "refused" : [
     2
-  ],
-  "tried" : [
-    1,
-    2,
-    3
   ]
 }

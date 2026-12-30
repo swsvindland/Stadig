@@ -43,20 +43,23 @@ class OnTimeAlarm(
     /** Sets the listener's alarm. Android 12 and 13 can refuse it, as a test's does. */
     internal var listen: (Long, AlarmManager.OnAlarmListener) -> Unit = ::setExact
 
-    /** Rings [listener], on the main thread, and sends the backup with [extras] at [atMillis], in place of what was set before. */
+    /**
+     * Rings [listener], on the main thread, and sends the backup with [extras] at [atMillis], in place of what was set before. Two for the same
+     * moment that are about to come are left to come, with the new [listener] and [extras]: set again, Android would put them off.
+     */
     fun set(
         atMillis: Long,
         extras: Bundle = Bundle.EMPTY,
         listener: () -> Unit,
     ) {
+        DueAlarm.checkMainThread()
+        if (second.isAboutToCome(atMillis)) {
+            listening[name]?.rings = listener
+            second.set(atMillis, extras)
+            return
+        }
         cancel()
-        val mine =
-            object : AlarmManager.OnAlarmListener {
-                override fun onAlarm() {
-                    // One that was taken back can be on its way already.
-                    if (listening.remove(name, this)) listener()
-                }
-            }
+        val mine = Listening(name, listener)
         if (givesListeners(version, isAllowed)) {
             try {
                 listen(atMillis, mine)
@@ -90,11 +93,22 @@ class OnTimeAlarm(
     /** The permission went between the check and the call. */
     private fun refused(cause: SecurityException) = Log.w(TAG, "An exact alarm was refused; it may come late", cause)
 
+    /** The first of the two, and what it [rings]. */
+    private class Listening(
+        private val name: String,
+        var rings: () -> Unit,
+    ) : AlarmManager.OnAlarmListener {
+        override fun onAlarm() {
+            // One that was taken back can be on its way already.
+            if (listening.remove(name, this)) rings()
+        }
+    }
+
     internal companion object {
         private const val TAG = "OnTimeAlarm"
 
         /** The process's listeners by their names: Android takes one back by the object it is. */
-        private val listening = mutableMapOf<String, AlarmManager.OnAlarmListener>()
+        private val listening = mutableMapOf<String, Listening>()
 
         /** Whether Android [version] sets a listener's exact alarm for an app: 12 and 13 throw at one that [isAllowed] none. */
         fun givesListeners(

@@ -1005,6 +1005,143 @@ extension LiftCoreSuites {
             }
         }
 
+        // MARK: Left with the app still in memory
+
+        /// Android can keep the process overnight, and this handle and its session with it: over at the same moment as one from the file.
+        @Test func aSessionInMemoryIsOverAfterSixHoursToo() throws {
+            for (seconds, goesOn) in [(6 * 3600 - 1, true), (6 * 3600, false)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                let until = try Self.send(app, Self.request("show"), at: Self.at(11)).live?.glance.openUntilMillis
+                #expect(until == Self.at(10 + 6 * 3600), "the notification goes at the same moment")
+                let screen = try Self.send(app, Self.request("show"), at: Self.at(10 + seconds))
+                #expect((screen.live?.id == id) == goesOn && (screen.live == nil) != goesOn, "\(seconds) s")
+                #expect(screen.ended == (goesOn ? nil : id) && screen.status.summary == (goesOn ? nil : id), "\(seconds) s")
+                #expect(FileManager.default.fileExists(atPath: Self.liveFile(folder).path) == goesOn, "\(seconds) s")
+                #expect(try Self.records(app).map(\.end) == (goesOn ? [] : [SentAgainTests.date(10)]), "it ended with the last set")
+                // Once, and any call would have found it.
+                let status = try LiftAppTests.status(app.statusJSON(nowMillis: Self.at(20 + seconds), zoneID: Self.oslo))
+                #expect(status.summary == id && status.revision >= screen.status.revision)
+                #expect(try Self.records(app).count == 1)
+            }
+        }
+
+        /// The clock is moved back a day in between: nothing is over that hasn't been left.
+        @Test func aClockSetBackLeavesTheSessionOpen() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, _) = try Self.logged(in: folder)
+            #expect(try Self.send(app, Self.request("show"), at: Self.at(-86_400)).live?.id == id)
+        }
+
+        @Test func aStartTheNextDayIsTodaysSession() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, _) = try Self.logged(in: folder)
+            let next = 24 * 3600
+            let screen = try Self.send(app, Self.request("start"), at: Self.at(next))
+            let live = try #require(screen.live)
+            #expect(live.id != id && live.startedMillis == Self.at(next) && screen.status.summary == id)
+            #expect(Self.loggedSets(app).isEmpty)
+            _ = try Self.send(app, Self.request("log", set: try Self.logger(screen).setID), at: Self.at(next + 60))
+            #expect(try Self.records(app).first { $0.id.uuidString == id }?.end == SentAgainTests.date(10), "its set isn't in yesterday's")
+        }
+
+        /// On a page that was still up: the session is saved as it was left, not twenty hours long.
+        @Test func aFinishTheNextDayDoesntMakeItLonger() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, _) = try Self.logged(in: folder)
+            #expect(try Self.finish(app, id, at: Self.at(20 * 3600)).summaryID == id)
+            #expect(try Self.records(app).map(\.end) == [SentAgainTests.date(10)])
+        }
+
+        /// The phone couldn't save them at the time. They belong to the session, however late it is by now.
+        @Test func whatWasTappedInTimeGoesInFirst() throws {
+            for finishes in [true, false] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+                    try? FileManager.default.removeItem(at: folder)
+                }
+                let (app, id, _) = try Self.logged(in: folder)
+                var screen = try Self.send(app, Self.request("restSkip"), at: Self.at(20))
+                let late = 5 * 3600
+                let first = Self.request("log", set: try Self.logger(screen).setID, tapped: Self.at(late))
+                try SentAgainTests.refuse(app, in: folder, first)
+                // Past the six hours after the last that was kept.
+                let again = Self.at(9 * 3600)
+                screen = try Self.send(app, first, at: again)
+                #expect(screen.saved == true && screen.live?.id == id && Self.loggedSets(app).count == 2)
+                if finishes {
+                    #expect(try Self.finish(app, id, at: again + 1000, tapped: Self.at(late + 60)).summaryID == id)
+                } else {
+                    // The next to ask finds it left.
+                    #expect(try Self.send(app, Self.request("show"), at: again + 11 * 3_600_000).ended == id)
+                }
+                let record = try #require(try Self.records(app).first)
+                #expect(record.end == SentAgainTests.date(finishes ? late + 60 : late) && record.exercises.flatMap(\.sets).count == 2)
+            }
+        }
+
+        /// They threw the session away inside the six hours, and it couldn't be done then. It isn't kept after all, nor said to be over.
+        @Test func aDiscardTappedInTimeThrowsItAway() throws {
+            for (tapped, isKept) in [(5 * 3600, false), (9 * 3600, true)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                let screen = try Self.send(app, Self.request("discard", session: id, tapped: Self.at(tapped)), at: Self.at(9 * 3600))
+                #expect(screen.live == nil && screen.ended == (isKept ? id : nil), "tapped at \(tapped)")
+                #expect(try Self.records(app).count == (isKept ? 1 : 0))
+            }
+        }
+
+        /// It couldn't be taken at the time, and goes ahead of a set that waits, which isn't to find its session closed by it.
+        @Test func aCancelTappedInTimeLeavesItOpen() throws {
+            for (tapped, isOpen) in [(5 * 3600, true), (9 * 3600, false)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                let screen = try Self.send(app, Self.request("editCancel", tapped: Self.at(tapped)), at: Self.at(9 * 3600))
+                #expect(screen.live?.id == (isOpen ? id : nil) && screen.ended == (isOpen ? nil : id), "tapped at \(tapped)")
+            }
+        }
+
+        /// What's here is the only copy then of what was done, so it's still there, and is tried again.
+        @Test func aSessionTheStoreWontHaveStays() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, file) = try Self.logged(in: folder)
+            let next = Self.at(24 * 3600)
+            // The new day's scores are saved first, and it isn't about them.
+            app.beforeSave = { saved in
+                guard saved == SessionRecord.self else { return }
+                app.beforeSave = nil
+                app.database.nextCommitFailure = .notWritten(kind: SessionRecord.kind, reason: String(describing: RecordOutcome.notEncoded))
+            }
+            var screen = try Self.send(app, Self.request("show"), at: next)
+            #expect(screen.live?.id == id && screen.ended == nil && screen.status.summary == nil)
+            #expect(try Data(contentsOf: Self.liveFile(folder)) == file && Self.records(app).isEmpty)
+            screen = try Self.send(app, Self.request("show"), at: next + 1000)
+            #expect(screen.live == nil && screen.ended == id)
+            #expect(try Self.records(app).map(\.end) == [SentAgainTests.date(10)])
+        }
+
+        /// It's kept, and what's read after it isn't: the next call says that there's a summary.
+        @Test func aLeftSessionIsOverThoughTheReadAfterItFailed() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, id, _) = try Self.logged(in: folder)
+            app.beforeRead = { .storage("disk I/O error") }
+            let next = Self.at(24 * 3600)
+            #expect(Self.isStorageProblem { try Self.send(app, Self.request("show"), at: next) })
+            app.beforeRead = nil
+            let screen = try Self.send(app, Self.request("show"), at: next + 1000)
+            #expect(screen.live == nil && screen.status.summary == id)
+            #expect(try Self.records(app).count == 1)
+        }
+
         /// The file reads, with a date in it that's no time there is.
         @Test(arguments: ["1e300", "-1e300"]) func aDateNobodyCouldHaveDoesntStopTheAppOpening(damaged: String) throws {
             let folder = try TodayScreenTests.makeFolder()

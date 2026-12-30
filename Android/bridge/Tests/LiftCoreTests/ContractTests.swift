@@ -931,8 +931,8 @@ extension HealthReading {
 }
 
 extension HealthWritesRequest {
-    /// The third had to wait, and the fourth wasn't looked at: `health-writes-request.json`.
-    fileprivate static let contractTried = HealthWritesRequest(tried: [1, 2, 3], done: [1], refused: [2])
+    /// Something of each, though one round has no `failed` and `putOff` both, and the fifth wasn't sent: `health-writes-request.json`.
+    fileprivate static let contractTried = HealthWritesRequest(done: [1], refused: [2], failed: [3], putOff: [4])
 }
 
 extension HealthWrites {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,12 +42,13 @@ import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import dev.svindland.stadig.design.Ink
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.SubPage
 import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,10 +79,13 @@ class InkTabBarKeyboardTest {
     private val focus = FocusRequester()
     private val tabs =
         listOf(
-            InkTab("Today", DesignR.drawable.ic_book, "tab.today"),
-            InkTab("Log", DesignR.drawable.ic_pencil, "tab.log"),
+            InkDestination("Today", DesignR.drawable.ic_book, "tab.today"),
+            InkDestination("Log", DesignR.drawable.ic_pencil, "tab.log"),
         )
     private var atRoot by mutableStateOf(true)
+
+    /** Whether the keyboard was asked for. A page that takes another's place then asks for it too, or it would go with the first one's field. */
+    private var typing = false
 
     /** With a row over the tabs, and the page the tab's own, in a stack that has others over it. */
     private var withARow = false
@@ -130,13 +135,16 @@ class InkTabBarKeyboardTest {
                         under = problemHeight
                         if (withARow) {
                             val row = @Composable { Row() }
-                            InkTabBar(tabs, selected = 1, onSelect = {}, atRoot && stack.size == 1, row = row) {
+                            val isTabs = atRoot && stack.size == 1
+                            InkNavigation(tabs, selected = 1, onSelect = {}, isTabs, covered = false, row = row) {
                                 NavDisplay(stack, onBack = {}) { key ->
                                     NavEntry(key) { if (key == TAB) TabPage { Page() } else PageOver() }
                                 }
                             }
                         } else {
-                            InkTabBar(tabs, selected = 1, onSelect = {}, atRoot) { Page() }
+                            InkNavigation(tabs, selected = 1, onSelect = {}, atRoot, covered = false) {
+                                if (atRoot) TabPage { Page() } else SubPage { Page() }
+                            }
                         }
                     }
                 }
@@ -183,6 +191,7 @@ class InkTabBarKeyboardTest {
 
     @Composable
     private fun Page() {
+        LaunchedEffect(Unit) { if (typing) focus.requestFocus() }
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
             BasicTextField(
                 value = "",
@@ -251,6 +260,7 @@ class InkTabBarKeyboardTest {
 
     /** Brings the keyboard [up], or sends it away, and gives what was drawn meanwhile. */
     private fun type(up: Boolean): List<Drawn> {
+        typing = up
         if (up) scenario?.onActivity { focus.requestFocus() }
         scenario?.onActivity { activity ->
             activity.window.decorView.windowInsetsController

@@ -20,6 +20,8 @@ extension LiftApp {
         var choice = HealthChoice()
         /// Whether a look has brought it, which one that couldn't tell of Health Connect has too.
         var knowsChoice = false
+        /// Whether they've ever connected it, or allowed something without that (`KeptHealth.asked`).
+        var isAsked = false
         /// How things stood at the last look that could tell; nil until there has been one.
         var standing: HealthStanding?
         /// What was allowed at that look, and none where Health Connect isn't used.
@@ -152,7 +154,7 @@ extension LiftApp {
         try restoreLive(moment)
         let before = try healthShown(moment)
         try judgeWrites(moment)
-        (health.choice, health.knowsChoice) = (kept.choice, true)
+        (health.choice, health.knowsChoice, health.isAsked) = (kept.choice, true, kept.asked)
         let standing = HealthStanding(availability: availability, granted: granted, asked: kept.asked, choice: kept.choice)
         if let standing {
             health.standing = standing
@@ -161,6 +163,8 @@ extension LiftApp {
             // They've just connected again, and how that went couldn't be told.
             health.standing = nil
         }
+        // It's a no to what waits as well, on disk too.
+        if kept.choice.isDisconnected { forgetWaiting() }
         try settle(since: before, moment)
         let state = try current(moment)
         let plan = standing == nil ? nil : try healthPlan(force: request.force, state, moment)
