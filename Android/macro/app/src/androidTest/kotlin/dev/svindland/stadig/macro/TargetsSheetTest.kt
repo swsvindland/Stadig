@@ -534,4 +534,21 @@ class TargetsSheetTest {
         /** Time for what a call has answered to reach the sheet's state. */
         const val SETTLES = 300L
     }
+
+    // MARK: For the try only, whether the keyboard comes each time
+
+    @Test
+    fun forTheTryKeyboard1() = setupEndsWithACoachsNumbers()
+
+    @Test
+    fun forTheTryKeyboard2() = setupEndsWithACoachsNumbers()
+
+    @Test
+    fun forTheTryKeyboard3() = setupEndsWithACoachsNumbers()
+
+    @Test
+    fun forTheTryKeyboard4() = setupEndsWithACoachsNumbers()
+
+    @Test
+    fun forTheTryKeyboard5() = setupEndsWithACoachsNumbers()
 }

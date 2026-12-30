@@ -702,4 +702,21 @@ class WeighInSheetTest {
     private companion object {
         const val HOUR = 3_600_000L
     }
+
+    // MARK: For the try only, whether the keyboard comes each time
+
+    @Test
+    fun forTheTryKeyboard1() = openOnTheOnlyOne()
+
+    @Test
+    fun forTheTryKeyboard2() = openOnTheOnlyOne()
+
+    @Test
+    fun forTheTryKeyboard3() = openOnTheOnlyOne()
+
+    @Test
+    fun forTheTryKeyboard4() = openOnTheOnlyOne()
+
+    @Test
+    fun forTheTryKeyboard5() = openOnTheOnlyOne()
 }

@@ -19,7 +19,7 @@ internal fun ComposeTestRule.waitForTheKeyboard(
     gap: Dp = 0.dp,
 ) {
     val between = with(density) { gap.roundToPx() }
-    waitUntil(READY_MILLIS) {
+    forTheTryExplaining(above) {
         val there = onNodeWithTag(above).fetchSemanticsNode()
         var over = -1
         runOnUiThread {
@@ -46,5 +46,53 @@ internal fun useTheKeys() {
         WindowInspector.getGlobalWindowViews().filter { it.isInTouchMode }.forEach { window ->
             (window.findFocus() ?: window).requestFocusFromTouch()
         }
+    }
+}
+
+/** FOR THE TRY ONLY: the wait as it was, which says what there is when it gives up, and whether the keyboard comes when it's asked for again. */
+private fun ComposeTestRule.forTheTryExplaining(
+    above: String,
+    condition: () -> Boolean,
+) {
+    val phone = InstrumentationRegistry.getInstrumentation()
+
+    fun state(): String {
+        val there = onNodeWithTag(above).fetchSemanticsNode()
+        var said = ""
+        runOnUiThread {
+            val window = (there.root as ViewRootForTest).view.rootView
+            val insets = window.rootWindowInsets
+            val ime =
+                android.view.WindowInsets.Type
+                    .ime()
+            said = "$above ${there.boundsInWindow} window ${window.height} keyboard ${insets.getInsets(ime).bottom} " +
+                "visible ${insets.isVisible(
+                    ime,
+                )} in front ${window.hasWindowFocus()} on ${window.findFocus()?.javaClass?.simpleName}"
+        }
+        val asked = phone.uiAutomation.executeShellCommand("dumpsys input_method")
+        val lines =
+            android.os.ParcelFileDescriptor
+                .AutoCloseInputStream(asked)
+                .bufferedReader()
+                .readLines()
+        val telling =
+            Regex(
+                "mInputShown|mShowRequested|mHaveConnection|mBoundToMethod|mCurMethodId|mImeWindowVis|mIsInputViewShown|mServedView=",
+            )
+        return "$said phone's ${lines.filter { telling in it }.joinToString { it.trim().take(150) }.take(900)}"
+    }
+    try {
+        waitUntil(READY_MILLIS, condition)
+    } catch (late: androidx.compose.ui.test.ComposeTimeoutException) {
+        val first = state()
+        val root = (onNodeWithTag(above).fetchSemanticsNode().root as ViewRootForTest).view
+        runOnUiThread {
+            androidx.core.view
+                .SoftwareKeyboardControllerCompat(root.rootView.findFocus() ?: root)
+                .show()
+        }
+        val again = runCatching { waitUntil(5_000, condition) }.isSuccess
+        throw AssertionError("READ in vain: $first | ASKED AGAIN $again: ${state()}", late)
     }
 }

@@ -1,8 +1,10 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -696,4 +699,103 @@ class ReadersLogTest {
         const val TUESDAY = "2026-12-15"
         const val TODAY = "2026-12-16"
     }
+
+    // MARK: For the try only
+
+    private fun theKeyboard(): Int =
+        rule.atTheFootOf((nodes("logger").first().root as ViewRootForTest).view.rootView, WindowInsetsCompat.Type.ime())
+
+    private fun theMeals(): String =
+        nodes("logger.savedMeal").joinToString(prefix = "[", postfix = "]") {
+            val comes = if (reader.comesTo(it)) " READ" else ""
+            "#${it.id} y${it.positionInRoot.y.toInt()}${if (it.layoutInfo.isPlaced) "" else " NOT PLACED"}$comes"
+        }
+
+    /**
+     * Back from Quick add as fast as can be, by the test's own frames: a saved meal found while the keyboard is still the one for numbers, and
+     * what becomes of it as the search's own comes. Red when it's gone then, or always.
+     */
+    private fun forTheTryAfterCancel(always: Boolean = false) {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        waitUntil("The search stands on the keyboard") { rule.loggerStandsOnTheKeyboard() }
+        val high = theKeyboard()
+        press("logger.quickAdd")
+        waitUntil("Quick add") { title("logger") == "Quick add" }
+        waitUntil("Its keyboard") { theKeyboard() in 1 until high }
+        val from = SystemClock.uptimeMillis()
+        val said = mutableListOf("SEARCH $high QUICK ADD ${theKeyboard()}")
+        var last = ""
+
+        fun note(what: String) {
+            val now = "keyboard ${theKeyboard()} rows ${nodes("logger.results").map { it.size.height }} ${theMeals()}"
+            if (now != last) said += "$what +${SystemClock.uptimeMillis() - from} ms $now"
+            last = now
+        }
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("quickAdd.cancel").performSemanticsAction(SemanticsActions.OnClick)
+
+        fun frameUntil(condition: () -> Boolean) {
+            repeat(400) {
+                if (condition()) return
+                rule.mainClock.advanceTimeByFrame()
+                SystemClock.sleep(2)
+            }
+        }
+        frameUntil { nodes("logger.results").isNotEmpty() }
+        note("RESULTS")
+        var pages = 0
+        while (nodes("logger.savedMeal").none(reader::comesTo) && pages < 5) {
+            val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
+            if (!reader.goesBack(rows)) break
+            pages++
+            var frames = 0
+            frameUntil { nodes("logger.savedMeal").any(reader::comesTo) || frames++ > 40 }
+            note("PAGE $pages")
+        }
+        val found = nodes("logger.savedMeal").firstOrNull(reader::comesTo)?.id
+        said += "FOUND #$found at keyboard ${theKeyboard()}"
+        rule.mainClock.autoAdvance = true
+        repeat(60) {
+            rule.waitForIdle()
+            note("LATER")
+            SystemClock.sleep(30)
+        }
+        val isThere = nodes("logger.savedMeal").any { it.id == found && reader.comesTo(it) }
+        said += "THEN #$found ${if (isThere) "there" else "GONE"}"
+        if (always || !isThere) throw AssertionError("READ ${said.joinToString(" | ")}")
+    }
+
+    @Test
+    fun forTheTryAfterCancel0() = forTheTryAfterCancel(always = true)
+
+    @Test
+    fun forTheTryAfterCancel1() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryAfterCancel2() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryAfterCancel3() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryAfterCancel4() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryAfterCancel5() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryAfterCancel6() = forTheTryAfterCancel()
+
+    @Test
+    fun forTheTryMealsMended1() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended2() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended3() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended4() = eachPageOfTheLoggerSaysWhatItIs()
 }
