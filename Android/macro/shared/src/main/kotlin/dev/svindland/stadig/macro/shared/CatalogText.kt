@@ -37,8 +37,9 @@ object CatalogText {
                 CatalogWords(
                     if (state.of > 0) {
                         val of = nearest(state.of)
-                        // Never all of it: that's said by what comes next.
-                        val done = (state.done / MEGABYTE).toInt().coerceIn(0, of)
+                        // One short of it until it's whole.
+                        val most = if (state.done < state.of) of - 1 else of
+                        val done = (state.done / MEGABYTE).toInt().coerceIn(0, most)
                         say(
                             R.string.catalogs_foods_coming,
                             R.string.catalogs_labels_coming,

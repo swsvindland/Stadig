@@ -147,6 +147,13 @@ enum HandCatalogs {
     static func names(_ screen: MacroLoggerScreen) -> [String] { screen.groups.flatMap(\.rows).map(\.fullName) }
 }
 
+extension MacroCatalogsOpened {
+    /// With no other list waiting, as nearly every answer is.
+    init(foods: Bool, supplements: Bool, changed: Bool) {
+        self.init(foods: foods, foodsNextTime: false, supplements: supplements, changed: changed)
+    }
+}
+
 extension MacroApp {
     /// On a phone in the US, as nearly every test's is.
     convenience init(path: String, catalogPath: String, inMemory: Bool) throws(MacroCoreError) {

@@ -262,13 +262,16 @@ class MacroAppModel(
      */
     val catalogs: StateFlow<Int> = otherCatalogs.asStateFlow()
 
-    private val filesOfCatalogs = MutableStateFlow<Map<Catalog, CatalogFile>?>(null)
+    private val filesOfCatalogs = MutableStateFlow<Map<Catalog, CatalogOutcome>?>(null)
 
     /** Of each big catalog that had a file as they were last opened, what came of it. Null until they've been looked for. */
-    internal val catalogFiles: StateFlow<Map<Catalog, CatalogFile>?> = filesOfCatalogs.asStateFlow()
+    internal val catalogFiles: StateFlow<Map<Catalog, CatalogOutcome>?> = filesOfCatalogs.asStateFlow()
 
     /** Held from asking where they are until they're open: an answer from before one arrived would take it away again. */
     private val opening = Mutex()
+
+    /** Whether the last look for them ended without an answer: the store wouldn't open, and they're looked for again once it does. */
+    private var openingFailed = false
 
     /** The catalogs that were asked for anew because the file that was there wouldn't open. */
     private val askedAnew = mutableSetOf<Catalog>()
@@ -288,6 +291,7 @@ class MacroAppModel(
                 for (catalog in Catalog.entries) packs.path(catalog)?.let { files[catalog] = it }
                 openCatalogs(MacroCatalogsOpen(files[Catalog.FOODS], files[Catalog.SUPPLEMENTS], region()))
             }
+        openingFailed = result !is BridgeResult.Ok
         if (result !is BridgeResult.Ok || closed) return result
         if (result.value.changed) otherCatalogs.value += 1
         val came = files.mapValues { (catalog, _) -> whatCameOf(catalog, result.value) }
@@ -295,7 +299,7 @@ class MacroAppModel(
         // A file that came and won't open is fetched again by itself, once in a launch. After that it's for the person to say. Foods that
         // wait for the next start are there: nobody has to fetch them.
         came
-            .filterValues { it == CatalogFile.UNREADABLE }
+            .filterValues { it == CatalogOutcome.UNREADABLE }
             .keys
             .filter(askedAnew::add)
             .forEach(packs::ask)
@@ -305,16 +309,16 @@ class MacroAppModel(
     private fun whatCameOf(
         catalog: Catalog,
         opened: MacroCatalogsOpened,
-    ): CatalogFile {
+    ): CatalogOutcome {
         val isOpen =
             when (catalog) {
                 Catalog.FOODS -> opened.foods
                 Catalog.SUPPLEMENTS -> opened.supplements
             }
         return when {
-            isOpen -> CatalogFile.OPEN
-            catalog == Catalog.FOODS && opened.foodsNextTime -> CatalogFile.NEXT_TIME
-            else -> CatalogFile.UNREADABLE
+            isOpen -> CatalogOutcome.OPEN
+            catalog == Catalog.FOODS && opened.foodsNextTime -> CatalogOutcome.NEXT_TIME
+            else -> CatalogOutcome.UNREADABLE
         }
     }
 
@@ -522,6 +526,7 @@ class MacroAppModel(
         current.value = MacroAppState.Ready(status)
         lastReadWorked = true
         settle(STATUS)
+        if (openingFailed) scope.launch { val _ = openCatalogs() }
     }
 
     /**

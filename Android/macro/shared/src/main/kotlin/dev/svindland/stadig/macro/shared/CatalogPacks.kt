@@ -47,7 +47,7 @@ sealed interface PackState {
 }
 
 /** What came of a catalog's file as it was last opened. */
-internal enum class CatalogFile {
+internal enum class CatalogOutcome {
     OPEN,
 
     /** It's another list of packaged foods than this process has had open, and waits for the next one. */

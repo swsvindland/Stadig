@@ -283,7 +283,7 @@ extension MacroApp {
     ) -> MacroReceipt {
         MacroReceipt(
             kind: kind.rawValue, name: name, foods: 0, kcal: 0, toNow: false, tracker: news, undo: undo, canRetry: kind.canRetry,
-            status: status(moment))
+            repeated: false, status: status(moment))
     }
 }
 

@@ -12,7 +12,7 @@ struct MacroCatalogsContract: Codable, Equatable {
 
     static let contractBoth = MacroCatalogsContract(
         open: MacroCatalogsOpen(foods: "/data/packs/foods/off.db", supplements: "/data/packs/labels/supplements.db", region: "us"),
-        opened: MacroCatalogsOpened(foods: true, supplements: false, changed: true))
+        opened: MacroCatalogsOpened(foods: true, foodsNextTime: false, supplements: false, changed: true))
 }
 
 /// A barcode typed, and an answer of each meaning: `macro-barcode.json`, and Kotlin's fixture too.
@@ -140,9 +140,10 @@ struct MacroLabelContract: Codable, Equatable {
         check: MacroLabelCheck(draft: contractDraft, mark: "."),
         save: MacroLabelSave(action: contractID(66).uuidString, draft: contractDraft),
         saved: MacroLabelSaved(
-            receipt: MacroReceipt(kind: "saved", foods: 0, kcal: 0, toNow: false, status: .contractOnboarded),
+            receipt: MacroReceipt(kind: "saved", foods: 0, kcal: 0, toNow: false, repeated: false, status: .contractOnboarded),
             food: "custom:\(contractID(63).uuidString)", refused: []),
         refused: MacroLabelSaved(
-            receipt: MacroReceipt(kind: "notSaved", name: "Oats", foods: 1, kcal: 0, toNow: false, canRetry: false, status: .contractOnboarded),
+            receipt: MacroReceipt(
+                kind: "notSaved", name: "Oats", foods: 1, kcal: 0, toNow: false, canRetry: false, repeated: false, status: .contractOnboarded),
             refused: ["fat"]))
 }

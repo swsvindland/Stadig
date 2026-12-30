@@ -25,20 +25,20 @@ class MacroCatalogsViewModel(
 
     private fun notOpen(
         states: Map<Catalog, PackState>,
-        files: Map<Catalog, CatalogFile>,
+        files: Map<Catalog, CatalogOutcome>,
     ): Map<Catalog, PackState> =
         states.entries
             .mapNotNull { (catalog, state) ->
                 val file = files[catalog]
                 when {
-                    file == CatalogFile.OPEN -> null
+                    file == CatalogOutcome.OPEN -> null
 
                     state != PackState.Here -> catalog to state
 
-                    file == CatalogFile.NEXT_TIME -> catalog to PackState.NextTime
+                    file == CatalogOutcome.NEXT_TIME -> catalog to PackState.NextTime
 
                     // All of it came, and it's no catalog: a person is as far as if it hadn't.
-                    file == CatalogFile.UNREADABLE -> catalog to PackState.Failed
+                    file == CatalogOutcome.UNREADABLE -> catalog to PackState.Failed
 
                     else -> null
                 }

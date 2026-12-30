@@ -1012,16 +1012,18 @@ extension MacroReceipt {
     /// A glass of water: `macro-receipt-water.json`, and Kotlin's fixture too.
     static let contractWater = MacroReceipt(
         kind: "water", foods: 0, kcal: 0, toNow: false, tracker: MacroTrackerNews(volume: MacroQuantity(value: 250, unit: "ml")), undo: 9,
-        status: .contractOnboarded)
+        repeated: false, status: .contractOnboarded)
 
     /// Oatmeal, which ended a fast of fourteen hours: `macro-receipt-fast.json`, and Kotlin's fixture too.
     static let contractFast = MacroReceipt(
         kind: "logged", name: "Oatmeal", foods: 1, kcal: 320, toNow: false,
-        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14, minutes: 20)), undo: 10, status: .contractOnboarded)
+        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14, minutes: 20)), undo: 10, repeated: false,
+        status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
-        kind: "deleted", name: "Yogurt, Greek, plain, nonfat", foods: 1, kcal: 165, toNow: false, undo: 8, status: .contractOnboarded)
+        kind: "deleted", name: "Yogurt, Greek, plain, nonfat", foods: 1, kcal: 165, toNow: false, undo: 8, repeated: false,
+        status: .contractOnboarded)
 }
 
 extension MacroPlaceRequest {

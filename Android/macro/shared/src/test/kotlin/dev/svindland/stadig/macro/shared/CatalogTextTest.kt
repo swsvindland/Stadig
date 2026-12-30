@@ -81,6 +81,8 @@ class CatalogTextTest {
         ) = checkNotNull(words(PackState.Coming(done, of))).sentence.substringAfter(": ").substringBefore(".")
         assertEquals("0 of 249 MB", coming(done = 0, of = 249_067_864))
         assertEquals("248 of 249 MB", coming(done = 248_999_999, of = 249_067_864))
+        assertEquals("248 of 249 MB", coming(done = 249_067_863, of = 249_067_864), "It isn't whole")
+        assertEquals("249 of 249 MB", coming(done = 249_067_864, of = 249_067_864))
         assertEquals("249 of 249 MB", coming(done = 260_000_000, of = 249_067_864), "More came than was said")
         assertEquals("0 of 1 MB", coming(done = 400_000, of = 400_001))
 

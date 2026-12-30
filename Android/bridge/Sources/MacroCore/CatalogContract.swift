@@ -19,7 +19,7 @@ struct MacroCatalogsOpened: Codable, Equatable {
     var foods: Bool
     /// Whether the foods that were given are another list than the one this process has had open. They open when the app is started anew,
     /// so there's nothing to fetch again. `foods` is false then.
-    var foodsNextTime = false
+    var foodsNextTime: Bool
     var supplements: Bool
     /// Whether anything is another than before the call, so that a page that names foods asks again.
     var changed: Bool

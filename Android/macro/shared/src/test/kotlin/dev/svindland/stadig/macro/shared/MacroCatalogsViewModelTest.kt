@@ -247,6 +247,41 @@ class MacroCatalogsViewModelTest {
             assertEquals(emptyMap(), page.said.value)
         }
 
+    /** The page of a store that won't open has a "Try again", and the one behind it would be without its lists for good. */
+    @Test
+    fun theyreOpenedOnceTheStoreIs() =
+        runTest {
+            packs.bring(Catalog.FOODS)
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val scope = CoroutineScope(dispatcher)
+            val model =
+                MacroAppModel(
+                    fake,
+                    { 7L },
+                    MutableStateFlow("Europe/Oslo"),
+                    {},
+                    scope,
+                    packs = packs,
+                    region = { "NO" },
+                )
+            val page = MacroCatalogsViewModel(model)
+            fake.catalogAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val _ = model.openCatalogs()
+            assertIs<MacroAppState.Failed>(model.state.value)
+
+            fake.statusAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.refresh()
+            assertEquals(1, fake.catalogCalls.size, "It hasn't opened")
+            fake.statusOf = { LogFixtures.STATUS }
+            opens(foods = true)
+            model.refresh()
+            assertIs<MacroAppState.Ready>(model.state.value)
+            assertEquals(List(2) { sent(foods = "/packs/off.db") }, fake.catalogCalls)
+            assertEquals(setOf(Catalog.SUPPLEMENTS), page.said.value.keys)
+            model.refresh()
+            assertEquals(2, fake.catalogCalls.size, "Once is enough")
+        }
+
     /** What a build that has none says: the same as ever, without asking anybody. */
     @Test
     fun aBuildWithoutThemHasNone() =

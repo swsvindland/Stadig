@@ -261,7 +261,7 @@ struct MacroReceipt: Codable, Equatable {
     /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.
     var canRetry: Bool?
     /// Whether the action had been answered before, and this is that answer again: it has been said.
-    var repeated = false
+    var repeated: Bool
     var status: MacroAppStatus
 }
 

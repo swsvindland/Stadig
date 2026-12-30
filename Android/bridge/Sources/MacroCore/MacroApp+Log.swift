@@ -267,7 +267,7 @@ extension MacroApp {
         return MacroReceipt(
             kind: kind.rawValue, name: name, foods: foods.count, of: of, unsaved: unsaved > 0 ? unsaved : nil, meals: meals,
             kcal: Int(whole: Nutrients.sum(foods.map(\.nutrients)).kcal), caffeine: caffeine, toNow: false, undo: undo, canRetry: kind.canRetry,
-            status: status(moment))
+            repeated: false, status: status(moment))
     }
 
     /// It's as it was to be already, so there's nothing to say.
@@ -281,7 +281,7 @@ extension MacroApp {
     func notSaved(_ foods: [String], as kind: MacroReceiptKind = .notSaved, _ moment: Moment) -> MacroReceipt {
         MacroReceipt(
             kind: kind.rawValue, name: foods.count == 1 ? foods[0] : nil, foods: foods.count, kcal: 0, toNow: false,
-            canRetry: kind.canRetry, status: status(moment))
+            canRetry: kind.canRetry, repeated: false, status: status(moment))
     }
 
     // MARK: - Requests
