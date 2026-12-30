@@ -659,8 +659,9 @@ for file in files:
         if failure is None:
             continue
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
-        why = said.splitlines()[0].strip()
-        why = why if len(why) <= 200 else why[:197] + "..."
+        # For the try only: all it says before the trace, on one line.
+        why = " / ".join(line.strip() for line in re.split(r"^\s*at ", said, maxsplit=1, flags=re.MULTILINE)[0].splitlines() if line.strip())
+        why = why if len(why) <= 9000 else why[:8997] + "..."
         # The hyphen is Kotlin's: a function that takes a Dp is waitForTheKeyboard-wH6b6FI in a trace.
         ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$-]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
         at = [line for _, line in ours[:1]] + [line for method, line in ours if method.startswith(name)][:1]
