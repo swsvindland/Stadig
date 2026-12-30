@@ -60,13 +60,20 @@ extension MacroApp {
 
     /// What `request` does to the settings. One that says anything beside what goes with its kind is refused with the rest, without what was
     /// asked for: how much somebody drinks is their own business.
-    private static func change(_ request: MacroTrackingChange, today: Day) throws(MacroCoreError) -> (inout MacroSettings) -> Void {
+    private static func change(
+        _ request: MacroTrackingChange, today: Day
+    ) throws(MacroCoreError) -> (inout MacroSettings) throws(MacroCoreError) -> Void {
         switch (MacroTrackingKind(rawValue: request.kind), request.on, request.value, request.goal) {
         case (.supplements, let on?, nil, nil): return { $0.tracksSupplements = on }
         case (.drinks, let on?, nil, nil): return { $0.tracksDrinks = on }
         case (.mealTiming, let on?, nil, nil): return { $0.tracksMealTiming = on }
         case (.water, nil, let ml?, nil) where Hydration.targetRange.contains(ml): return { $0.waterTarget = ml }
-        case (.caffeineLimit, nil, let mg?, nil) where Caffeine.limitRange.contains(mg): return { $0.caffeineLimit = mg }
+        case (.caffeineLimit, nil, let mg?, nil) where Caffeine.limitRange.contains(mg):
+            return { settings throws(MacroCoreError) in
+                // The week's own is the limit then, and the page has no stepper for another.
+                guard settings.caffeineCutBack == nil else { throw .invalidRequest("There's no limit to set while cutting back") }
+                settings.caffeineLimit = mg
+            }
         case (.bedtime, nil, let minutes?, nil) where (0..<1_440).contains(minutes) && minutes == minutes.rounded():
             return { $0 = $0.withBedtime(Int(minutes)) }
         case (.cutBack, nil, let from?, let goal?) where canCutBack(from: from) && (0..<from).contains(goal):

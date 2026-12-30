@@ -49,10 +49,12 @@ struct MacroSupplementEditorRequest: Codable, Equatable {
     /// Nil as it opens.
     var draft: MacroSupplementDraft?
     var edit: MacroSupplementEdit?
+    /// The phone's decimal mark, as it is now. The editor opens with it, and a draft with another has its numbers written anew.
+    var mark: String
 }
 
 /// A supplement as it's being typed. It's the page's own: Swift keeps nothing of it, and an answer has what the page sent, but for what an
-/// `edit` did and the day a new "every other day" counts from.
+/// `edit` did, the day a new "every other day" counts from, and the numbers when the phone's `mark` is another by now.
 struct MacroSupplementDraft: Codable, Equatable {
     /// Made with the draft, so that however often it's saved, and also when the app was ended meanwhile, it's one supplement.
     var id: String
@@ -70,8 +72,7 @@ struct MacroSupplementDraft: Codable, Equatable {
     var paused: Bool
     /// Whether every line is shown, however many there are.
     var showsAll: Bool
-    /// The decimal mark the numbers are written with: "1,000" is a thousand where that's a point, and one where it's a comma. A point as the
-    /// editor opens.
+    /// The decimal mark the numbers are written with: "1,000" is a thousand where that's a point, and one where it's a comma.
     var mark: String
 }
 
@@ -193,6 +194,14 @@ struct MacroDoseRow: Codable, Equatable {
 struct MacroSupplementSave: Codable, Equatable {
     var action: String
     var draft: MacroSupplementDraft
+}
+
+/// Pauses one from the list, or takes it up again.
+struct MacroSupplementPause: Codable, Equatable {
+    var action: String
+    var id: String
+    /// How it should be, and not "the other way": a tap sent twice is done once.
+    var paused: Bool
 }
 
 struct MacroSupplementRemove: Codable, Equatable {

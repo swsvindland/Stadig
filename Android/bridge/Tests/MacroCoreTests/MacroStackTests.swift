@@ -24,25 +24,26 @@ enum HandStack {
     }
 
     /// As it opens: on one in the stack, or on a new one.
-    static func open(_ app: MacroApp, _ supplement: Supplement? = nil) throws -> MacroSupplementEditor {
-        try #require(try editor(app, MacroSupplementEditorRequest(id: supplement?.id.uuidString)))
+    static func open(_ app: MacroApp, _ supplement: Supplement? = nil, mark: String = ".") throws -> MacroSupplementEditor {
+        try #require(try editor(app, MacroSupplementEditorRequest(id: supplement?.id.uuidString, mark: mark)))
     }
 
-    /// What's said of a draft.
+    /// What's said of a draft, on a phone with the draft's own decimal mark unless it has another by now.
     static func read(
-        _ app: MacroApp, _ draft: MacroSupplementDraft, _ edit: String? = nil, _ dose: String? = nil, at millis: Int64 = HandLog.now,
-        zone: String = HandLog.newYork
+        _ app: MacroApp, _ draft: MacroSupplementDraft, _ edit: String? = nil, _ dose: String? = nil, mark: String? = nil,
+        at millis: Int64 = HandLog.now, zone: String = HandLog.newYork
     ) throws -> MacroSupplementEditor {
         let edit = edit.map { MacroSupplementEdit(kind: $0, id: dose) }
-        return try #require(try editor(app, MacroSupplementEditorRequest(draft: draft, edit: edit), at: millis, zone: zone))
+        let request = MacroSupplementEditorRequest(draft: draft, edit: edit, mark: mark ?? draft.mark)
+        return try #require(try editor(app, request, at: millis, zone: zone))
     }
 
     /// A new one with these lines, as they're typed on a phone with this decimal mark.
     static func draft(
         _ app: MacroApp, _ name: String = "Fish oil", _ lines: [(name: String, amount: String, unit: String)] = [], mark: String = "."
     ) throws -> MacroSupplementDraft {
-        var draft = try open(app).draft
-        (draft.name, draft.mark) = (name, mark)
+        var draft = try open(app, mark: mark).draft
+        draft.name = name
         draft.lines = lines.enumerated().map { MacroLineDraft(id: $0, name: $1.name, amount: $1.amount, unit: $1.unit) }
         draft.nextLine = lines.count
         return draft
@@ -62,6 +63,14 @@ enum HandStack {
     ) throws -> MacroReceipt {
         let request = BridgeJSON.string(MacroSupplementRemove(action: action, id: supplement.id.uuidString))
         return try HandLog.decode(app.removeSupplementJSON(requestJSON: request, nowMillis: millis, zoneID: HandLog.newYork))
+    }
+
+    @discardableResult
+    static func pause(
+        _ app: MacroApp, _ supplement: Supplement, _ paused: Bool = true, action: String = UUID().uuidString, at millis: Int64 = HandLog.now
+    ) throws -> MacroReceipt {
+        let request = BridgeJSON.string(MacroSupplementPause(action: action, id: supplement.id.uuidString, paused: paused))
+        return try HandLog.decode(app.pauseSupplementJSON(requestJSON: request, nowMillis: millis, zoneID: HandLog.newYork))
     }
 
     static func stored(_ app: MacroApp) throws -> [Supplement] { MacroReading.supplements(try app.database.all(Supplement.self)) }
@@ -435,7 +444,7 @@ extension MacroCoreSuites {
             var draft = try Hand.open(app, bottle).draft
             #expect(draft.lines[0].amount == "25" && draft.serving == "1")
             #expect(try Hand.save(app, draft).kind == "nothing", "as it was")
-            draft.mark = ","
+            draft = try Hand.read(app, draft, mark: ",").draft
             (draft.lines[1].amount, draft.brand) = ("12,5", "")
             draft.doses.removeFirst()
             #expect(try Hand.save(app, draft).kind == "saved")
@@ -455,8 +464,8 @@ extension MacroCoreSuites {
             let app = try Self.app([Self.fishOil], tracks: false)
             let draft = try Hand.open(app, Self.fishOil).draft
             try Hand.remove(app, Self.fishOil)
-            #expect(try Hand.editor(app, MacroSupplementEditorRequest(id: Self.fishOil.id.uuidString)) == nil)
-            #expect(try Hand.editor(app, MacroSupplementEditorRequest(draft: draft)) == nil)
+            #expect(try Hand.editor(app, MacroSupplementEditorRequest(id: Self.fishOil.id.uuidString, mark: ".")) == nil)
+            #expect(try Hand.editor(app, MacroSupplementEditorRequest(draft: draft, mark: ".")) == nil)
             #expect(try Hand.save(app, draft).kind == "tooLate")
             #expect(try Hand.stored(app).isEmpty && !Hand.hasTab(app))
         }
@@ -470,6 +479,7 @@ extension MacroCoreSuites {
             draft.paused = true
             #expect(try Hand.save(app, draft).kind == "saved")
             #expect(try Hand.stored(app).map(\.paused) == [true])
+            #expect(try Hand.pause(app, bottle, false).kind == "saved" && Hand.stored(app).map(\.paused) == [false])
         }
 
         /// None of it is saved, and none of what was typed is in the error, which ends in the log.
@@ -480,6 +490,7 @@ extension MacroCoreSuites {
                 { $0.id = "fish" }, { $0.mark = "" }, { $0.mark = "ab" }, { $0.doses[0].id = "fish" }, { $0.doses[0].time = "fish" },
                 { $0.doses[0].count = -1 }, { $0.doses[0].count = 2_000_000 }, { $0.doses[0].days.kind = "fish" },
                 { $0.doses[0].days = MacroDoseDays(kind: "weekdays", weekdays: [0]) },
+                { $0.doses[0].days = MacroDoseDays(kind: "weekdays", weekdays: []) },
                 { $0.doses[0].days = MacroDoseDays(kind: "everyOtherDay", weekdays: [], from: "fish") },
                 { $0.lines[0].id = -1 }, { $0.lines[0].id = .max }, { $0.nextLine = .max }, { $0.lines.append($0.lines[0]) },
                 { $0.doses.append($0.doses[0]) },
@@ -503,19 +514,134 @@ extension MacroCoreSuites {
             refused("another's dose") { _ = try Hand.read(app, draft, "more", UUID().uuidString) }
             refused("no dose") { _ = try Hand.read(app, draft, "less") }
             refused("an edit of nothing") {
-                _ = try Hand.editor(app, MacroSupplementEditorRequest(edit: MacroSupplementEdit(kind: "addLine")))
+                _ = try Hand.editor(app, MacroSupplementEditorRequest(edit: MacroSupplementEdit(kind: "addLine"), mark: "."))
+            }
+            for mark in ["", "ab"] {
+                refused("a mark") { _ = try Hand.read(app, draft, mark: mark) }
+                refused("a mark to open with") { _ = try Hand.open(app, mark: mark) }
             }
             refused("an action") { try Hand.save(app, draft, action: "again") }
             #expect(try Hand.stored(app).isEmpty && !Hand.hasTab(app))
         }
 
+        /// From a file somebody wrote by hand: the editor can be opened on them, to put them right.
+        @Test func aStoredOneNoPageWouldSaveOpens() throws {
+            let one = Dose(time: .morning, days: .weekdays([]))
+            let mix = HandTrackers.supplement("Mix", [one, Dose(id: one.id, time: .evening, count: 2)], unit: "tablet", [("Zinc", 11, "mg")])
+            let app = try Self.app([mix])
+            var draft = try Hand.open(app, mix).draft
+            #expect(draft.doses[0].id == one.id.uuidString && Set(draft.doses.map(\.id)).count == 2, "the second has an id of its own now")
+            #expect(draft.doses.map(\.count) == [1, 2] && draft.doses[0].days == MacroDoseDays(kind: "weekdays", weekdays: []))
+            draft.name = "Zinc"
+            #expect(try Hand.save(app, draft).kind == "saved", "as the iPhone does, which asks for a weekday only where they're chosen")
+            #expect(try Hand.stored(app).first?.doses.map(\.count) == [1, 2])
+        }
+
+        /// The store has what only a newer version of the app can read, whatever this one's stamp, so that nothing is written: it's said.
+        @Test func whatANewerVersionHasIsntSaved() throws {
+            let app = try Self.app()
+            let draft = try Hand.draft(app)
+            let id = try #require(UUID(uuidString: draft.id))
+            try app.putNewer(Supplement(id: id, facts: Self.fishOil.facts, updatedAt: MacroAppTests.date(HandLog.now)), Supplement.kind)
+            #expect(try Hand.save(app, draft).kind == "notSaved" && Hand.stored(app).isEmpty)
+            try app.putNewer(HandSettings.stored(app), MacroSettings.kind)
+            #expect(try Hand.save(app, try Hand.draft(app)).kind == "notSaved" && Hand.stored(app).isEmpty)
+            #expect(try HandTracking.change(app, "drinks", on: true).kind == "notSaved")
+        }
+
+        // MARK: A language changed under it
+
+        /// Android ends the page with the language, and the draft comes back on a phone that writes a thousand as the draft wrote one. All of
+        /// its numbers are written anew together, so that what's typed next is read as the phone writes it.
+        @Test func aLanguageChangedUnderTheOpenEditor() throws {
+            var bottle = HandTrackers.supplement(
+                "Mix", [Dose(time: .morning)], serving: 2.5, unit: "g", [("Zinc", 33.3333, "mg"), ("Vitamin D3", 50, "IU"), ("Iron", 8, "mg")])
+            bottle.facts.ingredients.append(SupplementIngredient(name: "Iodine", amount: nil, unit: "mcg"))
+            let app = try Self.app([bottle])
+            var draft = try Hand.open(app, bottle, mark: ",").draft
+            #expect(draft.serving == "2,5" && draft.lines.map(\.amount) == ["33,333", "50", "8", ""] && draft.mark == ",")
+            (draft.lines[1].amount, draft.lines[2].amount) = ("1.000", "1,")
+
+            var english = try Hand.read(app, draft, mark: ".")
+            #expect(english.draft.serving == "2.5" && english.draft.lines.map(\.amount) == ["33.333", "1000", "1", ""] && english.draft.mark == ".")
+            #expect(english.canSave)
+            var expected = draft
+            (expected.serving, expected.lines, expected.mark) = (english.draft.serving, english.draft.lines, ".")
+            #expect(english.draft == expected, "and nothing else")
+            english.draft.lines[1].amount = "1,000"
+            let thousand = MacroNutrientAmount(amount: MacroQuantity(value: 25, unit: "µg"), name: "vitamin D")
+            #expect(try Hand.read(app, english.draft).lineNotes[1].amount == thousand)
+
+            let back = try Hand.read(app, english.draft, "addLine", mark: ",").draft
+            #expect(back.serving == "2,5" && back.lines.map(\.amount) == ["33,333", "1000", "1", "", ""] && back.mark == ",")
+            try Hand.save(app, back)
+            let facts = try #require(try Hand.stored(app).first).facts
+            #expect(facts.ingredients.map(\.amount) == [33.3333, 1000, 1] && facts.servingCount == 2.5, "nor has the zinc lost its decimals")
+        }
+
+        @Test func whatCantBeReadStaysAsItWasTyped() throws {
+            let app = try Self.app()
+            var draft = try Hand.draft(app, "Mix", [("Zinc", "11 mg", "mg"), ("Iron", "1.5.5", "mg"), ("Vitamin C", " 90 ", "mg")], mark: ",")
+            draft.serving = "to"
+            let read = try Hand.read(app, draft, mark: ".")
+            #expect(read.draft.lines.map(\.amount) == ["11 mg", "1.5.5", "90"] && read.draft.serving == "to")
+            #expect(!read.canSave && !read.servingReads && read.lineNotes.filter { $0.kind == "unread" }.map(\.id) == [0, 1])
+        }
+
+        /// Whatever was typed, it's the same number written with the other mark, to its last decimal.
+        @Test func aNumberIsTheSameInEveryLanguage() throws {
+            let app = try Self.app()
+            var random = SampleRandom(seed: 21)
+            for _ in 0..<300 {
+                let (whole, decimals) = (Int.random(in: 0...8, using: &random), Int.random(in: 0...6, using: &random))
+                func digits(_ count: Int) -> String { (0..<count).map { _ in "\(Int.random(in: 0...9, using: &random))" }.joined() }
+                var draft = try Hand.draft(app, "Mix", [("Zinc", "\(digits(whole + 1)),\(digits(decimals))", "mg")], mark: ",")
+                draft.serving = "0,\(digits(decimals))1"
+                let anew = try Hand.read(app, draft, mark: ".").draft
+                func number(_ text: String, _ mark: Character) throws -> Double { try #require(TypedNumber.amount(text, decimalMark: mark)) }
+                #expect(try number(anew.lines[0].amount, ".") == number(draft.lines[0].amount, ","), "\(draft.lines[0].amount)")
+                #expect(try number(anew.serving, ".") == number(draft.serving, ","), "\(draft.serving)")
+            }
+        }
+
         // MARK: Pausing and removing
+
+        /// Its lines, its amounts and its name stay letter for letter, whatever a save from the editor would drop or hold: somebody who takes a
+        /// break from it hasn't said anything of its label.
+        @Test func pausingChangesThatAlone() throws {
+            var odd = HandTrackers.supplement("Mix", [Dose(time: .morning)], unit: "tablet", [("Rhodiola", 300, "mg"), ("Zinc", 11, "mg")])
+            odd.facts.ingredients.append(SupplementIngredient(name: "Iron", amount: nil, unit: "mg"))
+            (odd.facts.name, odd.facts.brand) = (" Mix ", " Own ")
+            var bare = Self.fishOil
+            (bare.facts.name, bare.doses) = ("", [])
+            let app = try Self.app([odd, bare])
+            for one in [odd, bare] {
+                #expect(try Hand.pause(app, one).kind == "saved")
+                var expected = try #require(try Hand.stored(app).first { $0.id == one.id })
+                #expect(expected.paused && expected.updatedAt > one.updatedAt)
+                (expected.paused, expected.updatedAt) = (false, one.updatedAt)
+                #expect(expected == one)
+            }
+            #expect(try Hand.page(app).pausedCount == 2 && Hand.pause(app, odd).kind == "nothing")
+            #expect(try Hand.pause(app, odd, false, at: HandLog.at(10)).kind == "saved")
+            #expect(try Hand.page(app).active.map(\.name) == [" Mix "])
+        }
+
+        @Test func aPauseSentAgainOrTooLate() throws {
+            let app = try Self.app([Self.fishOil], tracks: false)
+            let action = UUID().uuidString
+            #expect(try Hand.pause(app, Self.fishOil, action: action).kind == "saved" && !Hand.hasTab(app), "nor does it turn them on")
+            try Hand.pause(app, Self.fishOil, false)
+            #expect(try Hand.pause(app, Self.fishOil, action: action).repeated == true)
+            #expect(try Hand.stored(app).map(\.paused) == [false])
+            try Hand.remove(app, Self.fishOil)
+            #expect(try Hand.pause(app, Self.fishOil).kind == "tooLate" && Hand.stored(app).isEmpty)
+            #expect(throws: MacroCoreError.self) { try Hand.pause(app, Self.fishOil, action: "again") }
+        }
 
         @Test func pausingTheLastOneKeepsTheTab() throws {
             let app = try Self.app([Self.fishOil])
-            var draft = try Hand.open(app, Self.fishOil).draft
-            draft.paused = true
-            #expect(try Hand.save(app, draft).status.supplements)
+            #expect(try Hand.pause(app, Self.fishOil).status.supplements)
             let page = try Hand.page(app)
             #expect(page.isOn && page.count == 1 && page.pausedCount == 1 && page.active.isEmpty)
             #expect(try HandTrackers.page(app).doses?.times.isEmpty == true, "and nothing is due")

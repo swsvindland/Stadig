@@ -229,19 +229,21 @@ object StackFixtures {
     /** What the stack's pages ask for (`macro-supplement-requests.json`). */
     val REQUESTS =
         MacroSupplementRequests(
-            open = MacroSupplementEditorRequest(id = TrackerFixtures.id(1), draft = null, edit = null),
-            add = MacroSupplementEditorRequest(id = null, draft = null, edit = null),
+            open = MacroSupplementEditorRequest(id = TrackerFixtures.id(1), draft = null, edit = null, mark = ","),
+            add = MacroSupplementEditorRequest(id = null, draft = null, edit = null, mark = "."),
             more =
                 MacroSupplementEditorRequest(
                     id = null,
                     draft = DRAFT,
                     edit = MacroSupplementEdit(kind = "more", id = TrackerFixtures.id(42)),
+                    mark = ".",
                 ),
             save =
                 MacroSupplementSave(
                     action = TrackerFixtures.ACTION,
                     draft = DRAFT,
                 ),
+            pause = MacroSupplementPause(action = TrackerFixtures.ACTION, id = TrackerFixtures.id(2), paused = true),
             remove = MacroSupplementRemove(action = TrackerFixtures.ACTION, id = TrackerFixtures.id(3)),
         )
 
@@ -358,6 +360,7 @@ data class MacroSupplementRequests(
     val add: MacroSupplementEditorRequest,
     val more: MacroSupplementEditorRequest,
     val save: MacroSupplementSave,
+    val pause: MacroSupplementPause,
     val remove: MacroSupplementRemove,
 )
 

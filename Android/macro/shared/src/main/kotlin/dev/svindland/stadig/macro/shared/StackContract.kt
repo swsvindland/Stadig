@@ -51,11 +51,16 @@ data class MacroSupplementEditorRequest(
     /** Null as it opens. */
     val draft: MacroSupplementDraft?,
     val edit: MacroSupplementEdit?,
+    /**
+     * The phone's decimal mark as it is now ([MacroNumbers.mark]). The editor opens with it, and a [draft] with another, from before the
+     * phone's language was changed, has its numbers written anew in the answer.
+     */
+    val mark: String,
 )
 
 /**
  * A supplement as it's being typed. It's the page's own: Swift keeps nothing of it, and an answer has what the page sent, but for what an
- * edit did and the day a new "every other day" counts from.
+ * edit did, the day a new "every other day" counts from, and the numbers when the phone's [mark] is another by now.
  */
 @Serializable
 data class MacroSupplementDraft(
@@ -75,10 +80,7 @@ data class MacroSupplementDraft(
     val paused: Boolean,
     /** Whether every line is shown, however many there are. */
     val showsAll: Boolean,
-    /**
-     * The decimal mark the numbers are written with: "1,000" is a thousand where that's a point, and one where it's a comma. A point as the
-     * editor opens.
-     */
+    /** The decimal mark the numbers are written with: "1,000" is a thousand where that's a point, and one where it's a comma. */
     val mark: String,
 )
 
@@ -227,6 +229,16 @@ data class MacroSupplementSave(
     /** As in [MacroAgainRequest]. */
     val action: String,
     val draft: MacroSupplementDraft,
+)
+
+/** Pauses one from the list, or takes it up again. */
+@Serializable
+data class MacroSupplementPause(
+    /** As in [MacroAgainRequest]. */
+    val action: String,
+    val id: String,
+    /** How it should be, and not "the other way": a tap sent twice is done once. */
+    val paused: Boolean,
 )
 
 @Serializable

@@ -55,6 +55,23 @@ extension MacroApp {
         return BridgeJSON.string(receipt)
     }
 
+    /// Pauses a supplement or takes it up again (a `MacroSupplementPause`), as `BridgeJSON` of a `MacroReceipt`: "nothing" for how it is
+    /// already, and "tooLate" for one that's gone. The rest of it stays as it's stored, lines that no save would keep included.
+    public func pauseSupplementJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        let request: MacroSupplementPause = try Self.decode(requestJSON)
+        let id = try Self.recordID(request.id)
+        let receipt = try once(request.action, moment) { _ throws(MacroCoreError) in
+            guard var supplement = try get(Supplement.self, id: id) else { return tooLate(moment) }
+            guard supplement.paused != request.paused else { return nothing(moment) }
+            supplement.paused = request.paused
+            supplement.updatedAt = try later(than: Supplement.self, id: id, moment.now)
+            guard try save([supplement], moment)[id] == .written else { return notSaved([supplement.name], moment) }
+            return tracked(.saved, moment)
+        }
+        return BridgeJSON.string(receipt)
+    }
+
     /// Takes a supplement out of the stack (a `MacroSupplementRemove`), as `BridgeJSON` of a `MacroReceipt`. The doses that were taken stay,
     /// and go on counting on their days: each has its own amounts.
     public func removeSupplementJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
@@ -75,17 +92,19 @@ extension MacroApp {
         func read(_ draft: MacroSupplementDraft, _ stored: Supplement?) throws(MacroCoreError) -> ReadSupplement {
             try ReadSupplement(draft, over: stored, today: moment.today, now: moment.now)
         }
+        let mark = try Self.decimalMark(request.mark)
         switch (request.id, request.draft, request.edit) {
         case (nil, nil, nil):
-            let draft = MacroSupplementDraft(.new(id: UUID(), now: moment.now), isNew: true)
+            let draft = MacroSupplementDraft(.new(id: UUID(), now: moment.now), isNew: true, mark: mark)
             return MacroSupplementEditor(draft, try read(draft, nil))
         case (let id?, nil, nil):
             guard let stored = try get(Supplement.self, id: try Self.recordID(id)) else { return nil }
-            let draft = MacroSupplementDraft(SupplementDraft(stored), isNew: false)
+            let draft = MacroSupplementDraft(SupplementDraft(stored), isNew: false, mark: mark)
             return MacroSupplementEditor(draft, try read(draft, stored))
         case (nil, var draft?, let edit):
             let stored = try get(Supplement.self, id: try Self.recordID(draft.id))
             guard stored != nil || draft.isNew else { return nil }
+            try draft.write(with: mark)
             if let edit { try draft.apply(edit, try read(draft, stored)) }
             let read = try read(draft, stored)
             // What the fields don't show: from when a dose counts.

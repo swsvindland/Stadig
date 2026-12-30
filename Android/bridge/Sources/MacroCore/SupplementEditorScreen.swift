@@ -40,6 +40,9 @@ struct ReadSupplement {
         supplement.facts.unit = typed.unit
         var doses: [Dose] = []
         for dose in typed.doses { doses.append(try Dose(dose, today: today)) }
+        // Without a weekday it's never due, and the sheet they're chosen in has no Done. One that's stored so is opened, to put it right.
+        let never = { (dose: Dose) in dose.days == .weekdays([]) }
+        guard !doses.contains(where: never) || supplement.doses.contains(where: never) else { throw .invalidRequest("A dose is on some weekday") }
         supplement.doses = doses
         supplement.paused = typed.paused
         var unread: Set<Int> = []
@@ -55,18 +58,35 @@ struct ReadSupplement {
 }
 
 extension MacroSupplementDraft {
-    /// The editor as it opens. Its numbers have a point for their mark.
-    init(_ draft: SupplementDraft, isNew: Bool) {
+    /// The editor as it opens, its numbers with the phone's decimal mark.
+    init(_ draft: SupplementDraft, isNew: Bool, mark: Character) {
         let (supplement, facts) = (draft.supplement, draft.supplement.facts)
+        // Two of one id, from a damaged file, couldn't be told apart: the second gets its own.
+        var ids: Set<UUID> = []
+        let doses = supplement.doses.map { ids.insert($0.id).inserted ? $0 : Dose(time: $0.time, count: $0.count, days: $0.days) }
         self.init(
-            id: supplement.id.uuidString, isNew: isNew, name: facts.name, brand: facts.brand ?? "", serving: Self.text(facts.servingCount),
-            unit: facts.unit,
-            lines: draft.lines.map { MacroLineDraft(id: $0.id, name: $0.name, amount: $0.amount.map(Self.text) ?? "", unit: $0.unit) },
-            nextLine: draft.nextLine, doses: supplement.doses.map(MacroDoseDraft.init), paused: supplement.paused, showsAll: false, mark: ".")
+            id: supplement.id.uuidString, isNew: isNew, name: facts.name, brand: facts.brand ?? "",
+            serving: Self.text(facts.servingCount, mark: mark), unit: facts.unit,
+            lines: draft.lines.map { line in
+                MacroLineDraft(id: line.id, name: line.name, amount: line.amount.map { Self.text($0, mark: mark) } ?? "", unit: line.unit)
+            }, nextLine: draft.nextLine, doses: doses.map(MacroDoseDraft.init), paused: supplement.paused, showsAll: false, mark: String(mark))
     }
 
-    /// A label's number to type over, to three decimals as iOS's fields have it.
-    static func text(_ value: Double) -> String { rounded(value, decimals: 0...3) }
+    /// Writes the numbers anew, all of them together, when the phone's decimal mark isn't theirs any more: its language was changed with the
+    /// editor open. "1,000" typed after that would be read as one. What isn't a number stays as it was typed, and goes on holding Save.
+    mutating func write(with mark: Character) throws(MacroCoreError) {
+        let was = try MacroApp.decimalMark(self.mark)
+        guard was != mark else { return }
+        let anew = { (text: String) in TypedNumber.amount(text, decimalMark: was).map { Self.text($0, decimals: 15, mark: mark) } ?? text }
+        serving = anew(serving)
+        for place in lines.indices { lines[place].amount = anew(lines[place].amount) }
+        self.mark = String(mark)
+    }
+
+    /// A label's number to type over, to three decimals as iOS's fields have it, or to as many as there are of what was typed.
+    static func text(_ value: Double, decimals: Int = 3, mark: Character = ".") -> String {
+        String(rounded(value, decimals: 0...decimals).map { $0 == "." ? mark : $0 })
+    }
 
     /// Does what a button of the editor does. Only what it's about changes: the words in the fields are the page's.
     mutating func apply(_ edit: MacroSupplementEdit, _ read: ReadSupplement) throws(MacroCoreError) {

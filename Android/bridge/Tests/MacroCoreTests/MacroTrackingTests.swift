@@ -182,7 +182,7 @@ extension MacroCoreSuites {
                 _ = try HandLog.settle(app)
                 app.beforeRead = { .storage("read again") }
                 let analyses = app.analyses
-                for (_, change, _) in Self.one.reversed() { _ = try change(app, HandLog.now) }
+                for (_, change, _) in Self.one { _ = try change(app, HandLog.now) }
                 let page = try Hand.page(app)
                 #expect(app.analyses == analyses, "nor analysed again while it waits for its answer")
                 #expect(!page.drinks && !page.supplements && !page.mealTiming)
@@ -273,6 +273,9 @@ extension MacroCoreSuites {
             try Hand.change(app, "cutBack", 400, goal: 200)
             #expect(try Hand.change(app, "cutBack", 600, goal: 100, at: HandLog.at(10)).kind == "nothing")
             #expect(try HandSettings.stored(app).caffeineCutBack?.from == 400)
+            // Nor is there a stepper for the limit while one runs, as on the iPhone: the week's own is what holds.
+            #expect(throws: MacroCoreError.self) { try Hand.change(app, "caffeineLimit", 500, at: HandLog.at(10)) }
+            #expect(try HandSettings.stored(app).caffeineLimit == nil)
             #expect(try Hand.change(app, "stopCutBack").kind == "saved" && Hand.change(app, "stopCutBack").kind == "nothing")
             #expect(try HandSettings.stored(app).caffeineCutBack == nil && HandSettings.stored(app).caffeineLimit == nil, "not there yet")
         }

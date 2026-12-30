@@ -67,12 +67,15 @@ struct MacroSupplementRequests: Codable, Equatable {
     var add: MacroSupplementEditorRequest
     var more: MacroSupplementEditorRequest
     var save: MacroSupplementSave
+    var pause: MacroSupplementPause
     var remove: MacroSupplementRemove
 
     static let contractEach = MacroSupplementRequests(
-        open: MacroSupplementEditorRequest(id: contractID(1).uuidString), add: MacroSupplementEditorRequest(),
-        more: MacroSupplementEditorRequest(draft: .contractTyped, edit: MacroSupplementEdit(kind: "more", id: contractID(42).uuidString)),
+        open: MacroSupplementEditorRequest(id: contractID(1).uuidString, mark: ","), add: MacroSupplementEditorRequest(mark: "."),
+        more: MacroSupplementEditorRequest(
+            draft: .contractTyped, edit: MacroSupplementEdit(kind: "more", id: contractID(42).uuidString), mark: "."),
         save: MacroSupplementSave(action: contractAction, draft: .contractTyped),
+        pause: MacroSupplementPause(action: contractAction, id: contractID(2).uuidString, paused: true),
         remove: MacroSupplementRemove(action: contractAction, id: contractID(3).uuidString))
 }
 

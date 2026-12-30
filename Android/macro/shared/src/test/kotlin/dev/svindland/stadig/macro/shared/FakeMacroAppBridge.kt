@@ -649,6 +649,12 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ) = write(save, CallMoment(nowMillis, zoneId))
 
+    override suspend fun pauseSupplement(
+        pause: MacroSupplementPause,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(pause, CallMoment(nowMillis, zoneId))
+
     override suspend fun removeSupplement(
         remove: MacroSupplementRemove,
         nowMillis: Long,

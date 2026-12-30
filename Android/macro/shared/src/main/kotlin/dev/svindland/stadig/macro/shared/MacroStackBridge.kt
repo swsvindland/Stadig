@@ -32,6 +32,13 @@ interface MacroStackBridge {
         zoneId: String,
     ): BridgeResult<MacroReceipt>
 
+    /** Pauses one from the list or takes it up again, and changes nothing else of it. */
+    suspend fun pauseSupplement(
+        pause: MacroSupplementPause,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt>
+
     /** Takes one out of the stack. What was taken of it goes on counting on its days. */
     suspend fun removeSupplement(
         remove: MacroSupplementRemove,
@@ -88,6 +95,16 @@ internal class RealMacroStackBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(save)
             bridgeJson<MacroReceipt>(app.use { it.saveSupplementJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun pauseSupplement(
+        pause: MacroSupplementPause,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroReceipt> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(pause)
+            bridgeJson<MacroReceipt>(app.use { it.pauseSupplementJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun removeSupplement(

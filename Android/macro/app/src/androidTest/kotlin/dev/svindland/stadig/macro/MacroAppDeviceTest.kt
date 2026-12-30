@@ -53,6 +53,7 @@ import dev.svindland.stadig.macro.shared.MacroSupplementDraft
 import dev.svindland.stadig.macro.shared.MacroSupplementEdit
 import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
 import dev.svindland.stadig.macro.shared.MacroSupplementEdits
+import dev.svindland.stadig.macro.shared.MacroSupplementPause
 import dev.svindland.stadig.macro.shared.MacroSupplementRemove
 import dev.svindland.stadig.macro.shared.MacroSupplementSave
 import dev.svindland.stadig.macro.shared.MacroTrackersRequest
@@ -398,9 +399,10 @@ class MacroAppDeviceTest {
                     id: String? = null,
                     draft: MacroSupplementDraft? = null,
                     edit: MacroSupplementEdit? = null,
-                ) = bridge.supplementEditor(MacroSupplementEditorRequest(id, draft, edit), NOW, OSLO).ok().editor
+                    mark: String = ",",
+                ) = bridge.supplementEditor(MacroSupplementEditorRequest(id, draft, edit, mark), NOW, OSLO).ok().editor
 
-                val typed = editor()!!.draft.copy(name = "Vitamin D", brand = "", unit = "tablet", mark = ",")
+                val typed = editor()!!.draft.copy(name = "Vitamin D", brand = "", unit = "tablet")
                 val lined =
                     editor(
                         draft = typed,
@@ -418,6 +420,9 @@ class MacroAppDeviceTest {
                     0.0,
                 )
                 assertTrue(read.canSave)
+                // Its page comes back on a phone that has been set to English meanwhile, and Swift writes the numbers anew for it.
+                val english = editor(draft = read.draft, mark = ".")!!.draft
+                assertEquals("." to "2.5", english.mark to english.lines.last().amount)
                 val saved = bridge.saveSupplement(MacroSupplementSave(newAction(), read.draft), NOW, OSLO).ok()
                 assertEquals(MacroReceipts.SAVED to true, saved.kind to saved.status.supplements)
 
@@ -428,8 +433,8 @@ class MacroAppDeviceTest {
                         .active
                         .single { it.id == read.draft.id }
                 assertEquals("Vitamin D", kept.name)
-                val paused = MacroSupplementSave(newAction(), editor(kept.id)!!.draft.copy(paused = true))
-                assertEquals(MacroReceipts.SAVED, bridge.saveSupplement(paused, NOW, OSLO).ok().kind)
+                val pause = MacroSupplementPause(newAction(), kept.id, paused = true)
+                assertEquals(MacroReceipts.SAVED, bridge.pauseSupplement(pause, NOW, OSLO).ok().kind)
                 assertEquals(
                     listOf(kept.id),
                     bridge
