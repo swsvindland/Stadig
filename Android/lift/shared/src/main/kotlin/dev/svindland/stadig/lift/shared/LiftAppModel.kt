@@ -193,7 +193,7 @@ class LiftAppModel(
     /** Whether Stadig Macro has been read, or is being: before its first reading nothing else asks for one. */
     private var readsMacro = false
 
-    /** That the first screen is on the phone, or won't be waited for any longer. */
+    /** That the first screen is on the phone. */
     private val firstScreen = CompletableDeferred<Unit>()
     private var firstReading: Job? = null
     private val watchingTheFront: Job?
@@ -239,6 +239,9 @@ class LiftAppModel(
         ready(read.value)
         return done
     }
+
+    /** Whether [firstScreenIsDrawn] has been called: not that the wait for it is over, which ends without it too. */
+    val hasFirstScreen: Boolean get() = firstScreen.isCompleted
 
     /** The first screen with something to read is on the phone. Told by the activity, each time one is opened. */
     fun firstScreenIsDrawn() {

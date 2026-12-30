@@ -242,9 +242,12 @@ class FirstRunTest {
         rule.waitUntil(timeoutMillis = 10_000) { !scenario!!.state.isAtLeast(Lifecycle.State.STARTED) }
     }
 
-    /** What Android logs as fully drawn, which `android-start-times` reads. It's also told of a start that ends in a problem, below. */
+    /**
+     * What Android logs as fully drawn, which `android-start-times` reads. It's also told of a start that ends in a problem, below. The model
+     * is told with it: its first reading of Stadig Macro would else come two seconds late at every start.
+     */
     @Test
-    fun androidIsToldWhenThereIsAPageToRead() {
+    fun androidAndTheModelAreToldWhenThereIsAPageToRead() {
         launch("-inMemoryStore")
         waitFor("onboarding.next")
         assertTrue("On setup", isToldDrawn())
@@ -252,6 +255,12 @@ class FirstRunTest {
         launch("-inMemoryStore", "-skipOnboarding")
         waitFor("today.hero")
         assertTrue("On Today", isToldDrawn())
+        val app = context.applicationContext as LiftApplication
+        var heard = false
+        instrumentation.runOnMainSync {
+            heard = app.model(LiftStoreChoice.InMemory, freshLaunch = false).hasFirstScreen
+        }
+        assertTrue("The model hasn't heard of it", heard)
     }
 
     private fun isToldDrawn(): Boolean {

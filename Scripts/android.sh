@@ -853,7 +853,7 @@ android_family() {
   serial=$(android_serial phone) || return 1
   local -a a=($adb -s $serial)
   local api=$($a shell getprop ro.build.version.sdk | tr -d '\r')
-  local tmp failed=0 pid=0 again=0 installing=0 cleaned=0
+  local what="the two apps together" tmp failed=0 pid=0 again=0 installing=0 cleaned=0
   zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
   # `return` would leave only the function that's running, and the rest would go on without the case it was in. At once, too, and not when
   # the command under way has ended: CI gives a run that's cancelled ten seconds.
@@ -897,6 +897,7 @@ family_clean() {
     trap '' INT TERM HUP PIPE
     family_fresh
     $a shell wm size reset
+    $a shell 'setprop log.tag.SharedFiles ""'
     $a shell rm -f /data/local/tmp/stadig-family.json /sdcard/stadig-family.xml
     # An install that was stopped after its last byte ends on the phone all the same, a little later.
     (( installing )) && sleep 3
@@ -922,7 +923,7 @@ family_gone() {
 # Told to stop, by Ctrl-C, `kill` or a terminal that's closed: what's under way ends, and the command with it.
 family_stopped() { # <status>
   trap '' INT TERM HUP PIPE
-  print -u2 "== the two apps together: stopped before the end; removing them"
+  print -u2 "== $what: stopped before the end; removing both apps"
   family_end $$
   family_clean
   exit $1
@@ -1009,6 +1010,8 @@ family_holds() { $a shell "run-as $1 ls no_backup/shared/$2" >/dev/null 2>&1 } #
 family_lacks() { [[ $($a shell "run-as $1 ls no_backup/shared/$2 2>&1") == *"No such file"* ]] } # <package> <path>
 
 family_pid() { $a shell pidof $1 | tr -d '\r' }
+
+family_runs() { [[ -n $(family_pid $1) ]] } # <package>
 
 family_open() { $a shell am start -W -n $lift/.MainActivity "$@" >/dev/null 2>&1; pid=$(family_pid $lift) }
 
@@ -1229,7 +1232,10 @@ family_serves_without_swift() {
     test "$came" = "core/profile.json core/life-modes.json core/calendar.json apps/liftTrack/summary.json apps/liftTrack/scores.json"
   local serving=$(family_libraries $lift)
   family_is "Lift has loaded none of its libraries ($serving)" test "$serving" = 0
-  family_open; sleep 3
+  # Started by Lift's first reading, which waits for the first screen, or two seconds. Then a moment to serve in.
+  $a shell am force-stop $macro
+  family_open
+  family_within 15 family_runs $macro; sleep 1
   local opened=$(family_libraries $lift)
   family_is "and has them once it's open ($opened)" test ${opened/none/0} -gt 0
   serving=$(family_libraries $macro)
@@ -1301,27 +1307,28 @@ android_start_times() {
   [[ $OS == Linux ]] && host_swift=swift
   gradle_run :lift:app:assembleDebug :macro:app:assembleDebug :lift:app:assembleRelease :macro:app:assembleRelease "$@" || return 1
   tools=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
-  local tmp failed=0 pid=0 again=0 installing=0 cleaned=0
-  zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
-  for app in lift macro; do
-    release[$app]=$tmp/$app.apk
-    $tools/apksigner sign --ks ${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore --ks-pass pass:android --key-pass pass:android \
-      --ks-key-alias androiddebugkey --out $release[$app] Android/$app/app/build/outputs/apk/release/app-release-unsigned.apk || { rm -rf $tmp; return 1 }
-  done
-  # As the store of a phone they were restored to.
-  print "== two years of training, on this machine"
-  BIG_BACKUP_DIR=$tmp/years $host_swift test --package-path Packages/LiftEngine --filter writesTwoYearsToMeasureWith >$tmp/said 2>&1 \
-    && [[ -f $tmp/years/two-years.sqlite ]] || { tail -40 $tmp/said; rm -rf $tmp; return 1 }
-  serial=$(android_serial phone) && android_unboxed $serial || { rm -rf $tmp; return 1 }
+  # The phone before the folder, so that whatever is stopped from there on is cleaned up in one way.
+  serial=$(android_serial phone) && android_unboxed $serial || return 1
   local -a a=($adb -s $serial)
   local api=$($a shell getprop ro.build.version.sdk | tr -d '\r')
+  local what="the start times" tmp failed=0 unclean=0 pid=0 again=0 installing=0 cleaned=0
   # As android_family's, which has why.
   setopt localoptions localtraps trapsasync posixtraps
   trap 'family_stopped 130' INT
   trap 'family_stopped 143' TERM
   trap 'family_stopped 129' HUP
   trap '' PIPE
+  zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
   {
+    for app in lift macro; do
+      release[$app]=$tmp/$app.apk
+      $tools/apksigner sign --ks ${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore --ks-pass pass:android --key-pass pass:android \
+        --ks-key-alias androiddebugkey --out $release[$app] Android/$app/app/build/outputs/apk/release/app-release-unsigned.apk || return 1
+    done
+    # As the store of a phone they were restored to.
+    print "== two years of training, on this machine"
+    BIG_BACKUP_DIR=$tmp/years $host_swift test --package-path Packages/LiftEngine --filter writesTwoYearsToMeasureWith >$tmp/said 2>&1 \
+      && [[ -f $tmp/years/two-years.sqlite ]] || { tail -40 $tmp/said; return 1 }
     print "== Stadig Lift's release build, API $api: medians of $starts cold starts, in milliseconds (least to most)"
     printf '%-46s %-22s %-22s %s\n' "" "first frame" "first screen" load
     for kind in new sample years; do
@@ -1330,11 +1337,10 @@ android_start_times() {
     start_filled sample && start_macro && start_readings || (( failed++ ))
     start_memory || (( failed++ ))
   } always {
-    $a shell 'setprop log.tag.SharedFiles ""' >/dev/null 2>&1
-    (( cleaned )) || family_clean || (( failed++ ))
+    (( cleaned )) || family_clean || unclean=1
   }
   (( failed == 0 )) || print -u2 "== $failed of them couldn't be measured"
-  return $(( failed > 0 ))
+  return $(( failed || unclean ))
 }
 
 start_named() { case $1 in new) print "nobody set up" ;; sample) print "the sample lifter" ;; years) print "two years" ;; esac }
@@ -1399,8 +1405,16 @@ start_once() {
   print $frame $screen
 }
 
-# Without Stadig Macro and with it, one start of each in turn, whichever went last going first. Switched off for the person of the phone, no
-# app finds its provider, which is all Lift goes by: as if it weren't installed.
+# Stadig Macro on or off for the person of the phone, and whether it is: on a phone that refused, both rows would measure the same thing and
+# find no difference. Off, no app finds its provider, which is all Lift goes by: as if it weren't installed.
+start_switch() { # with|without
+  local how=enable list=-e
+  [[ $1 == without ]] && how=disable-user list=-d
+  $a shell pm $how --user 0 $macro >/dev/null 2>&1
+  $a shell pm list packages $list --user 0 $macro 2>/dev/null | tr -d '\r' | grep -qx "package:$macro"
+}
+
+# Without Stadig Macro and with it, one start of each in turn, whichever went last going first.
 start_pairs() { # <what>
   local n one which want=tab.today load=$(start_load)
   local -A frames=() screens=() last=()
@@ -1409,7 +1423,7 @@ start_pairs() { # <what>
   [[ $kind == new ]] && want=onboarding.next
   for (( n = 0; n <= starts; n++ )); do
     for which in $( (( n % 2 )) && print with without || print without with ); do
-      if [[ $which == with ]]; then $a shell pm enable --user 0 $macro; else $a shell pm disable-user --user 0 $macro; fi >/dev/null 2>&1
+      start_switch $which || { print "$1, $which Stadig Macro: the phone didn't switch it"; return 1 }
       one=($(start_once)) || { print "$1: Android didn't say when it was drawn"; return 1 }
       if (( n == 0 )); then
         [[ -n $(start_at $want) ]] || { print "$1, $which Stadig Macro: it opened without $want"; return 1 }
@@ -1419,7 +1433,6 @@ start_pairs() { # <what>
     done
     (( n )) && more+=($(( last[with] - last[without] )))
   done
-  $a shell pm enable --user 0 $macro >/dev/null 2>&1
   printf '%-46s %-22s %s\n' "$1" "$(start_median ${=frames[without]})" "$(start_median ${=screens[without]})"
   printf '%-46s %-22s %-22s %s\n' "$1, with Stadig Macro" "$(start_median ${=frames[with]})" "$(start_median ${=screens[with]})" \
     "$load to $(start_load)"

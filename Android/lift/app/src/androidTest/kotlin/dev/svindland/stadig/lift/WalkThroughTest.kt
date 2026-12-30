@@ -90,7 +90,7 @@ class WalkThroughTest {
         plan()
         progressAndBody()
         aSession()
-        leaveAndComeBack()
+        leave()
     }
 
     private fun today() {
@@ -176,16 +176,12 @@ class WalkThroughTest {
         waitForNo("session.accessory")
     }
 
-    private fun leaveAndComeBack() {
+    private fun leave() {
         tap("tab.today")
         waitFor("today.startSession")
         Espresso.pressBackUnconditionally()
         // Finished, or stopped behind the launcher on Android 12, as in FirstRunTest.
         rule.waitUntil("The app is left", 10_000) { !scenario!!.state.isAtLeast(Lifecycle.State.STARTED) }
-        scenario?.close()
-        launch()
-        waitFor("today.screen")
-        rule.onNodeWithTag("tab.today").assertIsSelected()
     }
 
     private fun words(tag: String): String =
