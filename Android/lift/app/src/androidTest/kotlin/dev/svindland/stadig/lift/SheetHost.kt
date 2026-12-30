@@ -396,6 +396,12 @@ internal class SheetHost(
     /** The app looks again how things stand with Health Connect, with nobody away from it: for [tabs] that were given one. */
     fun looks() = rule.runOnUiThread { checkNotNull(rounds).sync.look() }
 
+    /** How things stand with the Health Connect that [tabs] was given, by Swift's word for it; null until it has said. */
+    fun healthStands(): String? =
+        checkNotNull(rounds)
+            .sync.link.value
+            ?.state
+
     /** Does [act] with the activity that's open. */
     fun onActivity(act: (ComponentActivity) -> Unit) {
         checkNotNull(scenario).onActivity { act(it as ComponentActivity) }

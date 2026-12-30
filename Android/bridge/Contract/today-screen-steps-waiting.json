@@ -87,6 +87,7 @@
   "shortOnTime" : [
     30
   ],
+  "stepsPending" : false,
   "stepsWaiting" : "notAllowed",
   "today" : "2026-12-16",
   "week" : [

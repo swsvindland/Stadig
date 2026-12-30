@@ -142,6 +142,7 @@ private val REST_DAY =
         quests = emptyList(),
         steps = null,
         stepsWaiting = null,
+        stepsPending = false,
         declared = emptyList(),
         logged = emptyList(),
         weekQuestions = null,

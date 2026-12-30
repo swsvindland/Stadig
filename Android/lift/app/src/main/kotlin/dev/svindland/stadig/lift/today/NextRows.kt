@@ -77,6 +77,7 @@ internal fun NextRows(
     onRooms: (List<String>) -> Unit,
     steps: OnSteps,
     onLog: (DeclaredView) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rows =
         buildList {
@@ -95,7 +96,7 @@ internal fun NextRows(
             for (logged in screen.logged) add(NextRow("logged ${logged.id}") { LoggedRow(logged) })
         }
     if (rows.isEmpty()) return
-    TightCard(Modifier.testTag("today.next")) {
+    TightCard(modifier.testTag("today.next")) {
         rows.forEachIndexed { index, row ->
             key(row.about) {
                 if (index > 0) CardLine()

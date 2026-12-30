@@ -14,6 +14,8 @@ import dev.svindland.stadig.health.HealthWorkout
 import dev.svindland.stadig.lift.SheetHost
 import dev.svindland.stadig.lift.assertTextsUncut
 import dev.svindland.stadig.lift.drawn
+import dev.svindland.stadig.lift.letADoubleTapPass
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +86,56 @@ class HealthNumbersTest {
         waitForWords("today.stepsWaiting", "Steps aren't allowed for Stadig Lift there.")
     }
 
+    /** Health Connect is being updated, say, as they come back: there are no steps any more, and no reason to give either. */
+    @Test
+    fun withNothingToSayThePageGoesBack() {
+        connected()
+        health.fake.reading = { HealthReading(steps = steps(it)) }
+        today()
+        host.tap("today.steps")
+        host.waitFor("today.stepsCard")
+        health.fake.available = HealthAvailability.MISSING
+        host.looks()
+        host.waitFor("today.stepsPage", shown = false)
+        assertFalse(host.exists("today.steps") || host.exists("today.stepsWaiting"))
+    }
+
+    /** The page is there again after the app's end, before anything has been read. It waits for the first reading, and not once that failed. */
+    @Test
+    fun thePageWaitsForAReadingAndNoLonger() {
+        connected()
+        val comes = CompletableDeferred<Unit>()
+        health.fake.reading = {
+            comes.await()
+            HealthReading(failed = setOf(HealthKind.STEPS))
+        }
+        host.tabs("-todayPage", "steps", first = "today.stepsPage", health = health)
+        host.waitUntil("It's being read") { health.fake.plans.isNotEmpty() }
+        rule.waitForIdle()
+        assertTrue(host.exists("today.stepsPage"))
+        assertFalse(host.exists("today.stepsCard"))
+        comes.complete(Unit)
+        host.waitFor("today.stepsPage", shown = false)
+    }
+
+    /** The first reading lands a moment after the app is opened, with a row far below: nothing moved under the finger that taps Start. */
+    @Test
+    fun startCountsAsTheFirstReadingLands() {
+        connected()
+        val comes = CompletableDeferred<Unit>()
+        health.fake.reading = {
+            comes.await()
+            HealthReading(steps = steps(it))
+        }
+        today()
+        host.waitUntil("It's being read") { health.fake.plans.isNotEmpty() }
+        rule.letADoubleTapPass()
+        comes.complete(Unit)
+        host.waitFor("today.steps")
+        rule.onNodeWithTag("today.startSession").performClick()
+        host.waitFor("session.screen")
+    }
+
     /** What's allowed is read, and the row that opens Steps takes the place of the one with the button. */
     @Test
     fun aSecondTapOnConnectOpensNothing() {
@@ -138,31 +190,27 @@ class HealthNumbersTest {
     @Test
     fun theFooterFollowsTheLink() {
         connected()
-        tape(host)
-        waitForWords(TAPE, "Weight usually comes from Health Connect or Stadig Macro.")
-        host.close()
-
-        for (state in listOf<() -> Unit>({ connected(HealthKind.WEIGHT) }, { health.fake.allowed = emptySet() })) {
-            state()
-            val other = SheetHost(rule)
-            try {
-                tape(other)
-                other.waitUntil("Its own") { "the last weight you enter here." in rule.drawn(TAPE) }
-            } finally {
-                other.close()
-            }
-        }
+        tape("connected", "Weight usually comes from Health Connect or Stadig Macro.")
+        connected(HealthKind.WEIGHT)
+        tape("connected", "the last weight you enter here.")
+        health.fake.allowed = emptySet()
+        tape("notAsked", "the last weight you enter here.")
     }
 
-    /** With the looks at Health Connect behind it. */
-    private fun tape(on: SheetHost) {
-        on.tabs("-seedSampleData", "-tab", "body", first = "body.addMeasurements", health = health)
-        on.waitUntil("It has been looked at") {
-            health.fake.allowed?.isEmpty() != false ||
-                health.fake.plans.isNotEmpty()
+    /** The tape says [words], once Swift has said that things stand so. Before that it says what it does where there's no Health Connect. */
+    private fun tape(
+        stands: String,
+        words: String,
+    ) {
+        val on = SheetHost(rule)
+        try {
+            on.tabs("-seedSampleData", "-tab", "body", first = "body.addMeasurements", health = health)
+            on.waitUntil("It's $stands") { on.healthStands() == stands }
+            on.tap("body.addMeasurements")
+            on.waitUntil(words) { on.exists(TAPE) && words in rule.drawn(TAPE) }
+        } finally {
+            on.close()
         }
-        on.tap("body.addMeasurements")
-        on.waitFor(TAPE)
     }
 
     /** An app that has been taken off the phone has no name there any more. */
@@ -176,8 +224,8 @@ class HealthNumbersTest {
         host.tabs("-tab", "progress", "-history", first = "history.activity", health = health)
         host.waitUntil("Both") { host.count("history.activity") == 2 }
         val rows = (0..1).map { rule.drawn("history.activity", it) }
-        assertTrue("$rows", "Health Connect" in rows[0] && "(" !in rows[0])
-        assertTrue("$rows", "Health Connect (Sample Runner)" in rows[1])
+        assertTrue("$rows", "Health Connect" in rows[0])
+        assertTrue("$rows", "Sample Runner" in rows[1] && "Health Connect" !in rows[1])
     }
 
     private fun run(

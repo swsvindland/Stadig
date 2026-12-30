@@ -58,8 +58,8 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * The steps behind Today's row: today's against the aim, the last seven days, and why the aim is what it is. It reads Today for itself
- * through [model]. Once Today says why there's no aim, there's nothing here, and it goes [onBack] by itself. Until it says either, as in
- * the moment before Health Connect has been read at a launch, it stays.
+ * through [model]. Without an aim there's nothing here, and it goes [onBack] by itself. While one may still come, as in the moment before
+ * Health Connect has been read at a launch, it stays.
  */
 @Composable
 fun StepsPage(
@@ -69,7 +69,7 @@ fun StepsPage(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val screen = state.screen
-    val over = screen != null && screen.steps == null && screen.stepsWaiting != null
+    val over = screen != null && screen.steps == null && !screen.stepsPending
     LaunchedEffect(over) { if (over) onBack() }
     val problem = state.problem != null
     val back: @Composable () -> Unit = { BackBar("today.stepsBack", onBack) }

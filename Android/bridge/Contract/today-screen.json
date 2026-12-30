@@ -196,6 +196,7 @@
     30,
     45
   ],
+  "stepsPending" : false,
   "today" : "2026-10-21",
   "week" : [
     {

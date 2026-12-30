@@ -260,6 +260,7 @@ private fun TodayColumn(
     onSettings: () -> Unit,
     steps: OnSteps,
 ) {
+    val below = Modifier.ignoringSecondTap(screen.placesBelow(), fromTheFirst = false)
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
     Column(
@@ -295,6 +296,7 @@ private fun TodayColumn(
             onRooms = model::answerRecovery,
             steps = steps,
             onLog = { onOpen(TodaySheet.LogActivity(declaredID = it.recurringID, week = null)) },
+            modifier = below,
         )
         screen.weekQuestions?.let { questions ->
             val week = questions.week
@@ -307,30 +309,39 @@ private fun TodayColumn(
                     logOther = { onOpen(TodaySheet.LogActivity(declaredID = null, week = week)) },
                     done = { model.putWeekAway(week) },
                 ),
+                below,
             )
         }
     }
 }
 
 /**
- * What an answer, a reading or a day gone by takes off the page or puts on it, by what it's about: while these are the same, everything is where
- * it was. The hero isn't in it: Start opens the session over the page, and Resume, which takes its place, would open the same.
+ * What an answer or a day gone by takes off the page or puts on it, by what it's about: while these are the same, everything is where it
+ * was. The hero isn't in it: Start opens the session over the page, and Resume, which takes its place, would open the same.
  */
 private fun TodayScreen.places(): List<Any?> =
     listOf(
         banners.map { it.id },
         reentry,
         assessment != null,
-        actions.map { it.id },
         replan != null,
         recovery != null,
-        steps != null,
-        stepsWaiting,
-        quests.map { it.id },
-        declared.map { it.recurringID },
-        logged.map { it.id },
         weekQuestions?.week,
         weekQuestions?.classes,
+    )
+
+/**
+ * What a reading of Health Connect brings as well, in the card of things to do and under it. It lands a moment after each launch, just as
+ * somebody taps Start, and nothing above that card moves for it: so the card and what's under it hold a tap back, and not the page.
+ */
+private fun TodayScreen.placesBelow(): List<Any?> =
+    listOf(
+        actions.map { it.id },
+        quests.map { it.id },
+        steps != null,
+        stepsWaiting,
+        declared.map { it.recurringID },
+        logged.map { it.id },
     )
 
 /** Today couldn't be read: what's here is from before, if anything is. */

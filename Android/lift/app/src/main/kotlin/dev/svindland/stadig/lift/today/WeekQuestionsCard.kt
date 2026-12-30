@@ -54,11 +54,12 @@ internal class WeekAnswers(
 internal fun WeekQuestionsCard(
     questions: WeekQuestionsView,
     answers: WeekAnswers,
+    modifier: Modifier = Modifier,
 ) {
     val strings = strings()
     val locale = textLocale()
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .testTag("today.week")
             .inkCard()

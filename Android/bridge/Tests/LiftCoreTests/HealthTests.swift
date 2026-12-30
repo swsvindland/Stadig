@@ -454,6 +454,31 @@ extension LiftCoreSuites {
             }
         }
 
+        /// A page of the steps that has neither them nor a reason waits only while there may be either.
+        @Test func whetherTheStepsMayStillCome() throws {
+            let phone = try Self.setUp()
+            func pending() throws -> Bool { try phone.today().stepsPending }
+            #expect(try pending(), "nobody has looked")
+            try phone.ask()
+            #expect(try pending(), "they're being read")
+            let before = try phone.ask().status.revision
+            // It couldn't be read, and that's news too: the page has to hear that nothing comes.
+            #expect(try phone.read { $0.failed = ["steps"] }.revision > before)
+            #expect(try !pending() && phone.today().stepsWaiting == nil)
+            try phone.read { $0.steps = Self.steps(5_000, days: 30) }
+            #expect(try !pending() && phone.today().steps != nil)
+            for (availability, granted) in [("missing", nil), ("unavailable", [Kind]?.none)] {
+                try phone.ask(availability: availability, granted: granted)
+                #expect(try !pending() && phone.today().steps == nil && phone.today().stepsWaiting == nil, "\(availability)")
+            }
+            // Where there's a reason nothing is waited for, whether it's read again or not.
+            try phone.ask("asked", granted: [.weight])
+            #expect(try !pending())
+            let other = try Self.setUp()
+            try other.ask(availability: nil, granted: nil)
+            #expect(try !other.today().stepsPending, "Health Connect didn't answer")
+        }
+
         /// Nothing has been read, and what Today says of the steps is another thing all the same: it has to be asked for again.
         @Test func anotherWaitMovesTheRevision() throws {
             let phone = try Self.setUp()

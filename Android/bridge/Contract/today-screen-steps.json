@@ -132,6 +132,7 @@
       }
     ]
   },
+  "stepsPending" : false,
   "today" : "2026-12-16",
   "week" : [
     {

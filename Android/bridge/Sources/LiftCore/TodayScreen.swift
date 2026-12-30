@@ -50,6 +50,9 @@ struct TodayScreen: Codable, Equatable {
     var steps: StepsView?
     /// Why there's none, where there's something to say of it: a `StepsWaiting`.
     var stepsWaiting: String?
+    /// Whether they may still come: Health Connect hasn't been looked at since the app was opened, or what was asked for isn't in. With
+    /// neither them nor a reason, and nothing to come, there's nothing for a page of theirs to show.
+    var stepsPending: Bool
     /// Outside the gym: the classes declared for today, then what else is logged today.
     var declared: [DeclaredView]
     var logged: [LoggedView]
@@ -273,7 +276,7 @@ extension TodayScreen {
     /// Today for `state` at `moment`: the week from the sessions and the training days, the rows from the analysis, and, with a
     /// block, the plan the snapshot makes for it, fitted to `minutes` when one is picked. With a session in progress (`live`) it
     /// is that, not a plan, as iOS's hero shows it.
-    init(_ state: LiftApp.ReadState, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?, stepsWaiting: StepsWaiting?) {
+    init(_ state: LiftApp.ReadState, moment: LiftApp.Moment, minutes: Int?, live: LiveSession?, stepsWaiting: StepsWaiting?, stepsPending: Bool) {
         let analysis = state.analysis
         let next = analysis?.next
         // A session in progress is what Today shows, planned for or not: iOS plans nothing while one runs.
@@ -294,7 +297,7 @@ extension TodayScreen {
                 ? RecoveryQuestionView(popUp: analysis != nil && live == nil) : nil,
             quests: quests.map { QuestView($0, moved: false) }
                 + TodayRows.moved(plan: plan, dayQuests: quests).map { QuestView($0, moved: true) },
-            steps: analysis?.steps.map(StepsView.init), stepsWaiting: stepsWaiting?.rawValue,
+            steps: analysis?.steps.map(StepsView.init), stepsWaiting: stepsWaiting?.rawValue, stepsPending: stepsPending,
             declared: outside.declared.map(DeclaredView.init), logged: outside.others.map(LoggedView.init),
             weekQuestions: analysis?.week.map(WeekQuestionsView.init))
         if let plan, let next, let analysis, let catalog = state.snapshot?.catalog {
