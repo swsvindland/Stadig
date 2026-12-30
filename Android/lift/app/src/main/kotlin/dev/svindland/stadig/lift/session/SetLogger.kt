@@ -298,7 +298,7 @@ private fun StrengthControls(
         rating: Rating?,
         reps: Int? = null,
     ) = send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
-    AnsweredDock(refused, answers = { WhatLogsIt(logger) { log(it) } }) {
+    AnsweredDock(refused, answers = { WhatLogsIt(logger) { log(it) } }, rows = logger.parts?.parts?.size ?: 0) {
         LoggerHeader(logger)
         LoadAndReps(
             load = logger.load,

@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.content.Intent
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -34,6 +35,9 @@ class SessionSheetsTest {
 
     @get:Rule
     val rule = createEmptyComposeRule()
+
+    @get:Rule
+    val sizes = WindowSizes()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -379,6 +383,68 @@ class SessionSheetsTest {
         // Scrolled into the page's own part of the screen: the rest's dock covers the rest.
         rule.onAllNodesWithTag("session.loggedSet")[0].performScrollTo().performClick()
         waitFor("editSet.save")
+    }
+
+    /**
+     * A correction has the dock's bursts too, and is only as tall as what's in it: with the fourth "Add a burst" gives its place to what takes
+     * one off, and without it what stands over the bursts comes down. The second of two taps does nothing to what came.
+     */
+    @Test
+    fun twoTapsAddOrTakeOneBurstInACorrection() {
+        val wrong = mutableListOf<String>()
+        for ((width, height) in listOf(320 to 640, 411 to 914)) {
+            sizes.resize(width, height)
+            correctTheRestPauseSet()
+            val three = numbers()
+            val four = three + ("editSet.part.4" to rule.drawn("editSet.part.3"))
+            twoTaps("editSet.addBurst", Offset(0.9f, 0.5f)) { exists("editSet.part.4") }
+            if (numbers() != four) wrong += "$width by $height: ${numbers()} for $four"
+            if (!exists("editSet.part.4")) click("editSet.addBurst")
+            waitFor("editSet.part.4")
+            twoTaps("editSet.removeBurst", Offset(0.5f, 0.5f)) { !exists("editSet.part.4") }
+            if (numbers() != three) wrong += "$width by $height: ${numbers()} for $three"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    private fun correctTheRestPauseSet() {
+        scenario?.close()
+        launch("-sessionAt", "rest-pause")
+        waitFor("session.exerciseName")
+        val styled = words("session.exerciseName")
+        click("logger.ratingOrange")
+        waitFor("rest.clock")
+        rule.letADoubleTapPass()
+        // It was the exercise's last, and the next is in front.
+        val row = (0 until count("session.exercise")).first { words("session.exercise", it).startsWith(styled) }
+        rule.onAllNodesWithTag("session.exercise")[row].performScrollTo().performClick()
+        waitFor("session.loggedSet")
+        rule.onAllNodesWithTag("session.loggedSet")[count("session.loggedSet") - 1].performScrollTo().performClick()
+        waitFor("editSet.addBurst")
+        rule.waitToStandStill("editSet.addBurst")
+    }
+
+    /** The set's reps and those of its bursts, as the correction has them. */
+    private fun numbers(): Map<String, String> =
+        (listOf("editSet.reps.entry") + (1..4).map { "editSet.part.$it" })
+            .filter(::exists)
+            .associateWith { rule.drawn(it) }
+
+    /** As the dock's: the app answers one after the other, and with an answer about the weight the second has had its own. */
+    private fun twoTaps(
+        tag: String,
+        at: Offset,
+        answered: () -> Boolean,
+    ) {
+        rule.onNodeWithTag(tag).performScrollTo()
+        rule.doubleTapInPlace(tag, within = "editSet.sheet", at = at) {
+            Thread.sleep(100)
+            answered()
+        }
+        val load = rule.drawn("editSet.load.entry")
+        rule.onNodeWithTag("editSet.load.plus").performScrollTo()
+        click("editSet.load.plus")
+        rule.waitUntil("Both are answered", timeoutMillis = 10_000) { rule.drawn("editSet.load.entry") != load }
     }
 
     @Test
