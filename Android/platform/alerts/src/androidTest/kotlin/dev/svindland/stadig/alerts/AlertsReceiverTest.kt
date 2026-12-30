@@ -1,5 +1,6 @@
 package dev.svindland.stadig.alerts
 
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,12 +27,19 @@ class AlertsReceiverTest {
         }
     }
 
+    private inner class RestartsAndExactAlarms : Restarts() {
+        override fun onExactAlarms(context: Context) {
+            told += "exact"
+        }
+    }
+
     private val restarts = listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
     private val times = listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
+    private val allowed = AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
     private val others = listOf(Intent.ACTION_DATE_CHANGED, null)
 
     private fun send(receiver: AlertsReceiver) =
-        (restarts + times + others).forEach { receiver.onReceive(context, Intent(it)) }
+        (restarts + times + allowed + others).forEach { receiver.onReceive(context, Intent(it)) }
 
     @Test
     fun aRestartAndAnUpdateAreToldAndNothingElse() {
@@ -43,5 +51,11 @@ class AlertsReceiverTest {
     fun aNewClockAndZoneAreToldToOneThatListens() {
         send(RestartsAndTimes())
         assertEquals(listOf("restart", "restart", "time", "time"), told)
+    }
+
+    @Test
+    fun exactAlarmsTurnedOnIsToldToOneThatListens() {
+        send(RestartsAndExactAlarms())
+        assertEquals(listOf("restart", "restart", "exact"), told)
     }
 }

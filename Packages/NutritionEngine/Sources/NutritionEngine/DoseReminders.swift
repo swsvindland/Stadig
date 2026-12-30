@@ -14,9 +14,7 @@ public struct DoseReminder: Hashable, Sendable, Identifiable {
     public var doses: [DueDose]
 
     /// "dose-2026-12-29-morning". A phone finds what an earlier version of the app asked for by it, so it's never spelled another way.
-    public var id: String { Self.id(day, time) }
-
-    fileprivate static func id(_ day: Day, _ time: DoseTime) -> String { "\(idPrefix)\(day.iso)-\(time.rawValue)" }
+    public var id: String { "\(Self.idPrefix)\(day.iso)-\(time.rawValue)" }
 
     /// "Morning supplements".
     public var title: String { "\(time.label) supplements" }
@@ -40,26 +38,20 @@ public enum DoseReminders {
         tracks: Bool, settings: MacroSettings, today: Day, now: Date, timeZone: TimeZone, doses: (Day) -> [DueDose]
     ) -> [DoseReminder] {
         guard tracks, settings.remindsOfDoses else { return [] }
-        var wanted: [DoseReminder] = []
-        for offset in 0..<3 {
-            let day = today.adding(days: offset)
-            let due = doses(day)
-            for time in DoseTime.allCases {
-                let open = due.filter { $0.dose.time == time && $0.open }
-                guard !open.isEmpty else { continue }
-                let date = day.at(minutes: settings.minutes(time), timeZone: timeZone)
-                guard date > now else { continue }
-                wanted.append(DoseReminder(day: day, time: time, date: date, doses: open))
-            }
-        }
+        let days = (0..<3).map { today.adding(days: $0) }
         // The person's own times needn't be in the order of the day's parts.
-        return wanted.sorted { ($0.date, $0.time) < ($1.date, $1.time) }
+        return days.flatMap { open(on: $0, settings: settings, timeZone: timeZone, doses: doses($0)) }.filter { $0.date > now }
+            .sorted { ($0.date, $0.time) < ($1.date, $1.time) }
     }
 
-    /// The ids of a day's reminders that have a dose open still, whether or not their time has come and whoever wants them: a reminder that's
-    /// been shown stays while its own is one of these. `doses` are the day's.
-    public static func open(on day: Day, doses: [DueDose]) -> [String] {
-        DoseTime.allCases.filter { time in doses.contains { $0.dose.time == time && $0.open } }.map { DoseReminder.id(day, $0) }
+    /// A day's reminders with what's open in each still, whether or not their time has come and whoever wants them: one that's been shown
+    /// stays while it's among these, and one that's given late is given as it is here, without what's been taken since. `doses` are the day's.
+    public static func open(on day: Day, settings: MacroSettings, timeZone: TimeZone, doses: [DueDose]) -> [DoseReminder] {
+        DoseTime.allCases.compactMap { time in
+            let open = doses.filter { $0.dose.time == time && $0.open }
+            guard !open.isEmpty else { return nil }
+            return DoseReminder(day: day, time: time, date: day.at(minutes: settings.minutes(time), timeZone: timeZone), doses: open)
+        }
     }
 
     /// Until when a time of day's reminder is worth giving on a phone that's late with it, one that was off, in minutes past its day's midnight:

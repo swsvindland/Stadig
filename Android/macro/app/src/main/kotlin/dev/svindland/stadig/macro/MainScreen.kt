@@ -76,6 +76,8 @@ import dev.svindland.stadig.macro.shared.MacroQuickAddViewModel
 import dev.svindland.stadig.macro.shared.MacroStartPlanViewModel
 import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
 import dev.svindland.stadig.macro.shared.MacroTodayViewModel
+import dev.svindland.stadig.macro.shared.MacroWayIn
+import dev.svindland.stadig.macro.shared.MacroWaysIn
 import dev.svindland.stadig.macro.shared.MacroWeekAnswersViewModel
 import dev.svindland.stadig.macro.shared.MacroWeighInViewModel
 import dev.svindland.stadig.macro.shared.loggerTime
@@ -102,7 +104,8 @@ private val AT_ONCE =
  * The stores are the activity's, by the text of each entry's key: the same key on two tabs would have one between them, which goes when
  * either tab's page does. A page that can be opened from two tabs needs a `contentKey` with the tab in it.
  *
- * [onPlanShows] is told whether it's the Plan tab's own page that's shown.
+ * [onPlanShows] is told whether it's the Plan tab's own page that's shown. What the app was opened for from outside it ([waysIn]) is done here,
+ * over whichever page it was left on.
  */
 @Composable
 fun MainScreen(
@@ -112,6 +115,7 @@ fun MainScreen(
     lastTab: LastTab,
     onPlanShows: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    waysIn: MacroWaysIn? = null,
 ) {
     // The activity's own, and not its page's entry's: it hears of the tab being left, and of the app being away, with no page there.
     val log = model.sinceTheErase { MacroLogViewModel(model, createSavedStateHandle()) }
@@ -134,6 +138,14 @@ fun MainScreen(
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
     SideEffect { onPlanShows(planShows) }
+    LaunchedEffect(waysIn, tabs) {
+        waysIn?.each { wayIn ->
+            when (wayIn) {
+                // iOS has both on Today, the day's supplements on one card and the fast on another. Neither card is here yet.
+                MacroWayIn.SUPPLEMENTS, MacroWayIn.TODAY -> tabs.showToday()
+            }
+        }
+    }
     TellOfTimeAway(log, clock)
     OpenOnTheDayAsked(model, log, arguments)
     OpenTheSheetAsked(model, sheets, arguments) { sheet ->

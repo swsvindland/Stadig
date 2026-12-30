@@ -49,6 +49,15 @@ data class LaunchArguments(
     /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
     val logHour: Int?,
 ) {
+    /**
+     * Whether what shows outside the window goes by this launch: the person's own, or one that asks for reminders (`-reminders`,
+     * `-remindersAt`). A made-up person's supplements would else ring on the phone days later.
+     */
+    val tellsOutside: Boolean
+        get() =
+            seed.let { it != null && (it.reminders || it.remindersAt != null) } ||
+                (!inMemoryStore && !skipOnboarding && seed == null)
+
     companion object {
         val NONE =
             LaunchArguments(

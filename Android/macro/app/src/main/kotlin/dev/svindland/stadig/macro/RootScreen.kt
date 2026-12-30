@@ -51,6 +51,7 @@ import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
+import dev.svindland.stadig.macro.shared.MacroWaysIn
 import dev.svindland.stadig.macro.shared.ReceiptMoments
 import dev.svindland.stadig.macro.shared.ReceiptText
 import dev.svindland.stadig.swift.BridgeProblem
@@ -65,7 +66,7 @@ internal val MAX_CONTENT_WIDTH = 560.dp
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never setup laid over it); a person who hasn't set up gets setup, and one who has gets the
- * main screen, which goes by [clock] for how long the app has been away. Test tags are exposed as resource ids here, for UI
+ * main screen, which goes by [clock] for how long the app has been away and follows [waysIn]. Test tags are exposed as resource ids here, for UI
  * automation.
  */
 @Composable
@@ -74,10 +75,11 @@ fun RootScreen(
     arguments: LaunchArguments,
     lastTab: LastTab = LastTab.NONE,
     clock: () -> Long = System::currentTimeMillis,
+    waysIn: MacroWaysIn? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state, lastTab, clock)
+        RootContent(model, arguments, state, lastTab, clock, waysIn)
     }
 }
 
@@ -92,6 +94,7 @@ private fun RootContent(
     state: MacroAppState,
     lastTab: LastTab,
     clock: () -> Long,
+    waysIn: MacroWaysIn?,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
     val news by model.news.collectAsStateWithLifecycle()
@@ -107,7 +110,7 @@ private fun RootContent(
             .semantics { testTagsAsResourceId = true },
     ) {
         CompositionLocalProvider(LocalRoomForTheField provides room) {
-            Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+            Page(model, arguments, state, lastTab, clock, waysIn, onPlanShows = { planShows = it })
         }
     }
 }
@@ -120,6 +123,7 @@ private fun Page(
     state: MacroAppState,
     lastTab: LastTab,
     clock: () -> Long,
+    waysIn: MacroWaysIn?,
     onPlanShows: (Boolean) -> Unit,
 ) {
     when (state) {
@@ -137,10 +141,12 @@ private fun Page(
             // as setup gives way, and never as the app opens.
             Box(Modifier.fillMaxSize().ignoringSecondTap(onboarded, fromTheFirst = false)) {
                 if (onboarded) {
-                    MainScreen(model, arguments, clock, lastTab, onPlanShows)
+                    MainScreen(model, arguments, clock, lastTab, onPlanShows, waysIn = waysIn)
                 } else {
                     // Setup ends on Today, wherever the app was left before.
                     LaunchedEffect(lastTab) { lastTab.forget() }
+                    // Nothing is left to follow once it's done.
+                    LaunchedEffect(waysIn) { waysIn?.each {} }
                     Setup(model, arguments)
                 }
             }

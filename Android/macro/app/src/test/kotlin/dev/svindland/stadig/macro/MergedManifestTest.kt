@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -72,6 +73,58 @@ class MergedManifestTest {
         assertEquals(listOf("dev.svindland.stadig.lift"), seen.map { it.android("name") })
     }
 
+    /** Each is asked of somebody or read by them in the store, so a library's line can't add one unseen. */
+    @Test
+    fun whatTheAppAsksForIsNamedHere() {
+        assertEquals(
+            listOf(
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.SCHEDULE_EXACT_ALARM",
+                OTHERS,
+                OWN_RECEIVERS,
+            ),
+            all("uses-permission").map { it.android("name").orEmpty() }.sorted(),
+        )
+    }
+
+    /**
+     * What Android tells a reminder's alarm of. An alarm that an older version set comes to the receiver by its name, so neither is called
+     * anything else.
+     */
+    @Test
+    fun theRemindersComeBackAfterARestart() {
+        val receivers =
+            all(
+                "receiver",
+            ).filter { it.android("name").orEmpty().startsWith("dev.svindland.stadig.macro.") }
+        assertEquals(
+            mapOf(
+                "dev.svindland.stadig.macro.outside.ReminderReceiver" to emptyList(),
+                "dev.svindland.stadig.macro.outside.MacroAlertsReceiver" to
+                    listOf(
+                        "android.intent.action.BOOT_COMPLETED",
+                        "android.intent.action.MY_PACKAGE_REPLACED",
+                        "android.intent.action.TIME_SET",
+                        "android.intent.action.TIMEZONE_CHANGED",
+                        "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+                    ),
+            ),
+            receivers.associate { receiver ->
+                val actions = receiver.getElementsByTagName("action")
+                receiver.android("name") to List(actions.length) { (actions.item(it) as Element).android("name") }
+            },
+        )
+    }
+
+    /** A tap on a reminder is told to the app that's open. Another of it over the first would have its own page, and the same records. */
+    @Test
+    fun thereIsOneOfTheApp() {
+        val main = all("activity").single { it.android("name") == "dev.svindland.stadig.macro.MainActivity" }
+        // singleTop, as the merged manifest has it.
+        assertTrue(main.android("launchMode"), main.android("launchMode") in listOf("1", "singleTop"))
+    }
+
     /** All that lays the page out another way. Made again for one of these, the app would lose the phone's keyboard. */
     @Test
     fun anotherScreenDoesntMakeTheAppAgain() {
@@ -97,6 +150,9 @@ class MergedManifestTest {
         const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
         const val PROFILES = "androidx.profileinstaller.ProfileInstallReceiver"
         const val OWN = "dev.svindland.stadig.macro.permission.READ_SHARED"
+
+        /** androidx.core's, for receivers that only the app itself can reach. */
+        const val OWN_RECEIVERS = "dev.svindland.stadig.macro.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         const val OTHERS = "dev.svindland.stadig.lift.permission.READ_SHARED"
     }
 }

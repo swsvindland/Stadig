@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- A supplement's reminder and a fast's hours are notifications, and an alarm for the next of them. Exact alarms are the person's to
+         allow (SCHEDULE_EXACT_ALARM); without it one comes a little late. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- A restart of the phone clears the alarm. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Stadig Lift's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
          named here. -->
     <uses-permission android:name="dev.svindland.stadig.lift.permission.READ_SHARED" />
@@ -25,10 +33,12 @@
              all of it out again. Made again for a turn it lost the phone's keyboard, which goes full screen on its side while no field has the
              focus yet, finds no text there and hides, after the new field has asked for it. Another language or the night still has it made
              again. -->
+        <!-- singleTop: a tap on a reminder is told to the app that's open (MainActivity.onNewIntent). -->
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|touchscreen|colorMode|keyboard|keyboardHidden|navigation"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!-- A desktop's window, as it opens, with no least size, as Stadig Lift's. -->
             <layout
@@ -39,6 +49,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".outside.ReminderReceiver"
+            android:exported="false" />
+        <!-- What says that an alarm is gone, or that it's for another moment now. All of them are Android's own, so nobody else can send one. -->
+        <receiver
+            android:name=".outside.MacroAlertsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

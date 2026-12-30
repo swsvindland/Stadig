@@ -2,7 +2,9 @@ package dev.svindland.stadig.macro
 
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaunchArgumentsTest {
@@ -23,6 +25,28 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(log = "search", logHour = 15), debug("-log", "search", "-logHour", "15"))
         assertEquals(none, debug("-logHour", "24"))
         assertEquals(none.copy(sheet = "phase", miniCutLength = true), debug("-sheet", "phase", "-miniCutLength"))
+    }
+
+    /** A reminder of a made-up person's supplements would come on this phone, days after somebody looked at a page. */
+    @Test
+    fun onlyThePersonsOwnLaunchTellsOutside() {
+        for (own in listOf(debug(), debug("-tab", "log"), debug("-locale", "nb-NO"), LaunchArguments.NONE)) {
+            assertTrue("$own", own.tellsOutside)
+        }
+        for (other in listOf(
+            "-inMemoryStore",
+            "-uiTesting",
+            "-seedSampleData",
+            "-skipOnboarding",
+            "-seedSupplements",
+            "-seedFast",
+        )) {
+            assertFalse(other, debug(other).tellsOutside)
+            assertTrue(other, debug(other, "-reminders").tellsOutside)
+            assertTrue(other, debug(other, "-remindersAt", "2").tellsOutside)
+        }
+        // Not a number of minutes, so nothing was asked for.
+        assertFalse(debug("-uiTesting", "-remindersAt", "soon").tellsOutside)
     }
 
     @Test

@@ -98,15 +98,16 @@ extension MacroCoreSuites {
             let app = try Self.app()
             let reminders = try Hand.page(app).reminders
             #expect(reminders.doses.first?.id == "dose-2026-12-14-midday" && reminders.doses.count == 11)
-            #expect(reminders.open.contains("dose-2026-12-14-morning"), "it's in the shade, with its dose open")
+            #expect(reminders.open.map(\.id).contains("dose-2026-12-14-morning"), "it's in the shade, with its dose open")
             #expect(try Hand.page(app, at: HandLog.at(8)).reminders.doses.count == 11, "nor one whose time is now")
         }
 
         @Test func offThereAreNone() throws {
             let off = try Hand.page(try Self.app { $0.supplementReminders = nil }, at: Self.seven).reminders
             #expect(off.doses.isEmpty && off.open.count == 8, "off until they're turned on, and one that was given stays")
+            #expect(!off.saysDoses, "and what's late isn't given any more")
             let untracked = try Hand.page(try Self.app { $0.tracksSupplements = false }, at: Self.seven).reminders
-            #expect(untracked.doses.isEmpty && untracked.open.isEmpty)
+            #expect(untracked.doses.isEmpty && untracked.open.isEmpty && !untracked.saysDoses)
             var paused = Self.vitaminD
             paused.paused = true
             let one = try Hand.page(try Self.app([Self.fishOil, paused]), at: Self.seven).reminders
@@ -117,7 +118,7 @@ extension MacroCoreSuites {
         @Test func aMarkedDoseLeavesOpen() throws {
             let app = try Self.app()
             let yesterday = HandLog.yesterday
-            func open() throws -> [String] { try Hand.page(app, at: Self.seven).reminders.open }
+            func open() throws -> [String] { try Hand.page(app, at: Self.seven).reminders.open.map(\.id) }
             #expect(
                 try open() == [yesterday, HandLog.today].flatMap { day in ["morning", "midday", "evening", "bedtime"].map { "dose-\(day)-\($0)" } })
             _ = try HandTrackers.mark(app, HandTrackers.ids(Self.fishOil, 0), at: Self.seven)
@@ -127,11 +128,25 @@ extension MacroCoreSuites {
             #expect(try Hand.page(app, at: Self.seven).reminders.doses.first?.time == "midday")
         }
 
+        /// Given late, a reminder has what's open then: nobody is told to take what they've taken.
+        @Test func openHasWhatsStillOpen() throws {
+            var both = Self.vitaminD
+            both.doses.append(Dose(time: .morning, count: 1))
+            let app = try Self.app([Self.fishOil, both])
+            let ahead = try Hand.page(app, at: Self.seven).reminders
+            let today = ahead.open.filter { $0.day == HandLog.today }
+            #expect(today == Array(ahead.doses.prefix(4)) && ahead.saysDoses, "the same reminder, before its time and after")
+            let late = HandLog.at(8, 20)
+            _ = try HandTrackers.mark(app, HandTrackers.ids(Self.fishOil, 0), at: late)
+            let morning = try #require(try Hand.page(app, at: late).reminders.open.first { $0.id == "dose-2026-12-14-morning" })
+            #expect(morning.doses == [Self.dose(both, 2, 1, "tablet")] && morning.minutes == 480 && morning.untilMinutes == 750)
+        }
+
         @Test func skippedIsMarked() throws {
             let app = try Self.app()
             _ = try HandTrackers.mark(app, HandTrackers.ids(Self.fishOil, 0), "skipped", at: Self.seven)
             let reminders = try Hand.page(app, at: Self.seven).reminders
-            #expect(!reminders.open.contains("dose-2026-12-14-morning") && reminders.doses.first?.id == "dose-2026-12-14-midday")
+            #expect(!reminders.open.map(\.id).contains("dose-2026-12-14-morning") && reminders.doses.first?.id == "dose-2026-12-14-midday")
         }
 
         /// "Taken" on last night's reminder, at twenty past midnight: it's the time of day's "Take all", of what the reminder named.
@@ -143,7 +158,7 @@ extension MacroCoreSuites {
                 app, given.doses.map { MacroDoseID(supplement: $0.supplement, dose: $0.dose) }, time: given.time, on: given.day, at: late)
             #expect(taken.kind == "saved")
             #expect(try HandTrackers.logs(app).map(\.day) == [HandTrackers.today] && HandTrackers.logs(app).map(\.count) == [0.5])
-            #expect(try !Hand.page(app, at: late).reminders.open.contains(given.id))
+            #expect(try !Hand.page(app, at: late).reminders.open.map(\.id).contains(given.id))
         }
 
         // MARK: The fast
@@ -155,6 +170,7 @@ extension MacroCoreSuites {
             // One that came with a backup, and meal timing off.
             let off = try Hand.page(try Self.app(fasts: [Self.fast()]) { $0.tracksMealTiming = false })
             #expect(off.fast == nil && off.reminders.fast.isEmpty && off.widgets.fast.isEmpty && !off.widgets.tracksMealTiming)
+            #expect(!off.reminders.saysFast)
         }
 
         @Test func aFastsHours() throws {
@@ -181,6 +197,7 @@ extension MacroCoreSuites {
         @Test func alertsOffKeepsTheNotice() throws {
             let outside = try Hand.page(try Self.app(fasts: [Self.fast()]) { $0.fastAlerts = false })
             #expect(outside.fast != nil && outside.reminders.fast.isEmpty && !outside.reminders.doses.isEmpty)
+            #expect(!outside.reminders.saysFast && outside.reminders.saysDoses, "each has its own")
         }
 
         @Test func aMealForLaterIsTheEnd() throws {
@@ -363,14 +380,15 @@ extension MacroCoreSuites {
             let tomorrow = HandTrackers.day(-1)
             #expect(home.widgets.today.day == HandLog.today && away.widgets.today.day == tomorrow)
             #expect(home.widgets.today.readings[0].eaten == 300 && away.widgets.today.readings[0].eaten == 0, "the eggs are Monday's")
-            #expect(away.reminders.doses.first?.id == "dose-\(tomorrow)-morning" && away.reminders.open.contains("dose-\(HandLog.today)-morning"))
+            #expect(away.reminders.doses.first?.id == "dose-\(tomorrow)-morning")
+            #expect(away.reminders.open.map(\.id).contains("dose-\(HandLog.today)-morning"))
             #expect(away.reminders.fast == home.reminders.fast && away.fast?.overMillis == home.fast?.overMillis, "and a fast's hours are the same")
         }
 
         @Test func beforeSetupIsEmpty() throws {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             let outside = try Hand.page(app)
-            #expect(outside.reminders == MacroReminders(doses: [], fast: [], open: []) && outside.fast == nil)
+            #expect(outside.reminders == .empty && outside.fast == nil)
             #expect(outside.widgets.fast.isEmpty && !outside.widgets.tracksMealTiming)
             let nothing = MacroLeftReading(
                 kind: "eaten", kcal: 0, eaten: 0, counted: "eaten", macros: [MacroLeftMacro(key: "protein", kind: "eaten", grams: 0)], weighed: false)

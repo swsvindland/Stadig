@@ -487,7 +487,7 @@ class MacroAppDeviceTest {
                 val before = outside()
                 val evening = before.reminders.doses.first()
                 assertEquals(TODAY to MacroDoseTimes.EVENING, evening.day to evening.time)
-                assertTrue(evening.id in before.reminders.open)
+                assertEquals(evening, before.reminders.open.single { it.id == evening.id })
                 assertEquals(null to TODAY, before.fast to before.widgets.today.day)
                 assertEquals(listOf(MacroFastReadingKinds.SINCE), before.widgets.fast.map { it.kind })
 
@@ -496,7 +496,7 @@ class MacroAppDeviceTest {
                 assertEquals(MacroReceipts.SAVED, bridge.markDoses(taken, NOW, OSLO).ok().kind)
                 assertTrue(
                     outside().reminders.let {
-                        evening.id !in it.open &&
+                        evening !in it.open &&
                             evening.id !in it.doses.map { dose -> dose.id }
                     },
                 )
