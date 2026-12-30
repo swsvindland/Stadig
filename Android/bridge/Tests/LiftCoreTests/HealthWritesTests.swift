@@ -435,6 +435,126 @@ extension LiftCoreSuites {
             #expect(try Self.ask(phone).isEmpty, "what was done meanwhile isn't Health Connect's")
         }
 
+        // MARK: After the app was closed
+
+        static func waitingFile(_ folder: URL) -> URL { folder.appending(path: "health-writes.json") }
+
+        /// What's in the file, as it's on disk: nil when it isn't there.
+        static func onDisk(_ folder: URL) throws -> [[String: String]]? {
+            guard FileManager.default.fileExists(atPath: waitingFile(folder).path) else { return nil }
+            return try JSONDecoder().decode([[String: String]].self, from: Data(contentsOf: waitingFile(folder)))
+        }
+
+        static func numbered(_ write: HealthWrite, _ number: Int) -> HealthWrite {
+            var write = write
+            write.number = number
+            return write
+        }
+
+        /// The next process, with what Kotlin kept of the choice.
+        static func reopened(_ phone: Phone, in folder: URL, at seconds: Int) throws -> Phone {
+            let next = Phone(try Live.openApp(folder), kept: phone.kept)
+            try next.ask(at: Live.at(seconds))
+            return next
+        }
+
+        /// Finish was the last thing they did in the app, and Android ended it before Health Connect had answered.
+        @Test func whatWaitsIsThereAfterTheAppWasClosed() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                let writes = try Self.ask(phone, at: Live.at(601))
+                #expect(Self.kinds(writes) == ["saveSession"])
+                #expect(try Self.onDisk(folder) == [["kind": "saveSession", "id": id.uuidString.lowercased()]], "no name and no time")
+
+                let next = try Self.reopened(phone, in: folder, at: 700)
+                let again = try Self.ask(next, at: Live.at(701))
+                let number = try #require(again.first?.number)
+                #expect(again == writes.map { Self.numbered($0, number) }, "made anew from the record, whatever its number is there")
+                #expect(try Self.ask(next, tried: [number], done: [number], at: Live.at(702)).isEmpty)
+                #expect(try Self.onDisk(folder) == nil)
+                #expect(try Self.ask(Self.reopened(next, in: folder, at: 800), at: Live.at(801)).isEmpty)
+            }
+        }
+
+        @Test func aDeletionAndABodyFatAreThereToo() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                let number = try #require(try Self.ask(phone, at: Live.at(601)).first).number
+                #expect(try Self.ask(phone, tried: [number], done: [number], at: Live.at(602)).isEmpty)
+                #expect(try Records.ask(phone.app, "delete", "session", id, at: Live.at(603)).done)
+                let checkIn = try Self.checkIn(phone, "17.5", at: Live.at(604))
+                let writes = try Self.ask(phone, at: Live.at(605))
+                #expect(Self.kinds(writes) == ["deleteSession", "saveBodyFat"])
+                #expect(
+                    try Self.onDisk(folder) == [
+                        ["kind": "deleteSession", "id": id.uuidString.lowercased()],
+                        ["kind": "saveBodyFat", "id": checkIn.uuidString.lowercased()],
+                    ])
+                let again = try Self.ask(Self.reopened(phone, in: folder, at: 700), at: Live.at(701))
+                #expect(Self.kinds(again) == Self.kinds(writes) && again.map(\.id) == writes.map(\.id))
+                #expect(again.last?.percent == 17.5 && again.last?.version == writes.last?.version)
+            }
+        }
+
+        /// It couldn't be asked before the app was closed, and by then the record was deleted: there's one deletion to make, and no save.
+        @Test func whatWaitsGoesByTheRecordsThereAre() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                #expect(try Records.ask(phone.app, "delete", "session", id, at: Live.at(601)).done)
+                #expect(try Self.onDisk(folder)?.map { $0["kind"] } == ["saveSession", "deleteSession"])
+                let writes = try Self.ask(Self.reopened(phone, in: folder, at: 700), at: Live.at(701))
+                #expect(Self.kinds(writes) == ["deleteSession"])
+            }
+        }
+
+        /// Each of these is a no, or leaves nothing that could be written, and no file says what once waited.
+        @Test func theFileGoesWithTheWrites() throws {
+            let ends: [(String, (Phone) throws -> Void)] = [
+                ("disconnect", { try $0.ask("disconnect", at: Live.at(602)) }),
+                ("disconnect, not told how things stand", { try $0.ask("disconnect", availability: nil, granted: nil, at: Live.at(602)) }),
+                ("switch", { try $0.ask("saves", on: false, at: Live.at(602)) }),
+                ("erase", { _ = try $0.app.debugErase(nowMillis: Live.at(602), zoneID: Today.oslo) }),
+            ]
+            for (name, end) in ends {
+                try DataTests.inAFolder { folder in
+                    let (phone, _) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                    #expect(try Self.onDisk(folder)?.count == 1, "\(name)")
+                    try end(phone)
+                    _ = try Self.ask(phone, at: Live.at(603))
+                    #expect(try Self.onDisk(folder) == nil, "\(name)")
+                }
+            }
+        }
+
+        /// A disconnect that was the last thing before the app was closed has taken the file with it already.
+        @Test func aDisconnectAloneTakesTheFile() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, _) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                try phone.ask("disconnect", at: Live.at(602))
+                #expect(try Self.onDisk(folder) == nil)
+            }
+        }
+
+        @Test func aRestoreKeepsTheFile() throws {
+            try DataTests.inAFolder { folder in
+                let (phone, id) = try Self.finished(in: folder) { try $0.ask("saves", on: true, at: Live.at(0)) }
+                try DataTests.restore(phone.app)
+                #expect(try Self.onDisk(folder)?.map { $0["id"] } == [id.uuidString.lowercased()])
+            }
+        }
+
+        /// Health Connect alone goes without. The app opens, and what's finished next waits as ever.
+        @Test func aFileThatCantBeReadIsLetGoOf() throws {
+            for text in ["", "{", #"[{"kind":"saveSession"}]"#, #"[{"kind":"somethingNew","id":"x"},{"kind":"saveSession","id":"x"}]"#] {
+                try DataTests.inAFolder { folder in
+                    try Data(text.utf8).write(to: Self.waitingFile(folder))
+                    let (phone, id) = try Self.finished(in: folder) { try $0.ask(at: Live.at(0)) }
+                    #expect(try Self.ask(phone, at: Live.at(601)).map(\.id) == [id.uuidString.lowercased()], "\(text)")
+                    #expect(try Self.onDisk(folder)?.count == 1, "\(text)")
+                }
+            }
+        }
+
         // MARK: After a restore
 
         /// A backup is merged in, so a session that waits is still theirs, and still isn't there.

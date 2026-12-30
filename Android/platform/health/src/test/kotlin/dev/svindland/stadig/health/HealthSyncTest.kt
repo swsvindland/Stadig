@@ -339,6 +339,45 @@ class HealthSyncTest {
             assertEquals("disconnected", sync.link.value?.state)
         }
 
+    /** The list was made before they said it. What's on its way can't be called back, and no other call begins. */
+    @Test
+    fun aNoIsHeardByTheWritesUnderWay() =
+        runTest {
+            val all = HealthWrite.Kind.entries.toSet()
+            val noes =
+                listOf<Pair<Set<HealthWrite.Kind>, suspend (HealthSync) -> Boolean>>(
+                    emptySet<HealthWrite.Kind>() to { it.disconnect() },
+                    // The switch is about sessions that are saved. What's to go still goes, and so does a body fat.
+                    all - HealthWrite.Kind.SAVE_SESSION to { it.saves(false) },
+                )
+            for (couldBeKept in listOf(true, false)) {
+                for ((mayGo, no) in noes) {
+                    val sync = settled()
+                    swift.list += listOf(save(1), deleteFat(2))
+                    swift.fails = { !couldBeKept && it != "writes" }
+                    var allowed = emptyList<Set<HealthWrite.Kind>>()
+                    gateway.written = {
+                        allowed += setOf(all.filterTo(mutableSetOf(), gateway.mayGo))
+                        assertEquals(couldBeKept, no(sync))
+                        allowed += setOf(all.filterTo(mutableSetOf(), gateway.mayGo))
+                        HealthWritten(emptyList(), emptyList())
+                    }
+                    sync.changed()
+                    advanceUntilIdle()
+                    assertEquals(listOf(all, mayGo), allowed)
+                    // Said yes to again, they go.
+                    swift.fails = { false }
+                    gateway.written = { writes -> HealthWritten(writes.map { it.number }, emptyList()) }
+                    sync.answered()
+                    sync.saves(true)
+                    advanceUntilIdle()
+                    assertEquals(all, all.filterTo(mutableSetOf(), gateway.mayGo))
+                    assertEquals(emptyList<Any>(), swift.list)
+                    sync.close()
+                }
+            }
+        }
+
     /** Swift's list may hold what they've just said no to. */
     @Test
     fun nothingIsWrittenBeforeAChoiceThatFailed() =

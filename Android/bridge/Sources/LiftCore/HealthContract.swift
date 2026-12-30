@@ -42,7 +42,7 @@ struct HealthLinkView: Codable, Equatable {
     var state: String
     /// The switch: whether sessions are saved from this phone, where that's allowed.
     var saves: Bool
-    /// The kinds that would be read and aren't allowed, in their order.
+    /// The kinds that would be read, or saved as body fat is, and aren't allowed, in their order.
     var notAllowed: [String]
 }
 

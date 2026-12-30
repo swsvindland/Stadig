@@ -735,6 +735,23 @@ class HealthRecordsTest {
             assertEquals(5_000, currentTime)
         }
 
+    /** They say no while the first is on its way. That one is there, and what may not go any more is neither done nor refused. */
+    @Test
+    fun noWriteIsBegunAfterANo() =
+        runTest {
+            val saving = setOf(HealthWrite.Kind.SAVE_SESSION)
+            for ((no, done) in listOf(HealthWrite.Kind.entries.toSet() to listOf(3), saving to listOf(3, 2))) {
+                var barred = emptySet<HealthWrite.Kind>()
+                client.inserted.clear()
+                client.deleted.clear()
+                client.before = { if (it is BodyFatRecord) barred = no }
+                val written = records.write(listOf(fat, session, gone)) { it !in barred }
+                assertEquals(HealthWritten(done, emptyList()), written)
+                assertEquals(1, client.inserted.size)
+                assertEquals(done.size - 1, client.deleted.size)
+            }
+        }
+
     /** Twelve calls that take three seconds each: what's done is handed back while somebody still waits for it, and the next round has the rest. */
     @Test
     fun aRoundOfWritesHasAnEnd() =

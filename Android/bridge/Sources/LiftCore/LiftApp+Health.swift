@@ -161,6 +161,8 @@ extension LiftApp {
             // They've just connected again, and how that went couldn't be told.
             health.standing = nil
         }
+        // It's a no to what waits as well, on disk too.
+        if kept.choice.isDisconnected { try judgeWrites(moment) }
         try settle(since: before, moment)
         let state = try current(moment)
         let plan = standing == nil ? nil : try healthPlan(force: request.force, state, moment)

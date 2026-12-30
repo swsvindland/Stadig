@@ -36,10 +36,10 @@ class HealthConnectGateway(
 
     override suspend fun read(plan: HealthPlan): HealthReading = withContext(Dispatchers.IO) { records.read(plan) }
 
-    override suspend fun write(writes: List<HealthWrite>): HealthWritten =
-        withContext(Dispatchers.IO) {
-            records.write(writes)
-        }
+    override suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean,
+    ): HealthWritten = withContext(Dispatchers.IO) { records.write(writes, mayGo) }
 
     override fun manage(): List<Intent> = HealthIntents.manage(context)
 

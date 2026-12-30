@@ -117,6 +117,12 @@ class HealthSync(
     private var reading: Deferred<*>? = null
 
     /**
+     * What the person has said no to since Swift was asked for its list, which may have it: [HealthGateway.write] asks before each call, from
+     * where it's made.
+     */
+    @Volatile private var barred = emptySet<HealthWrite.Kind>()
+
+    /**
      * Whether Health Connect was missing at the last look that could tell. Up to Android 13 it's an app of its own, so it can be before anything
      * was asked, or go again, and somebody who has disconnected is told of that and not of this.
      */
@@ -234,6 +240,7 @@ class HealthSync(
     /** Uses Health Connect no more. False when that couldn't be kept: it's tried again before anything else is read or written. */
     suspend fun disconnect(): Boolean {
         owe(HealthChoiceKind.DISCONNECT, HealthRequest(DISCONNECT, null, force = false, null, null, null))
+        barred = HealthWrite.Kind.entries.toSet()
         listOfNotNull(running, next).forEach { it.isOff = true }
         // Swift lets go of what it brings, but the person has just said not to read.
         reading?.cancel()
@@ -244,6 +251,8 @@ class HealthSync(
     suspend fun saves(on: Boolean): Boolean {
         val request = HealthRequest(SAVES, on, force = false, null, null, null)
         owe(HealthChoiceKind.SAVES, request)
+        // The switch is about sessions that are to be saved. What's to be taken out goes on, as in Swift's list.
+        if (!on) barred += HealthWrite.Kind.SAVE_SESSION
         switched = request
         show()
         return settle().also {
@@ -371,13 +380,17 @@ class HealthSync(
         var became = HealthWritesRequest(emptyList(), emptyList(), emptyList())
         var looksAgain = false
         while (true) {
+            // With all they've chosen taken, the list that comes goes by it.
+            if (owed.isEmpty()) barred = emptySet()
             val writes = tellWhatBecame(became) ?: return
             // Swift knows by now.
             if (looksAgain) ask { looks = true }
             val tried = writes.mapNotNull { it.forHealthConnect() }
             if (tried.isEmpty()) return
             // What became of those that took too long isn't known. Done again, each is the same record.
-            val written = within(WRITE_MILLIS) { gateway.write(tried) } ?: HealthWritten(emptyList(), emptyList())
+            val written =
+                within(WRITE_MILLIS) { gateway.write(tried) { it !in barred } }
+                    ?: HealthWritten(emptyList(), emptyList())
             val over = written.done + written.refused
             // Swift lets go of one that has been tried a few times. What had to wait for Health Connect hasn't been.
             became = HealthWritesRequest(over + listOfNotNull(written.failed), written.done, written.refused)

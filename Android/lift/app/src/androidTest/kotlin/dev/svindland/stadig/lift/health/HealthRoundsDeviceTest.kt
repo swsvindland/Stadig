@@ -80,6 +80,9 @@ class HealthRoundsDeviceTest {
     /** What this app has there from before, which is none of these tests' business. */
     private var before = emptySet<String>()
 
+    /** As many workouts of others' are in History before a test does anything: the phone may have some. */
+    private var theirs = 0
+
     @Before
     fun setUp() {
         val asked =
@@ -114,6 +117,7 @@ class HealthRoundsDeviceTest {
             model.skipOnboarding()
             sync.pull()
             assertEquals("connected", sync.link.value?.state)
+            theirs = model.history(50).ok().activities
         }
     }
 
@@ -194,7 +198,7 @@ class HealthRoundsDeviceTest {
         assertTrue("How long", workout.toMillis - workout.fromMillis in HOUR - 60_000..HOUR + 60_000)
         // Its own doesn't come back as another's.
         onMain { sync.pull() }
-        assertEquals(0, onMain { model.history(50).ok() }.activities)
+        assertEquals(theirs, onMain { model.history(50).ok() }.activities)
     }
 
     /** And back again, when that's undone: under the same id, and with the version it had. */
@@ -214,7 +218,7 @@ class HealthRoundsDeviceTest {
         other("save", "${now - 90 * MINUTE}-${now - 60 * MINUTE}")
         repeat(2) {
             onMain { sync.pull() }
-            assertEquals(1, onMain { model.history(50).ok() }.activities)
+            assertEquals(theirs + 1, onMain { model.history(50).ok() }.activities)
         }
     }
 
@@ -244,7 +248,7 @@ class HealthRoundsDeviceTest {
         finished()
         onMain { sync.pull() }
         assertEquals("disconnected", sync.link.value?.state)
-        assertEquals(0, onMain { model.history(50).ok() }.activities)
+        assertEquals(theirs, onMain { model.history(50).ok() }.activities)
         assertEquals(0, saved().size)
     }
 

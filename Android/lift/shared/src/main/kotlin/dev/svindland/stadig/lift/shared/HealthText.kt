@@ -24,7 +24,7 @@ object HealthText {
             },
         )
 
-    /** Under the rows: what happens as things are, each a line of its own. [saves] is the switch, and [notAllowed] what isn't read for it. */
+    /** Under the rows: what happens as things are, each a line of its own. [saves] is the switch, and [notAllowed] what isn't read or saved for it. */
     fun notes(
         state: String,
         saves: Boolean,
@@ -45,7 +45,7 @@ object HealthText {
             strings.get(note),
             notAllowed(notAllowed, strings),
             // It leaves the rest out without a word, so somebody with years of nights there sees four weeks of them.
-            strings.get(R.string.health_thirty_days).takeIf { state in CONNECTED && notAllowed.size < KINDS.size },
+            strings.get(R.string.health_thirty_days).takeIf { state in CONNECTED && READ.any { it !in notAllowed } },
         )
     }
 
@@ -87,7 +87,9 @@ object HealthText {
 
     private val CONNECTED = listOf("connected", "savingOff")
 
-    /** What's read, by Swift's names. */
+    private const val SAVE_BODY_FAT = "saveBodyFat"
+
+    /** What's read or saved, by Swift's names. Whether sessions are saved is the state's to say. */
     private val KINDS =
         mapOf(
             "weight" to R.string.health_kind_weight,
@@ -100,5 +102,8 @@ object HealthText {
             "workouts" to R.string.health_kind_workouts,
             "heartRate" to R.string.health_kind_heart_rate,
             "distance" to R.string.health_kind_distance,
+            SAVE_BODY_FAT to R.string.health_kind_save_body_fat,
         )
+
+    private val READ = KINDS.keys - SAVE_BODY_FAT
 }

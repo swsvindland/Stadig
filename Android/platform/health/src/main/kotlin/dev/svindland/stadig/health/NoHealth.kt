@@ -32,7 +32,10 @@ object NoHealth : HealthGateway {
 
     override suspend fun read(plan: HealthPlan) = HealthReading(failed = plan.kinds)
 
-    override suspend fun write(writes: List<HealthWrite>) = HealthWritten(emptyList(), writes.map(HealthWrite::number))
+    override suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean,
+    ) = HealthWritten(emptyList(), writes.map(HealthWrite::number))
 
     /** Nothing answers these: there's no page to show. */
     override fun manage() = emptyList<Intent>()

@@ -29,7 +29,8 @@ public struct HealthStanding: Hashable, Sendable {
     }
 
     public let state: State
-    /// What would be read and isn't allowed, in `Kind`'s order. Empty unless something is allowed: until then the state says it all.
+    /// What would be read or saved and isn't allowed, in `Kind`'s order, but for the sessions, which the state is about. Empty unless something
+    /// is allowed: until then the state says it all.
     public let notAllowed: [Kind]
 
     /// Nil when it can't be told: the phone didn't answer (`availability` or `granted` is nil), which isn't news about the person, so what
@@ -49,7 +50,7 @@ public struct HealthStanding: Hashable, Sendable {
                 state = asked ? .refused : .notAsked
             } else {
                 state = granted.contains(.saveWorkouts) ? .connected : .savingOff
-                notAllowed = Kind.allCases.filter { $0.isRead && !granted.contains($0) }
+                notAllowed = Kind.allCases.filter { $0 != .saveWorkouts && !granted.contains($0) }
             }
         } else {
             return nil

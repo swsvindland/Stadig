@@ -92,7 +92,10 @@ internal class HealthRecords(
         return Round(client, plan, allowed).read()
     }
 
-    suspend fun write(writes: List<HealthWrite>): HealthWritten {
+    suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean = { true },
+    ): HealthWritten {
         val done = mutableListOf<Int>()
         val refused = mutableListOf<Int>()
         val client = connected() ?: return HealthWritten(done, refused)
@@ -102,6 +105,7 @@ internal class HealthRecords(
         // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
         while (waiting.isNotEmpty() && elapsed() + WRITE_MILLIS <= end) {
             val group = waiting.removeAt(waiting.lastIndex)
+            if (!mayGo(group.first().kind)) continue
             val began = elapsed()
             try {
                 withTimeout(WRITE_MILLIS) { client.send(group) }

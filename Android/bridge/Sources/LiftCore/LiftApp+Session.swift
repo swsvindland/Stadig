@@ -810,6 +810,7 @@ extension LiftApp {
     /// the session, which is still there for it and for any sent again behind it.
     @discardableResult
     func restoreLive(_ moment: Moment, tapped: Int64? = nil) throws(LiftCoreError) -> UUID? {
+        takeUpWaiting()
         guard !restored else {
             guard let live else {
                 // Only while no session is running: a new one has written its own file over the stale one.
@@ -886,6 +887,7 @@ extension LiftApp {
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
         saveToHealth(ending.record, moment)
+        keepWaiting()
         // Before the store is read again, which can fail: the file has gone, so nothing else would tell the next call that there's a summary.
         pendingSummary = session.id.uuidString
         try keep(ending, moment)
@@ -924,6 +926,7 @@ extension LiftApp {
         finished[id] = Finished(summary: ending.keeps ? id : nil)
         guard ending.keeps else { return nil }
         saveToHealth(ending.record, moment)
+        keepWaiting()
         try keep(ending, moment)
         return id
     }

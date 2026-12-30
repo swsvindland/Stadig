@@ -31,8 +31,15 @@ interface HealthGateway {
     /** Reads what [plan] says, as far as it's allowed. */
     suspend fun read(plan: HealthPlan): HealthReading
 
-    /** Does [writes] in their order, and stops at one that has to wait, since a later one can be about the same record. */
-    suspend fun write(writes: List<HealthWrite>): HealthWritten
+    /**
+     * Does [writes] in their order, and stops at one that has to wait, since a later one can be about the same record. Many of them take a
+     * while, and the person can say no meanwhile: before each call to Health Connect it asks [mayGo] of the kind that's next, and leaves out
+     * what may not, which is neither done nor refused then.
+     */
+    suspend fun write(
+        writes: List<HealthWrite>,
+        mayGo: (HealthWrite.Kind) -> Boolean = { true },
+    ): HealthWritten
 
     /** Where the person chooses what the app may use, best first: a phone can keep the first to itself, so the first one that opens is it. */
     fun manage(): List<Intent>
