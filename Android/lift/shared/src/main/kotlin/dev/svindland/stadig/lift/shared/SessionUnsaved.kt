@@ -53,6 +53,18 @@ internal sealed class SessionAct {
             return !isClosed && set == request.setID
         }
 
+        /**
+         * Whether with [other] they've called it off themselves, where Swift only asked something about it or wouldn't have a number: they've
+         * closed the question or skipped the exercise.
+         */
+        fun isCalledOffBy(other: SessionRequest): Boolean =
+            isAnswered && problem?.inTheSession != false &&
+                when (other.action) {
+                    SessionActions.MISSED_CLOSE -> isFor(other)
+                    SessionActions.SKIP_ITEM -> other.itemID == request.itemID
+                    else -> false
+                }
+
         /** Whether in [screen] the session is over that it was done in, whether or not there's another since. */
         fun isOver(screen: LiveSessionScreen): Boolean =
             screen.live == null || (session != null && screen.live.id != session)
@@ -78,9 +90,10 @@ internal sealed class SessionAct {
  * What the person did in the session that isn't in, in the order they did it: one list, whichever of the session's pages it was done on,
  * for as long as that session is open.
  *
- * A set stays until it's in. Only its own Cancel or the same set again takes its place, never another set. The session's end is the last,
- * and there's one at most. It goes as soon as they do anything more in the session: sent again after that, a Discard would throw it away.
- * The set a finish waits for, tapped again before anything is said, is nothing more.
+ * A set stays until it's in. Only its own Cancel or the same set again takes its place, never another set, and one that Swift only asked
+ * something about goes as they call it off. The session's end is the last, and there's one at most. It goes as soon as they do anything
+ * more in the session: sent again after that, a Discard would throw it away. The set a finish waits for, tapped again before anything is
+ * said, is nothing more.
  *
  * It's said once. The session's page says so while it shows ([showing]), and the root whenever it doesn't, also when the page was left
  * and opened again. What only the session can put right is the root's to say either way, since the page has no words for it. Try again is
@@ -241,7 +254,7 @@ internal class SessionUnsaved(
                 val takesItsPlace =
                     request.action in SessionActions.LOGGING ||
                         (request.action == SessionActions.EDIT_CANCEL && !isOut)
-                takesItsPlace && isFor(request)
+                (takesItsPlace && isFor(request)) || isCalledOffBy(request)
             }
         }
 

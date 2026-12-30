@@ -1097,6 +1097,17 @@ extension LiftCoreSuites {
             }
         }
 
+        /// It couldn't be taken at the time, and goes ahead of a set that waits, which isn't to find its session closed by it.
+        @Test func aCancelTappedInTimeLeavesItOpen() throws {
+            for (tapped, isOpen) in [(5 * 3600, true), (9 * 3600, false)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                let screen = try Self.send(app, Self.request("editCancel", tapped: Self.at(tapped)), at: Self.at(9 * 3600))
+                #expect(screen.live?.id == (isOpen ? id : nil) && screen.ended == (isOpen ? nil : id), "tapped at \(tapped)")
+            }
+        }
+
         /// What's here is the only copy then of what was done, so it's still there, and is tried again.
         @Test func aSessionTheStoreWontHaveStays() throws {
             let folder = try TodayScreenTests.makeFolder()

@@ -106,15 +106,16 @@ internal class HealthRecords(
         val refused = mutableListOf<Int>()
         // Each went by itself and didn't get in.
         val left = mutableListOf<HealthWrite>()
+        var savedAny = false
 
         fun became(isNotAllowed: Boolean = false): HealthWritten {
-            val numbers = left.map(HealthWrite::number)
-            val others = done.isNotEmpty()
+            // With the phone's storage full a deletion gets in and no save does, so it says nothing of one.
+            val (failed, putOff) = left.partition { if (it.kind.saves) savedAny else done.isNotEmpty() }
             return HealthWritten(
                 done,
                 refused,
-                failed = if (others) numbers else emptyList(),
-                putOff = if (others) emptyList() else numbers,
+                failed = failed.map(HealthWrite::number),
+                putOff = putOff.map(HealthWrite::number),
                 isNotAllowed = isNotAllowed,
             )
         }
@@ -132,6 +133,7 @@ internal class HealthRecords(
             try {
                 withTimeout(WRITE_MILLIS) { client.send(group) }
                 done += group.map(HealthWrite::number)
+                savedAny = savedAny || group.first().kind.saves
                 inARow = 0
                 // Twice as many would take half of the time there is.
                 if (group.size == most && elapsed() - began <= WRITE_MILLIS / 4) most = minOf(MOST_WRITES, most * 2)

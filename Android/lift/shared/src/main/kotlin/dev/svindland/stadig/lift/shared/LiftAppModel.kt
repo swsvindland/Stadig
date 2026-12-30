@@ -186,8 +186,8 @@ class LiftAppModel(
     /**
      * The Cancel of a correction that failed, until Swift has had it or the session is over. The correction's sheet is down before
      * Cancel is sent, so the correction is over all the same. But Swift has it open still, with its numbers as they were left: the
-     * session's page leaves it out, and sends this ahead of whatever it asks next. It's kept here because Swift's session outlives the
-     * page too, and the page opened again would have the correction over it.
+     * session's page leaves it out, and sends this ahead of whatever it asks next, by when it was tapped. It's kept here because Swift's
+     * session outlives the page too, and the page opened again would have the correction over it.
      */
     var untoldCancel: SessionRequest? = null
         private set
