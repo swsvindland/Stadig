@@ -120,12 +120,12 @@ object MacroPaceSentences {
     const val OFF_COURSE = "offCourse"
 }
 
-/** The scale's readings as dots and the trend as a line, between the first of [marks] and the last. */
+/** The scale's readings as dots and the trend as a line, from a little under the lowest of them to a little over the highest. */
 @Serializable
 data class MacroWeightChart(
     /** Oldest first. */
     val points: List<MacroWeightPoint>,
-    /** From the lowest up. */
+    /** The round numbers inside that, from the lowest up: two to five. */
     val marks: List<MacroChartMark>,
     /** The days under it: the first point's, and the one halfway to today, which is its right edge. */
     val first: String,

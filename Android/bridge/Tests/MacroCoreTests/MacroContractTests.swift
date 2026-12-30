@@ -1438,7 +1438,7 @@ extension MacroProgressScreen {
                     MacroWeightPoint(x: 0, trend: 0.25, scale: 0.375), MacroWeightPoint(x: 0.5, trend: 0.5),
                     MacroWeightPoint(x: 1, trend: 0.75, scale: 0.625),
                 ],
-                marks: [MacroChartMark(y: 0, text: "81"), MacroChartMark(y: 0.5, text: "82"), MacroChartMark(y: 1, text: "83")],
+                marks: [MacroChartMark(y: 0.25, text: "81.5"), MacroChartMark(y: 0.5, text: "82"), MacroChartMark(y: 0.75, text: "82.5")],
                 first: "2026-10-15", middle: "2026-11-14", from: MacroWeight(text: "81.5", unit: "kg"), to: MacroWeight(text: "82.5", unit: "kg")),
             misreads: 2),
         calories: MacroCaloriesCard(

@@ -119,12 +119,15 @@ extension MacroCoreSuites {
             #expect(pounds.marks.allSatisfy { (170...185).contains(Double($0.text) ?? 0) }, "\(pounds.marks)")
         }
 
-        /// The foot and the top of the chart are the first and the last of its marks, so that no number is cut off.
+        /// The chart's foot and top are as far past the lowest and the highest of what's drawn as the iPhone's are (`WeightFacts.domain`):
+        /// 0.08 of what's between them, or more where that's little. Its marks stand where they fall between the two.
         @Test(arguments: ProgressRange.allCases) func everyPointIsInsideTheChart(range: ProgressRange) throws {
             for app in [try Self.sample(), try HandProgress.cutting(), try HandProgress.swinging()] {
                 let chart = try #require(try HandProgress.progress(app, range: range.days, at: MacroSampleTests.evening).weight?.chart)
-                #expect(chart.marks.first?.y == 0 && chart.marks.last?.y == 1 && chart.marks.count > 1)
-                #expect(chart.marks.map(\.y) == chart.marks.map(\.y).sorted() && chart.marks.allSatisfy { Double($0.text) != nil })
+                let drawn = chart.points.flatMap { [$0.trend, $0.scale].compactMap(\.self) }
+                let (lowest, highest) = (try #require(drawn.min()), try #require(drawn.max()))
+                #expect(abs(lowest + highest - 1) < 1e-9 && (0.08 / 1.16 - 1e-9..<0.5).contains(lowest), "\(lowest) to \(highest)")
+                #expect((2...5).contains(chart.marks.count) && chart.marks.allSatisfy { (0...1).contains($0.y) }, "\(chart.marks)")
                 #expect(chart.points.first?.x == 0 && chart.points.count > 1)
                 #expect(zip(chart.points, chart.points.dropFirst()).allSatisfy { $0.x < $1.x })
                 for point in chart.points {
@@ -133,6 +136,44 @@ extension MacroCoreSuites {
                 }
                 #expect(chart.points.contains { $0.scale != nil })
             }
+        }
+
+        /// The trend's first and last weights, as the card says them, are where the marks' numbers have them.
+        @Test func theMarksAndTheLineAreOnOneScale() throws {
+            for app in [try Self.sample(), try HandProgress.cutting(), try HandProgress.swinging()] {
+                let chart = try #require(try HandProgress.progress(app, at: MacroSampleTests.evening).weight?.chart)
+                let marks = try chart.marks.map { (y: $0.y, value: try #require(Double($0.text))) }
+                let (low, high) = (try #require(marks.first), try #require(marks.last))
+                func value(_ y: Double) -> Double { low.value + (y - low.y) * (high.value - low.value) / (high.y - low.y) }
+                #expect(marks.allSatisfy { abs(value($0.y) - $0.value) < 1e-6 }, "\(chart.marks)")
+                for (said, point) in [(chart.from, chart.points.first), (chart.to, chart.points.last)] {
+                    let (trend, text) = (try #require(point).trend, try #require(Double(said.text)))
+                    #expect(abs(value(trend) - text) < 0.0501, "\(said)")
+                }
+            }
+        }
+
+        /// A summer's cut, a year held within a kilo, months as flat as they come (whose lines are 100 g apart), and a cut in pounds.
+        @Test(arguments: [
+            ([81.42, 85.12], ["82", "83", "84", "85"]), ([83.515, 84.66], ["83.5", "84", "84.5"]),
+            ([82], ["81.8", "81.9", "82", "82.1", "82.2"]), ([82.1], ["81.9", "82", "82.1", "82.2", "82.3"]),
+            ([82.03], ["81.9", "82", "82.1", "82.2"]),
+            ([170.3, 185.2], ["170", "175", "180", "185"]),
+        ])
+        func theMarksAreTheRoundNumbersInside(weights: [Double], marks: [String]) {
+            #expect(MacroWeightChart.marks(inside: WeightFacts.domain(weights)).map { rounded($0, decimals: 0...1) } == marks)
+        }
+
+        @Test func aScaleAlwaysHasTwoMarksOrMore() {
+            for low in stride(from: 40, through: 400, by: 7.13) {
+                for span in stride(from: 0, through: 60, by: 0.037) {
+                    let scale = WeightFacts.domain([low, low + span])
+                    let marks = MacroWeightChart.marks(inside: scale)
+                    #expect((2...5).contains(marks.count), "\(scale): \(marks)")
+                    #expect(marks.allSatisfy { (scale.lowerBound - 1e-6...scale.upperBound + 1e-6).contains($0) }, "\(scale): \(marks)")
+                }
+            }
+            #expect(MacroWeightChart.marks(inside: -Double.infinity...82).isEmpty && MacroWeightChart.marks(inside: 82...Double.infinity).isEmpty)
         }
 
         /// The chart is as high as the scale's readings go, which can be well past where the line does. The thirty are setup's, one 28 days

@@ -50,7 +50,7 @@ internal fun trendPlace(
     size: Size,
 ): Offset = Offset(point.x * size.width, (1 - point.y) * size.height)
 
-/** The top of a mark's number, [text] high and centred on its hairline, but inside the plot at its foot and its top. */
+/** The top of a mark's number, [text] high and centred on its hairline. Near the plot's foot or top it moves just enough to be whole. */
 internal fun trendMarkTop(
     y: Float,
     height: Float,

@@ -57,9 +57,9 @@ object ProgressFixtures {
                                 ),
                             marks =
                                 listOf(
-                                    MacroChartMark(0.0, "81"),
+                                    MacroChartMark(0.25, "81.5"),
                                     MacroChartMark(0.5, "82"),
-                                    MacroChartMark(1.0, "83"),
+                                    MacroChartMark(0.75, "82.5"),
                                 ),
                             first = "2026-10-15",
                             middle = "2026-11-14",
