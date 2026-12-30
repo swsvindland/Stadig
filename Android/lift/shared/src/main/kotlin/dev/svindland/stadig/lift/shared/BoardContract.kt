@@ -176,7 +176,7 @@ data class TapeView(
 data class TapeRowView(
     val itemID: String,
     val name: String,
-    /** When it should start. Null once it's begun. */
+    /** When it should start. Null once it's begun or been skipped, and for the sauna. */
     val startMillis: Long?,
     /** Whether each warm-up is done. */
     val warmups: List<Boolean>,

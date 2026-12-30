@@ -4,7 +4,7 @@
     "rest" : {
       "exercise" : 2,
       "exercises" : 3,
-      "name" : "Seated leg curl",
+      "name" : "Romanian deadlift",
       "nextPlates" : {
         "bar" : 45,
         "kilograms" : [
@@ -62,7 +62,7 @@
             "style" : "dropSet",
             "warmup" : false
           },
-          "name" : "Seated leg curl",
+          "name" : "Romanian deadlift",
           "shown" : true,
           "ticks" : [
             {
@@ -76,7 +76,8 @@
             }
           ],
           "warmups" : [
-
+            true,
+            true
           ]
         },
         {
@@ -93,7 +94,7 @@
           "ticks" : [
             {
               "fast" : false,
-              "state" : "skipped"
+              "state" : "open"
             }
           ],
           "warmups" : [

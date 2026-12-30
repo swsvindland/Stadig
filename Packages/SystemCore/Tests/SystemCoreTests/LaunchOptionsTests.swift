@@ -17,6 +17,15 @@ struct LaunchOptionsTests {
         #expect(LaunchOptions(arguments: ["-offset", "-2"]).number(after: "-offset") == -2)
     }
 
+    /// The person's own block isn't rewritten for a look at a screen.
+    @Test func whatSavesOverTheRecordsNeedsTheStoreInMemory() {
+        #expect(!LaunchOptions(arguments: ["App", "-seedSampleData", "-dayTwice"]).hasInMemory("-dayTwice"))
+        #if DEBUG
+        let memory = LaunchOptions(arguments: ["App", "-inMemoryStore", "-dayTwice"])
+        #expect(memory.hasInMemory("-dayTwice") && !memory.hasInMemory("-outOfStep"))
+        #endif
+    }
+
     @Test func testsKeepEverythingInMemoryAndQuiet() {
         let plain = LaunchOptions(arguments: ["App"])
         #expect(!plain.usesInMemoryStore && !plain.isQuiet && !plain.isHostingTests)

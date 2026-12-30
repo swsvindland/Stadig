@@ -52,7 +52,7 @@ public struct TapeFacts: Equatable, Sendable {
         /// The item's id.
         public var id: UUID
         public var exerciseID: String
-        /// When it should start; nil once it's begun (`SessionTimeline.starts`).
+        /// When it should start (`SessionTimeline.starts`); nil once it's begun or been skipped, and for the sauna, which comes after the gym.
         public var start: Date?
         /// Whether each warm-up is done or skipped.
         public var warmups: [Bool]

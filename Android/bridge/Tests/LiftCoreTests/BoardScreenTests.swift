@@ -101,6 +101,7 @@ extension LiftCoreSuites {
             let after = rest.endsAtMillis + 1000
             let next = try #require(try Self.board(app, at: after))
             #expect(next.pane == "set" && next.set?.number == 2 && next.set?.setID != logger.setID && !next.tape.resting)
+            #expect(next.set?.strip == ["done", "now"])
             let shown = try Session.logger(try Session.send(app, Session.request("show"), at: after))
             #expect(next.set?.setID == shown.setID && next.set?.plates?.perSide == shown.platesPerSide)
         }
@@ -153,6 +154,20 @@ extension LiftCoreSuites {
             _ = try Session.send(app, Session.request("startTimer", set: try Session.logger(answered).setID), at: Session.at(10))
             let holding = try #require(try Self.board(app, at: Session.at(12))?.set)
             #expect(holding.prompt == "holding" && holding.holdSeconds == nil && holding.setID == ready.set?.setID)
+        }
+
+        /// A training block's session has its week, and its deload has the word alone.
+        @Test func aBlocksWeek() throws {
+            let folder = try TodayScreenTests.makeFolder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let (app, _) = try Session.started(in: folder)
+            app.live?.plan.assessment = false
+            app.live?.plan.week = 2
+            let third = try #require(try Self.board(app)).tape
+            #expect(third.stage == "week" && third.blockWeek == 3)
+            app.live?.plan.deload = true
+            let last = try #require(try Self.board(app)).tape
+            #expect(last.stage == "deload" && last.blockWeek == nil)
         }
 
         /// What the board has no size for is the dock's, by name; a mobility test says how it's done.

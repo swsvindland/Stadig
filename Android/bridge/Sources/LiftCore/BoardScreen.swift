@@ -105,7 +105,7 @@ struct TapeView: Codable, Equatable {
 struct TapeRowView: Codable, Equatable {
     var itemID: String
     var name: String
-    /// When it should start; nil once it's begun.
+    /// When it should start; nil once it's begun or been skipped, and for the sauna.
     var startMillis: Int64?
     /// Whether each warm-up is done.
     var warmups: [Bool]
@@ -152,18 +152,12 @@ extension LiveSessionBuilder {
     func board() throws(LiftCoreError) -> BoardView {
         let rest = live.activeRest(now: moment.now)
         let pane = BoardPane.of(live, look: look, rest: rest, asksMobility: mobility.asks(live), catalog: catalog)
-        var view = BoardView(sessionID: live.id.uuidString, pane: "", set: nil, rest: nil, logger: nil, tape: try tape(rest))
+        var view = BoardView(sessionID: live.id.uuidString, pane: Self.token(pane), set: nil, rest: nil, logger: nil, tape: try tape(rest))
         switch pane {
-        case .exercise: view.pane = "exercise"
-        case .rest(let rest):
-            view.pane = "rest"
-            view.rest = try boardRest(rest)
-        case .mobility: view.pane = "mobility"
-        case .set(let item, let set, let kind):
-            view.pane = "set"
-            view.set = try boardSet(item: item, set: set, kind: kind)
+        case .exercise, .mobility: break
+        case .rest(let rest): view.rest = try boardRest(rest)
+        case .set(let item, let set, let kind): view.set = try boardSet(item: item, set: set, kind: kind)
         case .logger(let index):
-            view.pane = "logger"
             view.logger = index.map {
                 BoardLoggerView(name: catalog.resolve(live.items[$0].exerciseID).name, instructions: live.items[$0].mobilityTest?.instructions)
             }
@@ -231,7 +225,7 @@ extension LiveSessionBuilder {
             doneByMillis: facts.doneBy.map(Self.millis))
     }
 
-    private static func stage(_ stage: HeroFacts.Stage?) -> (String?, Int?) {
+    static func stage(_ stage: HeroFacts.Stage?) -> (String?, Int?) {
         switch stage {
         case .assessment: ("assessment", nil)
         case .deload: ("deload", nil)
@@ -240,7 +234,17 @@ extension LiveSessionBuilder {
         }
     }
 
-    private static func token(_ segment: BoardFacts.Segment) -> String {
+    static func token(_ pane: BoardPane) -> String {
+        switch pane {
+        case .exercise: "exercise"
+        case .rest: "rest"
+        case .mobility: "mobility"
+        case .set: "set"
+        case .logger: "logger"
+        }
+    }
+
+    static func token(_ segment: BoardFacts.Segment) -> String {
         switch segment {
         case .done: "done"
         case .now: "now"

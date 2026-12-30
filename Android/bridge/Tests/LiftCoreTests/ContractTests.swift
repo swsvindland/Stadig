@@ -589,6 +589,33 @@ extension LiftCoreSuites {
                 }
                 just(live.dock.undo)
             }
+            let words = try BoardWords.sent()
+            let muscles = Set(Muscle.allCases.map(\.label))
+            for name in ["set", "rest", "hold", "logger"] {
+                let bytes = try Data(contentsOf: Self.contract.appendingPathComponent("board-\(name).json"))
+                let board = try #require(try JSONDecoder().decode(BoardScreen.self, from: bytes).board)
+                check("BoardView.pane", board.pane, in: Set(words.panes))
+                check("TapeView.stage", board.tape.stage, in: Set(words.stages))
+                if let set = board.set {
+                    check("BoardSetView.style", set.style, in: styles)
+                    check("BoardSetView.muscle", set.muscle, in: muscles)
+                    check("BoardSetView.prompt", set.prompt, in: Set(words.prompts))
+                    for segment in set.strip { check("BoardSetView.strip", segment, in: Set(words.segments)) }
+                    line(set.lastTime, "board")
+                }
+                for row in board.tape.rows {
+                    check("TapeLineView.kind", row.line.kind, in: Set(words.lines))
+                    check("TapeLineView.style", row.line.style, in: styles)
+                    line(row.line.target, "tape")
+                    for tick in row.ticks {
+                        check("TickView.state", tick.state, in: Set(words.ticks))
+                        check("TickView.rating", tick.rating, in: ratings)
+                    }
+                }
+                // The board shows the exercise it's of, and one that's in front of you is.
+                #expect(board.tape.rows.filter(\.shown).map(\.current) == [true], "\(name)")
+                #expect(board.tape.rows.first(where: \.shown)?.name == board.set?.name ?? board.rest?.name ?? board.logger?.name, "\(name)")
+            }
             // The fixtures between them show each kind of line, so a kind nobody sends can't hide in one.
             #expect(seen["SetLineView.kind (row)"] == ["load", "reps"])
             #expect(seen["SetLineView.kind (next)"] == ["duration"])

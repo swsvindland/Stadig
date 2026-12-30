@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.shared
 
 import dev.svindland.stadig.swift.BridgeJson
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.StructureKind
@@ -208,7 +209,34 @@ class ContractTest {
         assertRoundTrips<BoardScreen>("board-set.json")
         assertRoundTrips<BoardScreen>("board-rest.json")
         assertRoundTrips<BoardScreen>("board-hold.json")
+        assertRoundTrips<BoardScreen>("board-logger.json")
+        assertRoundTrips<BoardWords>("board-words.json")
     }
+
+    /** Swift sends each of its enums' words, and this app has a name for each and for nothing else. */
+    @Test
+    fun everyWordOfTheScoreboardHasItsName() {
+        val words = golden<BoardWords>("board-words.json")
+        assertEquals(BoardPane.entries, words.panes)
+        assertEquals(BoardSegment.entries, words.segments)
+        assertEquals(BoardPrompt.entries, words.prompts)
+        assertEquals(TickState.entries, words.ticks)
+        assertEquals(TapeLineKind.entries, words.lines)
+        assertEquals(listOf("assessment", "deload", "week"), words.stages)
+    }
+
+    /** Swift's `BoardWords`: what its enums are sent as, and two sets that none of the boards has. */
+    @Serializable
+    private data class BoardWords(
+        val panes: List<BoardPane>,
+        val segments: List<BoardSegment>,
+        val prompts: List<BoardPrompt>,
+        val ticks: List<TickState>,
+        val lines: List<TapeLineKind>,
+        val stages: List<String>,
+        val set: BoardSetView,
+        val styled: BoardSetView,
+    )
 
     @Test
     fun historysScreensDecodeAndEncodeBack() {
@@ -952,6 +980,8 @@ class ContractTest {
                 "board-set.json" to typeOf<BoardScreen>(),
                 "board-rest.json" to typeOf<BoardScreen>(),
                 "board-hold.json" to typeOf<BoardScreen>(),
+                "board-logger.json" to typeOf<BoardScreen>(),
+                "board-words.json" to typeOf<BoardWords>(),
                 "session-detail.json" to typeOf<SessionDetailScreen>(),
                 "record-request.json" to typeOf<RecordRequest>(),
                 "record-answer.json" to typeOf<RecordAnswer>(),

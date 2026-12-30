@@ -31,8 +31,9 @@ struct LiftTrackApp: App {
         if launch.has("-openSettings") { model.showSettings = true }
         #endif
         // -outOfStep puts a training block in the assessment's place from today, then moves the
-        // schedule on a day a week, so Plan and Today say the block is out of step (with -seedSampleData).
-        if launch.has("-outOfStep"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
+        // schedule on a day a week, so Plan and Today say the block is out of step (with -seedSampleData and -inMemoryStore, as the next
+        // three: they save over what's there).
+        if launch.hasInMemory("-outOfStep"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
             model.accept(nextBlock: model.generate(kind: .standard, start: model.today))
             var edited = profile
             edited.schedule.daysPerWeek = min(7, profile.schedule.daysPerWeek + 1)
@@ -40,14 +41,14 @@ struct LiftTrackApp: App {
         }
         // -dayTwice ends the sample's assessment this Sunday, a week or so past its planned weeks, so the last of them runs on and Program has
         // days done twice in its column (with -seedSampleData).
-        if launch.has("-dayTwice"), var block = model.currentMesocycle, block.block.kind == .assessment {
+        if launch.hasInMemory("-dayTwice"), var block = model.currentMesocycle, block.block.kind == .assessment {
             block.block.loadingWeeks = max(1, block.block.start.days(until: model.today.startOfWeek) / 7)
             block.block.endOverride = model.today.startOfWeek.adding(days: 6)
             model.save(block)
         }
         // -strengthBlock puts a block for strength alone in the assessment's place from today, for its
         // effort and its fast sets (with -seedSampleData).
-        if launch.has("-strengthBlock"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
+        if launch.hasInMemory("-strengthBlock"), let profile = model.profile, model.currentMesocycle?.block.kind == .assessment {
             var edited = profile
             edited.goals = [.stronger]
             model.save(profileEdits: edited, from: profile)
@@ -55,7 +56,7 @@ struct LiftTrackApp: App {
         }
         // -forgotClass (with -seedSampleData) leaves the Thursday BJJ of the week Today asks about
         // unlogged, and dates setup three weeks back, so the week's questions ask about the class.
-        if launch.has("-forgotClass") {
+        if launch.hasInMemory("-forgotClass") {
             let thursday = WeekReview.weekAsked(on: model.today).adding(days: 3)
             for log in model.activities where log.type == .bjj && abs(log.day.days(until: thursday)) <= 1 { model.delete(activity: log.id) }
             var settings = model.settings

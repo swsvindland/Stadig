@@ -1,29 +1,35 @@
 import Foundation
+import LiftEngine
 import Testing
 
 @testable import LiftCore
 
 extension LiftCoreSuites.ContractTests {
-    /// Three boards: a rated set beside a tape with a line of most kinds, the rest before a styled set, and a hold in a pair that warms up.
-    /// Between them they have every optional, so Kotlin's mirror has to name each of them.
+    /// Four boards that a session can have: a rated set beside a tape with a line of most kinds, the rest before a styled set, a drill to hold
+    /// outside a block, and a mobility test. With the two sets beside the words, which these have no room for, they have every optional, so
+    /// Kotlin's mirror has to name each of them.
     @Test func theBoardMatchesTheContract() throws {
         try check(BoardScreen.contractSet, against: "board-set.json")
         try check(BoardScreen.contractRest, against: "board-rest.json")
         try check(BoardScreen.contractHold, against: "board-hold.json")
+        try check(BoardScreen.contractLogger, against: "board-logger.json")
+        try check(BoardWords.sent(), against: "board-words.json")
 
-        let boards = try ["board-set.json", "board-rest.json", "board-hold.json"].map { name in
+        let boards = try ["board-set.json", "board-rest.json", "board-hold.json", "board-logger.json"].map { name in
             let bytes = try Data(contentsOf: Self.contract.appendingPathComponent(name))
             let screen = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
             return try #require(screen["board"] as? [String: Any])
         }
+        let words = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: Self.contract.appendingPathComponent("board-words.json"))) as? [String: Any])
         func keys(_ path: String...) -> Set<String> {
-            var found: [Any] = boards
+            var found: [Any] = boards + [words]
             for step in path { found = found.compactMap { ($0 as? [String: Any])?[step] }.flatMap { $0 as? [Any] ?? [$0] } }
             return Set(found.compactMap { $0 as? [String: Any] }.flatMap(\.keys))
         }
-        #expect(keys() == ["sessionID", "pane", "set", "rest", "logger", "tape"])
+        #expect(Set(boards.flatMap(\.keys)) == ["sessionID", "pane", "set", "rest", "logger", "tape"])
         #expect(
-            keys("set") == [
+            keys("set").union(keys("styled")) == [
                 "itemID", "setID", "style", "superset", "block", "muscle", "exercise", "exercises", "name", "warmup", "fast", "number", "count",
                 "placeBlock", "strip", "lastTime", "supersetLine", "prompt", "holdSeconds", "plates",
             ])
@@ -100,12 +106,13 @@ extension BoardScreen {
                     row(stretch, "Couch stretch", start: 1_792_427_100_000, ticks("open"), line("block", words: "Mobility")),
                 ], resting: false, restAfterSeconds: 180, doneByMillis: 1_792_427_220_000)))
 
-    /// Between two sets of a leg curl, the drop set next, with the bench press done and its fast set left: `board-rest.json`.
+    /// Between two sets of a deadlift, the drop set next, with the bench press done and its fast set left, and an exercise skipped before it
+    /// began: `board-rest.json`.
     static let contractRest = BoardScreen(
         board: BoardView(
             sessionID: session, pane: "rest", set: nil,
             rest: BoardRestView(
-                exercise: 2, exercises: 3, name: "Seated leg curl",
+                exercise: 2, exercises: 3, name: "Romanian deadlift",
                 nextPlates: PlatesView(perSide: [45], kilograms: [20.41], side: 45, bar: 45, unit: "lb")),
             logger: nil,
             tape: TapeView(
@@ -116,28 +123,89 @@ extension BoardScreen {
                         [TickView(state: "done", rating: "green", fast: false), TickView(state: "skipped", rating: nil, fast: true)], line("done"),
                         done: true),
                     row(
-                        curl, "Seated leg curl",
+                        curl, "Romanian deadlift", warmups: [true, true],
                         [TickView(state: "done", rating: "red", fast: false), TickView(state: "next", rating: nil, fast: false)],
                         line("restThenSet", place: (2, 2), style: "dropSet"), current: true, shown: true),
-                    row(fly, "Plank", ticks("skipped"), line("skipped"), done: true),
+                    row(fly, "Plank", ticks("open"), line("skipped"), done: true),
                 ], resting: true, restAfterSeconds: 105, doneByMillis: 1_792_425_600_000)))
 
-    /// A drill of a pair to hold, its clock not begun, and the tape outside a block: `board-hold.json`. The logger, which no board has
-    /// beside a set, is a mobility test's, so the file has every part.
+    /// A drill to hold, its clock not begun, after the cardio, in a session outside a block: `board-hold.json`.
     static let contractHold = BoardScreen(
         board: BoardView(
             sessionID: session, pane: "set",
             set: BoardSetView(
-                itemID: stretch, setID: "7E2D95B0-F1A3-4C68-B07E-94C6D1A8E235", style: "restPause", superset: true, block: nil, muscle: nil,
-                exercise: 1, exercises: 2, name: "Couch stretch", warmup: false, fast: false, number: 1, count: 1, placeBlock: "Mobility",
-                strip: [], lastTime: nil, supersetLine: "Warm up both, then alternate", prompt: "hold", holdSeconds: 45, plates: nil),
-            rest: nil, logger: BoardLoggerView(name: "Hip 90/90", instructions: "Sit with both knees bent to 90°."),
+                itemID: stretch, setID: "7E2D95B0-F1A3-4C68-B07E-94C6D1A8E235", style: nil, superset: false, block: "Mobility", muscle: nil,
+                exercise: 2, exercises: 2, name: "Couch stretch", warmup: false, fast: false, number: 1, count: 1, placeBlock: "Mobility",
+                strip: [], lastTime: nil, supersetLine: nil, prompt: "hold", holdSeconds: 45, plates: nil),
+            rest: nil, logger: nil,
             tape: TapeView(
                 stage: nil, blockWeek: nil, checkIn: false,
                 rows: [
-                    row(stretch, "Couch stretch", ticks("now"), line("set", place: (1, 1), target: value(nil, 1, seconds: 45)), current: true),
+                    row(climb, "Stair climber, zone 2", ticks("done"), line("cardio", words: "20 min · 58 floors"), done: true),
                     row(
-                        climb, "Stair climber, zone 2", start: 1_792_425_060_000, ticks("open"), line("cardio", words: "20 min · steady"), shown: true
-                    ),
-                ], resting: false, restAfterSeconds: nil, doneByMillis: nil)))
+                        stretch, "Couch stretch", ticks("now"), line("set", place: (1, 1), target: value(nil, 1, seconds: 45)), current: true,
+                        shown: true),
+                ], resting: false, restAfterSeconds: nil, doneByMillis: 1_792_425_060_000)))
+
+    /// A mobility test, which the dock has, with how it's done on the board: `board-logger.json`.
+    static let contractLogger = BoardScreen(
+        board: BoardView(
+            sessionID: session, pane: "logger", set: nil, rest: nil,
+            logger: BoardLoggerView(name: "Hip 90/90", instructions: "Sit with both knees bent to 90°."),
+            tape: TapeView(
+                stage: "week", blockWeek: 1, checkIn: false,
+                rows: [
+                    row(bench, "Barbell bench press", ticks("done", "done"), line("done"), done: true),
+                    row(stretch, "Hip 90/90", ticks("now"), line("mobilityTest"), current: true, shown: true),
+                ], resting: false, restAfterSeconds: nil, doneByMillis: 1_792_425_060_000)))
+}
+
+/// Every word the board's enums are sent as, made by what sends them, and two sets that none of the boards has: `board-words.json`,
+/// which Kotlin's enums are held to, entry by entry.
+struct BoardWords: Codable, Equatable {
+    var panes: [String]
+    var segments: [String]
+    var prompts: [String]
+    var ticks: [String]
+    var lines: [String]
+    var stages: [String]
+    /// The first set of a pair, while it warms up.
+    var set: BoardSetView
+    /// The set of an exercise done in a style, which stands before all else in the eyebrow.
+    var styled: BoardSetView
+
+    static func sent() throws -> BoardWords {
+        // As a live file has it: nobody but the engine makes one.
+        let rest = try JSONDecoder().decode(
+            RestState.self,
+            from: Data(
+                #"{"started":0,"endsAt":90,"plan":{"target":90,"minimum":60,"heartRateGuided":false},"itemID":"\#(UUID())"}"#.utf8))
+        let panes: [BoardPane] = [.exercise(0), .rest(rest), .mobility, .set(item: 0, set: 0, .rated), .logger(nil)]
+        let prompts: [BoardFacts.Prompt] = [
+            .rate, .warmup, .fast, .stopAtFormBreakdown, .asManyAsYouCan, .hold(seconds: 45), .holding, .logWhenDone,
+        ]
+        let place = SetPosition(isWarmup: false, isFast: false, number: 1, count: 2)
+        let lines: [TapeFacts.Line] = [
+            .set(place, style: nil, target: SetLineFacts(amount: .duration(seconds: 45), parts: [])), .restThenSet(place, style: nil), .mobilityTest,
+            .restThenMobility, .cardio(""), .restThenCardio, .done, .skipped, .sets(count: 2, reps: 8, seconds: nil, styled: nil, load: nil),
+            .block(.cooldown),
+        ]
+        let states: [TapeFacts.Tick.State] = [.done(nil), .now, .next, .open, .skipped]
+        let stages: [HeroFacts.Stage] = [.assessment, .deload, .week(2)]
+        return BoardWords(
+            panes: panes.map { LiveSessionBuilder.token($0) },
+            segments: [BoardFacts.Segment.done, .now, .open].map { LiveSessionBuilder.token($0) },
+            prompts: prompts.map { LiveSessionBuilder.token($0) }, ticks: states.map { TickView(TapeFacts.Tick($0)).state },
+            lines: try lines.map { try TapeLineView($0, unit: .kg).kind }, stages: stages.compactMap { LiveSessionBuilder.stage($0).0 },
+            set: BoardSetView(
+                itemID: "0A7C4E19-D3B6-4F28-8512-B6E9F0D47A3C", setID: "7E2D95B0-F1A3-4C68-B07E-94C6D1A8E235", style: nil, superset: true,
+                block: nil, muscle: "Lats", exercise: 2, exercises: 6, name: "Barbell row", warmup: true, fast: false, number: 1, count: 2,
+                placeBlock: nil, strip: ["now", "open"], lastTime: nil, supersetLine: "Warm up both, then alternate", prompt: "warmup",
+                holdSeconds: nil, plates: nil),
+            styled: BoardSetView(
+                itemID: "B47A9E30-1C5F-4D82-8E66-D2F3A1B09C74", setID: "C3A81F56-04E7-49DB-A2C9-5D7E10B6F384", style: "restPause",
+                superset: false, block: nil, muscle: "Hamstrings", exercise: 4, exercises: 6, name: "Seated leg curl", warmup: false, fast: false,
+                number: 2, count: 2, placeBlock: nil, strip: ["done", "now"], lastTime: nil, supersetLine: nil, prompt: "rate", holdSeconds: nil,
+                plates: nil))
+    }
 }
