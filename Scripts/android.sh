@@ -659,8 +659,9 @@ for file in files:
         if failure is None:
             continue
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
-        why = said.splitlines()[0].strip()
-        why = why if len(why) <= 200 else why[:197] + "..."
+        # For the try only: all it says before the trace, on one line.
+        why = " / ".join(line.strip() for line in re.split(r"^\s*at ", said, maxsplit=1, flags=re.MULTILINE)[0].splitlines() if line.strip())
+        why = why if len(why) <= 9000 else why[:8997] + "..."
         # The hyphen is Kotlin's: a function that takes a Dp is waitForTheKeyboard-wH6b6FI in a trace.
         ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$-]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
         at = [line for _, line in ours[:1]] + [line for method, line in ours if method.startswith(name)][:1]
@@ -701,6 +702,12 @@ android_boxed() { # <serial>
 # module's old results are removed first and counted after (android_connected_counts), so a run that ran nothing fails instead of
 # passing, and one with failures names them. With --continue a module's failures don't keep the next from running: without it, the
 # next runs only if it had begun by then.
+# FOR THE TRY ONLY: the classes with the readings, and those that ask ReaderRule.
+for_the_try() {
+  local -a classes=(TargetsSheet ReadersLog ReadersFocus RowsInSight WeighInSheet ProgressPage SetupsFootTry BareFootTry AskedFootTry)
+  print -r -- ${(j:,:)${classes/#/dev.svindland.stadig.macro.}/%/Test}
+}
+
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) && android_unboxed $serial || return 1
@@ -726,7 +733,8 @@ android_connected() {
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
-    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY || code=$?
+    -Pandroid.testInstrumentationRunnerArguments.foldableDensity=$FOLDABLE_DENSITY \
+    -Pandroid.testInstrumentationRunnerArguments.class=$(for_the_try) || code=$?
   android_connected_counts $modules || (( code )) || code=1
   return $code
 }

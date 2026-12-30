@@ -1,8 +1,10 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -691,4 +694,228 @@ class ReadersLogTest {
         const val TUESDAY = "2026-12-15"
         const val TODAY = "2026-12-16"
     }
+
+    // MARK: For the try only
+
+    /**
+     * [theLastOfTheDayGoes], with what each of its waits saw of the row it's for: when it was in the list and when it wasn't, and whether it left
+     * between two looks. Red when one left, or always.
+     */
+    private fun forTheTryTheLastGoes(always: Boolean = false) {
+        open(waitFor = "log.left")
+        val foods = foods()
+        val met = mutableListOf<String>()
+        var left = 0
+
+        fun waitOn(
+            what: String,
+            isIt: SemanticsMatcher,
+        ) {
+            val from = SystemClock.uptimeMillis()
+            val way = mutableListOf<String>()
+            var wasThere: Boolean? = null
+            var looks = 0
+
+            fun look(): SemanticsNode? {
+                val row = rule.onAllNodes(isIt).fetchSemanticsNodes().firstOrNull()
+                val isThere = row != null
+                if (isThere != wasThere) {
+                    way += "${if (isThere) "there" else "away"} at ${SystemClock.uptimeMillis() - from} ms, look $looks"
+                    if (wasThere == true) left++
+                    wasThere = isThere
+                }
+                looks++
+                return row
+            }
+            val came =
+                runCatching {
+                    waitUntil("It's on $what") {
+                        val isOn = look()?.let(reader::isOn) == true
+                        // As the test did it, which looked again once it knew where the reader is.
+                        look() != null && isOn
+                    }
+                }
+            way +=
+                "${if (came.isSuccess) "on it" else "NEVER on it"} at ${SystemClock.uptimeMillis() - from} ms, look $looks"
+            met += "${what.take(16)}: ${way.joinToString(", ")}"
+            if (came.isFailure) throw AssertionError("READ left $left | ${met.joinToString(" | ")}")
+        }
+
+        fun waitAfter(at: Int) =
+            foods.getOrNull(at + 1)?.let { waitOn(it.fullName, it.isIt()) }
+                ?: waitOn("log.left", hasTestTag("log.left"))
+        val _ = scrollTo(foods.first().isIt())
+        for ((at, food) in foods.withIndex()) {
+            row(food).act("Delete")
+            waitFor("toast.dismiss")
+            waitUntil("It has gone") { foods().none { it.id == food.id } }
+            if (theMessageHasAllOfTheList()) waitOn("toast.message", hasTestTag("toast.message")) else waitAfter(at)
+            press("toast.dismiss")
+            waitForNo("toast")
+            waitAfter(at)
+        }
+        if (always || left > 0) throw AssertionError("READ left $left | ${met.joinToString(" | ")}")
+    }
+
+    private fun theMeals(): String =
+        nodes("logger.savedMeal").joinToString(prefix = "[", postfix = "]") {
+            "#${it.id} y${it.positionInRoot.y.toInt()}${if (it.layoutInfo.isPlaced) "" else " NOT PLACED"}${if (reader
+                    .comesTo(
+                        it,
+                    )
+            ) {
+                " READ"
+            } else {
+                ""
+            }}"
+        }
+
+    private fun theKeyboard(): Int =
+        rule.atTheFootOf((nodes("logger").first().root as ViewRootForTest).view.rootView, WindowInsetsCompat.Type.ime())
+
+    /**
+     * [eachPageOfTheLoggerSaysWhatItIs] as far as the saved meal it goes back to, by its place among them as the test had it: the keyboard and
+     * the meals after Cancel, as one is found, and at each frame of a double tap's time after. Red when they change after it's found, or always.
+     */
+    private fun forTheTryTheMeals(always: Boolean = false) {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        openTheMealSoFar()
+        waitUntil("The meal so far") { title("logger") == "Logging · this meal" }
+        rule.letADoubleTapPass()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitFor("logger.results")
+        press("logger.pickTime")
+        waitUntil("The time") { title("logger") == "Eaten at" }
+        press("timePicker.cancel")
+        waitUntil("The search") { title("logger") == null }
+        press("logger.quickAdd")
+        waitUntil("Quick add") { title("logger") == "Quick add" }
+        press("quickAdd.cancel")
+        waitFor("logger.results")
+        val from = SystemClock.uptimeMillis()
+        val said = mutableListOf("CANCELLED keyboard ${theKeyboard()} ${theMeals()}")
+
+        fun note(what: String) {
+            said += "$what +${SystemClock.uptimeMillis() - from} ms keyboard ${theKeyboard()} ${theMeals()}"
+        }
+        var pages = 0
+        while (nodes("logger.savedMeal").none(reader::comesTo)) {
+            val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
+            if (!reader.goesBack(rows)) throw AssertionError("READ no more after $pages | ${said.joinToString(" | ")}")
+            rule.waitForIdle()
+            note("PAGE ${++pages}")
+        }
+        val at = nodes("logger.savedMeal").indexOfFirst(reader::comesTo)
+        val found = nodes("logger.savedMeal")[at].id
+        note("FOUND #$found, number $at")
+        var last = theMeals()
+        var changes = 0
+
+        fun compare(what: String) {
+            val now = theMeals()
+            if (now != last) {
+                last = now
+                changes++
+                note(what)
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        repeat(30) {
+            rule.mainClock.advanceTimeByFrame()
+            compare("FRAME $it")
+        }
+        rule.mainClock.autoAdvance = true
+        repeat(20) {
+            SystemClock.sleep(50)
+            compare("LATER $it")
+        }
+        val byPlace = runCatching { rule.onAllNodesWithTag("logger.savedMeal")[at].fetchSemanticsNode().id }
+        val itself = nodes("logger.savedMeal").any { it.id == found }
+        said +=
+            "THEN number $at is ${byPlace.getOrNull()?.let {
+                "#$it"
+            } ?: "NOBODY"}, #$found is ${if (itself) "there" else "GONE"}"
+        if (always || changes > 0 || byPlace.getOrNull() != found ||
+            !itself
+        ) {
+            throw AssertionError("READ ${said.joinToString(" | ")}")
+        }
+    }
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice0() = forTheTryTheLastGoes(always = true)
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice1() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice2() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice3() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice4() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice5() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice6() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended1() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended2() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended3() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended4() = theLastOfTheDayGoes()
+
+    @Test
+    fun forTheTryMeals0() = forTheTryTheMeals(always = true)
+
+    @Test
+    fun forTheTryMeals1() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMeals2() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMeals3() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMeals4() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMeals5() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMeals6() = forTheTryTheMeals()
+
+    @Test
+    fun forTheTryMealsMended1() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended2() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended3() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryMealsMended4() = eachPageOfTheLoggerSaysWhatItIs()
 }
