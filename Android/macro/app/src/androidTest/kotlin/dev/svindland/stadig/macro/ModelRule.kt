@@ -2,9 +2,11 @@ package dev.svindland.stadig.macro
 
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
+import dev.svindland.stadig.macro.shared.CatalogPacks
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroOutsideWindow
+import dev.svindland.stadig.macro.shared.NoCatalogs
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
@@ -23,10 +25,11 @@ const val READY_MILLIS = 60_000L
 
 /**
  * The app's model over the real Swift core, in memory, at a time the test sets. [over] is for a test that has a call fail, or makes one
- * itself, and [outside] for one of what shows outside the window. All of it goes with the test.
+ * itself, [packs] for one that brings a big catalog, and [outside] for one of what shows outside the window. All of it goes with the test.
  */
 class ModelRule(
-    private val outside: MacroOutsideWindow? = null,
+    packs: CatalogPacks = NoCatalogs,
+    outside: MacroOutsideWindow? = null,
     over: (MacroAppBridge) -> MacroAppBridge = { it },
 ) : ExternalResource() {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -45,7 +48,16 @@ class ModelRule(
 
     val model by lazy {
         val real = RealMacroAppBridge("", catalogPath = catalog::path, region = { "US" }, inMemory = true)
-        MacroAppModel(over(real), { now }, DeviceZone.zone, { DeviceZone.check().join() }, scope, outside = outside)
+        MacroAppModel(
+            bridge = over(real),
+            clock = { now },
+            zone = DeviceZone.zone,
+            checkZone = { DeviceZone.check().join() },
+            scope = scope,
+            packs = packs,
+            region = { "US" },
+            outside = outside,
+        )
     }
 
     /** Fills the store as a debug launch with these arguments does (`-seedSampleData` and what goes with it). */

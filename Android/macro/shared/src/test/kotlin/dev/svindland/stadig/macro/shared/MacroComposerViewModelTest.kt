@@ -172,7 +172,7 @@ class MacroComposerViewModelTest {
 
             suspend fun open(changed: Boolean): List<Pair<String, Boolean>> {
                 before = asked.size
-                fake.catalogAnswers += BridgeResult.Ok(MacroCatalogsOpened(foods = true, supplements = false, changed))
+                fake.catalogAnswers += BridgeResult.Ok(ScanFixtures.catalogsOpened(foods = true, changed = changed))
                 val _ = model.openCatalogs()
                 return asked.drop(before)
             }

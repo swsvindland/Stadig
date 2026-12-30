@@ -48,6 +48,11 @@ data class LaunchArguments(
     val log: String?,
     /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
     val logHour: Int?,
+    /**
+     * `-catalogs <state>`: the packaged foods and the supplements' labels as if they'd come no further than `coming`, `wifi` (waiting for it),
+     * `placing`, `noRoom` or `failed`, or the foods as if they waited for the `nextTime`, and without either.
+     */
+    val catalogs: String?,
 ) {
     /**
      * Whether what shows outside the window goes by this launch: the person's own, or one that asks for reminders (`-reminders`,
@@ -72,6 +77,7 @@ data class LaunchArguments(
                 miniCutLength = false,
                 log = null,
                 logHour = null,
+                catalogs = null,
             )
 
         fun parse(
@@ -91,6 +97,7 @@ data class LaunchArguments(
                 miniCutLength = "-miniCutLength" in args,
                 log = valueAfter("-log", args),
                 logHour = valueAfter("-logHour", args)?.toIntOrNull()?.takeIf { it in 0..23 },
+                catalogs = valueAfter("-catalogs", args),
             )
         }
 

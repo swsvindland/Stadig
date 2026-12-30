@@ -108,6 +108,21 @@ class MacroWeekFoodViewModelTest {
             assertEquals(MacroWeekFoodState(found(), problem = null), card.state.value)
         }
 
+    /** The packaged foods have come, or gone again: the food may be another. Opened as they were, nothing is asked. */
+    @Test
+    fun otherListsHaveItLookedForAnew() =
+        runTest {
+            val card = shown()
+            for ((other, asks) in listOf(true to listOf(false, true), false to emptyList())) {
+                fake.weekFoodCalls.clear()
+                fake.catalogAnswers +=
+                    BridgeResult.Ok(ScanFixtures.catalogsOpened(foods = true, changed = other))
+                val _ = model.openCatalogs()
+                assertEquals(asks, searches())
+            }
+            assertEquals(MacroWeekFoodState(found(), problem = null), card.state.value)
+        }
+
     /** What an older ask found isn't put over a newer card. */
     @Test
     fun aSearchThatsLateIsDropped() =

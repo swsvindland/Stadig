@@ -24,6 +24,7 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(log = "quickAdd"), debug("-log", "quickAdd"))
         assertEquals(none.copy(log = "search", logHour = 15), debug("-log", "search", "-logHour", "15"))
         assertEquals(none, debug("-logHour", "24"))
+        assertEquals(none.copy(catalogs = "noRoom"), debug("-catalogs", "noRoom"))
         assertEquals(none.copy(sheet = "phase", miniCutLength = true), debug("-sheet", "phase", "-miniCutLength"))
     }
 

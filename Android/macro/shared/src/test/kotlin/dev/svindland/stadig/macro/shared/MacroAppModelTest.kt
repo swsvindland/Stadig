@@ -131,7 +131,7 @@ class MacroAppModelTest {
         runTest {
             answerTheDay()
             val model = model()
-            val nothing = MacroCatalogsOpened(foods = false, supplements = false, changed = false)
+            val nothing = ScanFixtures.catalogsOpened(changed = false)
             for ((answer, count) in listOf(
                 BridgeResult.Ok(nothing) to 0,
                 BridgeResult.Ok(nothing.copy(foods = true, changed = true)) to 1,
@@ -153,9 +153,15 @@ class MacroAppModelTest {
         runTest {
             answerTheDay()
             var now = MacroCatalogsOpen(foods = null, supplements = null, region = "NO")
+            val packs =
+                object : CatalogPacks by NoCatalogs {
+                    override suspend fun path(catalog: Catalog) =
+                        if (catalog == Catalog.FOODS) now.foods else now.supplements
+                }
             val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
-            val model = MacroAppModel(fake, { base }, zone, { checkZone() }, scope, bigCatalogs = { now })
-            val opened = MacroCatalogsOpened(foods = false, supplements = false, changed = true)
+            val model =
+                MacroAppModel(fake, { base }, zone, { checkZone() }, scope, packs = packs, region = { now.region })
+            val opened = ScanFixtures.catalogsOpened()
             repeat(2) { fake.catalogAnswers += BridgeResult.Ok(opened) }
             launch { val _ = model.openCatalogs() }
             advanceUntilIdle()

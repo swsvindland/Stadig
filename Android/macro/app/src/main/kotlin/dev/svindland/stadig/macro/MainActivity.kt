@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         val lastTab =
             if (arguments.inMemoryStore) LastTab.NONE else LastTab(getSharedPreferences("main", Context.MODE_PRIVATE))
         val application = application as MacroApplication
+        application.pretendCatalogs(arguments.catalogs)
         val app = application.model(store, freshLaunch = fresh, tellsOutside = arguments.tellsOutside)
         model = app
         val waysIn =

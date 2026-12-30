@@ -21,8 +21,13 @@ data class MacroCatalogsOpen(
 
 @Serializable
 data class MacroCatalogsOpened(
-    /** Whether each is open now. One that was given and isn't is no file that can be read. */
+    /** Whether each is open now. One that was given and isn't is no file that can be read, or foods that wait. */
     val foods: Boolean,
+    /**
+     * Whether the foods that were given are another list than the one this process has had open. They open when the app is started anew, so
+     * there's nothing to fetch again. [foods] is false then.
+     */
+    val foodsNextTime: Boolean,
     val supplements: Boolean,
     /** Whether anything is another than before the call, so that a page that names foods asks again. */
     val changed: Boolean,

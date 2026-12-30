@@ -30,12 +30,16 @@ internal class MacroPageReader<Screen>(
     private val model: MacroAppModel,
     /** What the page is asked for with besides: it's asked for again when that moves, as with the status. */
     private val beside: StateFlow<Any?> = MutableStateFlow(null),
+    /** Whether it names foods that are looked for: then it's asked for again when there are other lists to look in ([MacroAppModel.catalogs]). */
+    namesFoods: Boolean = false,
     /** What there still is to ask for once a screen has come, which is shown until that has too. Null when it's whole. */
     private val rest: (Screen) -> (suspend () -> BridgeResult<Screen>)? = { null },
     private val ask: suspend () -> BridgeResult<Screen>,
 ) {
     private val mutableState = MutableStateFlow(MacroPageState<Screen>(screen = null, problem = null))
     val state: StateFlow<MacroPageState<Screen>> = mutableState.asStateFlow()
+
+    private val catalogs = if (namesFoods) model.catalogs else MutableStateFlow(0)
 
     private var newest = 0
 
@@ -47,8 +51,8 @@ internal class MacroPageReader<Screen>(
 
     init {
         scope.launch {
-            combine(model.state, beside, mutableState.subscriptionCount) { state, beside, pages ->
-                state.status?.takeIf { pages > 0 }?.let { PageMark(it, beside) }
+            combine(model.state, beside, catalogs, mutableState.subscriptionCount) { state, beside, catalogs, pages ->
+                state.status?.takeIf { pages > 0 }?.let { PageMark(it, beside, catalogs) }
             }.distinctUntilChanged()
                 .collect { if (it != null && it != askedAt) pull() }
         }
@@ -75,7 +79,7 @@ internal class MacroPageReader<Screen>(
         val mine = ++newest
         askedAt =
             model.state.value.status
-                ?.let { PageMark(it, beside.value) }
+                ?.let { PageMark(it, beside.value, catalogs.value) }
         return scope.launch {
             val answer = ask()
             if (mine != newest) return@launch
@@ -104,6 +108,7 @@ internal class MacroPageReader<Screen>(
 private data class PageMark(
     val status: MacroAppStatus,
     val beside: Any?,
+    val catalogs: Int,
 )
 
 private val MacroAppState.status get() = (this as? MacroAppState.Ready)?.status

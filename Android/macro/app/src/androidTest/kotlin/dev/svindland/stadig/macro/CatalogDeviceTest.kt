@@ -106,7 +106,13 @@ class CatalogDeviceTest {
             val missing = listOf(MacroCatalogNames.SUPPLEMENTS)
             val notYet = MacroBarcodeAnswer(MacroBarcodeMeanings.NOT_HERE_YET, LABEL, null, null, missing)
             assertEquals(BridgeResult.Ok(notYet), before)
-            val nothing = MacroCatalogsOpened(foods = false, supplements = false, changed = false)
+            val nothing =
+                MacroCatalogsOpened(
+                    foods = false,
+                    foodsNextTime = false,
+                    supplements = false,
+                    changed = false,
+                )
             assertEquals("Files that aren't there", BridgeResult.Ok(nothing), none)
             assertEquals(BridgeResult.Ok(nothing.copy(supplements = true, changed = true)), opened)
             val answers = after.map { (it as BridgeResult.Ok).value }

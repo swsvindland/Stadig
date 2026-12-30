@@ -1,6 +1,7 @@
 import BridgeSupport
 import FoodDatabase
 import Foundation
+import SystemCore
 
 // The two big catalogs, which come with the app on an iPhone and after it on Android: opened as Kotlin says where they are, at launch or
 // while the app is in use.
@@ -28,18 +29,31 @@ struct OpenCatalogs {
     private(set) var foods: String?
     /// The packaged foods that were opened first, the only ones this process opens (see `openFoods`), where they were last.
     private(set) var firstFoods: FoodsList?
+    /// The other list that was last found in the first one's place, so that the log has it once.
+    private var refused: FoodsList?
     var supplements: String?
     /// As `FoodCatalog` has it.
     var region: String
 
-    /// Which file of packaged foods to open when there's one at `path`: the first list's, for as long as that's there.
+    /// Which file of packaged foods to open when one is said to be at `path`: the first list's, for as long as that's there.
     func foods(at path: String?) -> String? {
-        guard path != nil, let first = firstFoods, FileManager.default.fileExists(atPath: first.path) else { return path }
-        return first.path
+        path == nil ? nil : Self.there(firstFoods?.path) ?? Self.there(path)
     }
 
-    /// Whether `list` can be opened: it's the first there is, or that one again.
-    func takes(_ list: FoodsList) -> Bool { firstFoods?.isSame(as: list) ?? true }
+    /// `path` while there's a file at it. What's open on one that has left goes on reading, and can't open the further connections that a
+    /// search takes: it would find nothing, and say so.
+    static func there(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
+
+    /// Whether `list` can be opened: it's the first there is, or that one again. Another waits for the next process.
+    mutating func takes(_ list: FoodsList) -> Bool {
+        guard let first = firstFoods, !first.isSame(as: list) else { return true }
+        if refused?.isSame(as: list) != true {
+            MacroApp.catalogsLog.notice(
+                "Packaged foods \(list.version, privacy: .public) open with the next start: \(first.version, privacy: .public) were open in this one")
+        }
+        refused = list
+        return false
+    }
 
     mutating func hasOpened(_ list: FoodsList?) {
         foods = list?.path
@@ -51,9 +65,11 @@ struct OpenCatalogs {
 }
 
 extension MacroApp {
+    static let catalogsLog = StadigLogger(subsystem: "dev.svindland.stadig.macro", category: "catalogs")
+
     /// Opens the packaged foods and the supplements' labels where they are now (a `MacroCatalogsOpen`), and lets go of one that isn't given
-    /// any more, as `BridgeJSON` of a `MacroCatalogsOpened`. One that can't be opened is left out, and the app works without it. What is
-    /// open already, and for the same region, stays as it is; one that couldn't be opened before is tried again.
+    /// any more or whose file has left, as `BridgeJSON` of a `MacroCatalogsOpened`. One that can't be opened is left out, and the app works
+    /// without it. What is open already, and for the same region, stays as it is; one that couldn't be opened before is tried again.
     ///
     /// What was offered on a page stays good: an offer holds the food itself. And a food keeps its numbers for as long as the process lasts:
     /// a second list of packaged foods isn't opened in it. An app update is what brings one, and it ends the process.
@@ -62,35 +78,39 @@ extension MacroApp {
         let foods = openFoods(request.foods, for: OpenCatalogs.region(request.region))
         let labels = openLabels(request.supplements)
         return BridgeJSON.string(
-            MacroCatalogsOpened(foods: openCatalogs.foods != nil, supplements: openCatalogs.supplements != nil, changed: foods || labels))
+            MacroCatalogsOpened(
+                foods: openCatalogs.foods != nil, foodsNextTime: foods.wait, supplements: openCatalogs.supplements != nil,
+                changed: foods.changed || labels))
     }
 
-    /// Whether the foods are others than before, or in another place. A second list of them would have other numbers for a food than an amount
-    /// sheet that's open has shown, and Save would log those: the first stays while its file is there, it's opened anew where that has moved
-    /// to, and in place of another there are none. What's open on a file that has moved can't be left as it is: the connection it has goes on
-    /// reading, but no other can be opened, and a search says of foods that are there that nothing was found. The labels have no such rule: a
+    /// Whether the foods are others than before, or in another place, and whether those at `path` wait for the next process. A second list of
+    /// them would have other numbers for a food than an amount sheet that's open has shown, and Save would log those: the first stays while
+    /// its file is there, it's opened anew where that has moved to, and in place of another there are none. The labels have no such rule: a
     /// draft holds all of its own.
-    private func openFoods(_ path: String?, for region: String) -> Bool {
+    private func openFoods(_ path: String?, for region: String) -> (changed: Bool, wait: Bool) {
         let path = openCatalogs.foods(at: path)
-        guard path != openCatalogs.foods || region != openCatalogs.region else { return false }
+        guard path != openCatalogs.foods || region != openCatalogs.region else { return (false, false) }
         var opened = Self.foods(usda: openCatalogs.usda, packaged: path, region: region)
         var list = path.flatMap { FoodsList(opened, at: $0) }
+        var waits = false
         if let other = list, !openCatalogs.takes(other) {
             opened = Self.foods(usda: openCatalogs.usda, packaged: nil, region: region)
             list = nil
+            waits = true
         }
-        // As before, there's no such file.
-        guard list?.path != openCatalogs.foods || region != openCatalogs.region else { return false }
+        // As before, there's none to open.
+        guard list?.path != openCatalogs.foods || region != openCatalogs.region else { return (false, waits) }
         openCatalogs.hasOpened(list)
         openCatalogs.region = region
         catalog = opened
         search = search.over(opened)
         fixes.lookAgain()
-        return true
+        return (true, waits)
     }
 
     /// Whether the labels are others than before.
     private func openLabels(_ path: String?) -> Bool {
+        let path = OpenCatalogs.there(path)
         guard path != openCatalogs.supplements else { return false }
         let opened = path.flatMap { SupplementCatalog.open(URL(fileURLWithPath: $0)) }
         let here = opened == nil ? nil : path

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+What's said of the packaged foods and the supplements' labels until they're there (CatalogText). They come after the app on Android, and with
+it on an iPhone, which has no words for this. %1$s and %2$s are megabytes as the phone writes numbers.
+-->
+<resources>
+    <string name="catalogs_foods_begun">Packaged foods are on their way from Google Play. Everything else works.</string>
+    <string name="catalogs_foods_coming">Packaged foods are on their way from Google Play: %1$s of %2$s MB. Everything else works.</string>
+    <string name="catalogs_foods_wifi">Packaged foods (%1$s MB) are waiting for Wi-Fi.</string>
+    <string name="catalogs_foods_placing">Putting the packaged foods in place…</string>
+    <string name="catalogs_foods_room">There isn\'t room for the packaged foods. They need about %1$s MB.</string>
+    <string name="catalogs_foods_failed">The packaged foods didn\'t arrive.</string>
+    <!-- They're there, and are another list than the one that was open. -->
+    <string name="catalogs_foods_next_time">The new packaged foods are there the next time Stadig Macro is opened.</string>
+    <!-- Of a build that none are coming to, so nothing is promised. -->
+    <string name="catalogs_foods_missing">Packaged foods aren\'t in this version.</string>
+
+    <string name="catalogs_labels_begun">Supplement labels are on their way from Google Play. Everything else works.</string>
+    <string name="catalogs_labels_coming">Supplement labels are on their way from Google Play: %1$s of %2$s MB. Everything else works.</string>
+    <string name="catalogs_labels_wifi">Supplement labels (%1$s MB) are waiting for Wi-Fi.</string>
+    <string name="catalogs_labels_placing">Putting the supplement labels in place…</string>
+    <string name="catalogs_labels_room">There isn\'t room for the supplement labels. They need about %1$s MB.</string>
+    <string name="catalogs_labels_failed">The supplement labels didn\'t arrive.</string>
+    <string name="catalogs_labels_missing">Supplement labels aren\'t in this version.</string>
+</resources>

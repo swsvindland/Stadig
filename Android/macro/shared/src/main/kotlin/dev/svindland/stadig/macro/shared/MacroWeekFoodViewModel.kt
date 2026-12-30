@@ -25,8 +25,9 @@ data class MacroWeekFoodState(
 )
 
 /**
- * This week's food's ViewModel. It asks Swift for the card while that's shown ([MacroPageReader]), and again when something is put away. The
- * card comes at once, and then with the fix's food if that's still to be looked for: looking takes the catalog.
+ * This week's food's ViewModel. It asks Swift for the card while that's shown ([MacroPageReader]), and again when something is put away or
+ * the big catalogs have come or gone. The card comes at once, and then with the fix's food if that's still to be looked for: looking takes
+ * the catalog.
  */
 class MacroWeekFoodViewModel(
     private val model: MacroAppModel,
@@ -36,6 +37,7 @@ class MacroWeekFoodViewModel(
             viewModelScope,
             model,
             beside = model.putAway,
+            namesFoods = true,
             rest = { food -> if (food.finding) suspend { model.weekFood(search = true) } else null },
         ) { model.weekFood(search = false) }
 

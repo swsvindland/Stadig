@@ -4,11 +4,19 @@ import kotlinx.serialization.Serializable
 
 /** The big catalogs, what a barcode is, a scan and a label, as Swift sends them, for the tests: the goldens' own values. */
 object ScanFixtures {
+    /** What Swift answers as the big catalogs are opened. */
+    fun catalogsOpened(
+        foods: Boolean = false,
+        foodsNextTime: Boolean = false,
+        supplements: Boolean = false,
+        changed: Boolean = true,
+    ) = MacroCatalogsOpened(foods, foodsNextTime, supplements, changed)
+
     /** `macro-catalogs.json`. */
     val CATALOGS =
         MacroCatalogsContract(
             open = MacroCatalogsOpen("/data/packs/foods/off.db", "/data/packs/labels/supplements.db", region = "us"),
-            opened = MacroCatalogsOpened(foods = true, supplements = false, changed = true),
+            opened = catalogsOpened(foods = true),
         )
 
     private val twice = MacroServing(2.0, "softgels")

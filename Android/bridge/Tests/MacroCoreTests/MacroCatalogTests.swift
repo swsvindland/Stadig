@@ -9,6 +9,10 @@ import Testing
 @testable import MacroCore
 @testable import SQLiteStore
 
+#if canImport(OSLog)
+import OSLog
+#endif
+
 /// Small catalogs of made-up products, with the tables `Scripts/build-catalogs.py` writes. Their barcodes begin with a 2, which shops keep
 /// for what they weigh and pack themselves, so none is a product's.
 enum HandCatalogs {
@@ -202,7 +206,8 @@ extension MacroCoreSuites {
             #expect(try Hand.open(app, foods: other).foods && sheet.save(record: UUID().uuidString).kcal == shown)
             _ = try Hand.open(app)
             try FileManager.default.removeItem(atPath: try #require(first))
-            #expect(try Hand.open(app, foods: other) == MacroCatalogsOpened(foods: false, supplements: false, changed: false))
+            #expect(
+                try Hand.open(app, foods: other) == MacroCatalogsOpened(foods: false, foodsNextTime: true, supplements: false, changed: false))
 
             let next = try HandLog.app(catalog: HandLog.usda)
             #expect(try Hand.open(next, foods: other).foods)
@@ -244,22 +249,56 @@ extension MacroCoreSuites {
             let app = try Hand.app(in: folder)
             let first = try #require(app.openCatalogs.foods)
             let aside = folder.appendingPathComponent("aside.db").path
-            let none = MacroCatalogsOpened(foods: false, supplements: false, changed: false)
+            let waits = MacroCatalogsOpened(foods: false, foodsNextTime: true, supplements: false, changed: false)
             let newer = try Hand.write(in: folder, as: "newer.db", then: "UPDATE catalog_meta SET value = 'off-next' WHERE key = 'version';")
             let longer = try Hand.write(Hand.foods + [.init(code: Hand.shake, name: "Whey shake")], in: folder, as: "longer.db")
             try FileManager.default.moveItem(atPath: first, toPath: aside)
-            #expect(try Hand.open(app, foods: newer) == MacroCatalogsOpened(foods: false, supplements: false, changed: true))
+            #expect(try Hand.open(app, foods: newer) == MacroCatalogsOpened(foods: false, foodsNextTime: true, supplements: false, changed: true))
             #expect(try Hand.names(HandLog.logger(app, "quillon")).isEmpty && Hand.ask(app, Hand.oatBar).missing.contains("foods"))
             #expect(try Hand.names(HandLog.logger(app, "greek yog")).contains("Yogurt, Greek, plain, lowfat"), "USDA's are there still")
-            #expect(try Hand.open(app, foods: newer) == none && Hand.open(app, foods: longer) == none)
-            #expect(try !Hand.open(app, foods: longer, region: "no").foods)
+            #expect(try Hand.open(app, foods: newer) == waits && Hand.open(app, foods: longer) == waits)
+            let elsewhere = try Hand.open(app, foods: longer, region: "no")
+            #expect(!elsewhere.foods && elsewhere.foodsNextTime)
+            // Taken away again, or no list at all: nothing waits.
+            let none = MacroCatalogsOpened(foods: false, supplements: false, changed: false)
+            let half = folder.appendingPathComponent("half.db").path
+            #expect(FileManager.default.createFile(atPath: half, contents: Data("half of one".utf8)))
+            #expect(try Hand.open(app, region: "no") == none && Hand.open(app, foods: half, region: "no") == none)
             // At the first one's own place too.
             try FileManager.default.moveItem(atPath: longer, toPath: first)
-            #expect(try !Hand.open(app, foods: first).foods)
+            #expect(try Hand.open(app, foods: first).foodsNextTime)
             try FileManager.default.removeItem(atPath: first)
             #expect(try Hand.open(app, foods: aside) == MacroCatalogsOpened(foods: true, supplements: false, changed: true))
             #expect(try Hand.names(HandLog.logger(app, "quillon")) == ["Quillon bar"])
         }
+
+        #if canImport(OSLog)
+        /// It's looked at each time the app comes to the front, and the log has it once: the two versions, and neither file. Only an Apple
+        /// system lets a test read its log back.
+        @Test func aListThatWaitsIsLoggedOnce() throws {
+            let folder = try Hand.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let start = Date()
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let versions = (1...3).map { "off-\($0)-\(UUID().uuidString)" }
+            let files = try versions.map {
+                try Hand.write(in: folder, as: "\($0).db", then: "UPDATE catalog_meta SET value = '\($0)' WHERE key = 'version';")
+            }
+            #expect(try Hand.open(app, foods: files[0]).foods)
+            try FileManager.default.removeItem(atPath: files[0])
+            for file in [files[1], files[1], files[2]] { #expect(try Hand.open(app, foods: file).foodsNextTime) }
+            #expect(try !Hand.open(app).foodsNextTime && Hand.open(app, foods: files[2]).foodsNextTime)
+            let expected = versions.dropFirst().map { "Packaged foods \($0) open with the next start: \(versions[0]) were open in this one" }
+            var lines: [String] = []
+            for _ in 0..<20 where lines.count < expected.count {
+                let store = try OSLogStore(scope: .currentProcessIdentifier)
+                lines = try store.getEntries(
+                    at: store.position(date: start), matching: NSPredicate(format: "subsystem == %@", "dev.svindland.stadig.macro")
+                ).map(\.composedMessage).filter { $0.contains(versions[0]) }
+            }
+            #expect(lines == expected)
+        }
+        #endif
 
         /// What a page has offered was the food, and is logged as it was though the catalog it's from is another by the tap.
         @Test func whatWasOfferedStaysGood() throws {
@@ -327,6 +366,28 @@ extension MacroCoreSuites {
             try FileManager.default.removeItem(at: folder.appendingPathComponent("off.db"))
             let gone = folder.appendingPathComponent("gone/off.db").path
             #expect(try Hand.open(app, foods: gone) == MacroCatalogsOpened(foods: false, supplements: false, changed: false))
+        }
+
+        /// The path that's open is given again, and its file has left. The connection goes on reading, and no other can be opened: a search
+        /// would say of foods that are there that nothing was found.
+        @Test func aFileThatLeftIsNotOpen() throws {
+            let folder = try Hand.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Hand.app(in: folder)
+            let (foods, labels) = try (#require(app.openCatalogs.foods), #require(app.openCatalogs.supplements))
+            let aside = folder.appendingPathComponent("aside.db").path
+            try FileManager.default.moveItem(atPath: foods, toPath: aside)
+            #expect(try Hand.open(app, foods: foods, labels: labels) == MacroCatalogsOpened(foods: false, supplements: true, changed: true))
+            #expect(try !HandLog.logger(app).packagedFoods && Hand.ask(app, Hand.oatBar).missing == ["foods"])
+            #expect(try Hand.open(app, foods: foods, labels: labels) == MacroCatalogsOpened(foods: false, supplements: true, changed: false))
+            // The labels' too.
+            try FileManager.default.removeItem(atPath: labels)
+            #expect(try Hand.open(app, foods: foods, labels: labels) == MacroCatalogsOpened(foods: false, supplements: false, changed: true))
+            #expect(app.supplementCatalog == nil)
+            // And back again.
+            try FileManager.default.moveItem(atPath: aside, toPath: foods)
+            #expect(try Hand.open(app, foods: foods, labels: labels) == MacroCatalogsOpened(foods: true, supplements: false, changed: true))
+            #expect(try Hand.names(HandLog.logger(app, "quillon")) == ["Quillon bar"])
         }
 
         @Test func soldHereComesFirst() throws {

@@ -8,6 +8,7 @@ import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.catalog.CatalogFile
+import dev.svindland.stadig.macro.catalog.DebugCatalogs
 import dev.svindland.stadig.macro.catalog.phoneRegion
 import dev.svindland.stadig.macro.outside.DueReminder
 import dev.svindland.stadig.macro.outside.MacroChannels
@@ -16,9 +17,9 @@ import dev.svindland.stadig.macro.outside.OutsideWindow
 import dev.svindland.stadig.macro.outside.ReminderNotices
 import dev.svindland.stadig.macro.outside.Reminders
 import dev.svindland.stadig.macro.shared.MacroAppModel
-import dev.svindland.stadig.macro.shared.MacroCatalogsOpen
 import dev.svindland.stadig.macro.shared.MacroModels
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
+import dev.svindland.stadig.macro.shared.NoCatalogs
 import dev.svindland.stadig.macro.shared.PutAwayPreferences
 import dev.svindland.stadig.macro.shared.PutAwayStore
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
@@ -36,6 +37,12 @@ class MacroApplication : Application() {
     // The application's own scope: the models live as long as the process, so nothing cancels it. A debug launch's
     // `-seedSampleData` and `-skipOnboarding` run in it too, so a rotation in the middle can't leave either half done.
     internal val scope = MainScope()
+
+    /** The folder of every catalog. A restore doesn't bring it and erasing everything leaves it, as nothing in it is the person's. */
+    private val catalogFolder by lazy { File(noBackupFilesDir, "catalogs") }
+
+    /** The packaged foods and the supplements' labels, as a debug build has them. */
+    private val debugCatalogs by lazy { if (BuildConfig.DEBUG) DebugCatalogs(catalogFolder) else null }
 
     /** The clock that the model and the reminders read, now or later: a device test sets its own, and puts this back. */
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
@@ -57,7 +64,7 @@ class MacroApplication : Application() {
     /** USDA's foods, copied out of the assets for this install as a model first opens: Swift opens them as a file. */
     private val catalog by lazy {
         val installed = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
-        CatalogFile(File(noBackupFilesDir, "catalogs"), key = installed.toString()) { assets.open("usda.db") }
+        CatalogFile(catalogFolder, key = installed.toString()) { assets.open("usda.db") }
     }
 
     private val models =
@@ -80,8 +87,9 @@ class MacroApplication : Application() {
                     } else {
                         PutAwayPreferences(getSharedPreferences("main", MODE_PRIVATE))
                     },
-                // Neither file comes with this version, and USDA's foods are looked for by the region too.
-                bigCatalogs = { MacroCatalogsOpen(foods = null, supplements = null, region = phoneRegion()) },
+                // Neither file comes with this version.
+                packs = debugCatalogs ?: NoCatalogs,
+                region = { phoneRegion() },
                 outside = if (tellsOutside) OutsideWindow(reminders) else null,
                 inFront = { AppForeground.inFront },
             )
@@ -99,6 +107,11 @@ class MacroApplication : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) models.releaseMemory()
+    }
+
+    /** `-catalogs <state>`: what a debug build says of the big catalogs, null for what's so. */
+    internal fun pretendCatalogs(state: String?) {
+        debugCatalogs?.pretend(state)
     }
 
     /**

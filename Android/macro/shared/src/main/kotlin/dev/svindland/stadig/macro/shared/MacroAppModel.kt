@@ -83,8 +83,10 @@ class MacroAppModel(
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val putAwayStore: PutAwayStore = PutAwayStore.NONE,
-    /** Where the big catalogs are and the phone's region, as they are when it's asked: at each [openCatalogs], and never kept. */
-    private val bigCatalogs: suspend () -> MacroCatalogsOpen = { MacroCatalogsOpen(null, null, region = "") },
+    /** Where the big catalogs come from. */
+    internal val packs: CatalogPacks = NoCatalogs,
+    /** Where the phone is used, "NO"; empty when it doesn't say. It's asked at each [openCatalogs], and never kept. */
+    private val region: () -> String = { "" },
     /** What shows outside the window; null for a launch that isn't the person's, which nothing outside is to tell of. */
     private val outside: MacroOutsideWindow? = null,
     /** Whether the app is on screen now. */
@@ -260,18 +262,70 @@ class MacroAppModel(
      */
     val catalogs: StateFlow<Int> = otherCatalogs.asStateFlow()
 
+    private val filesOfCatalogs = MutableStateFlow<Map<Catalog, CatalogFile>?>(null)
+
+    /** Of each big catalog that had a file as they were last opened, what came of it. Null until they've been looked for. */
+    internal val catalogFiles: StateFlow<Map<Catalog, CatalogFile>?> = filesOfCatalogs.asStateFlow()
+
+    /** Held from asking where they are until they're open: an answer from before one arrived would take it away again. */
+    private val opening = Mutex()
+
+    /** The catalogs that were asked for anew because the file that was there wouldn't open. */
+    private val askedAnew = mutableSetOf<Catalog>()
+
     /**
      * Opens the big catalogs where they are now and for the region the phone has now, and says so to the pages that search ([catalogs]).
-     * With both as before it opens nothing. It's called each time the activity starts, as the process can live for days, and runs in the
-     * model's own scope.
+     * With both as before it opens nothing. It's called each time the activity starts, as the process can live for days, and as one of them
+     * comes or goes, and runs in the model's own scope. Nothing else waits for where they are.
      */
     suspend fun openCatalogs(): BridgeResult<MacroCatalogsOpened> =
-        scope
-            .async {
-                val result = ask { _, _ -> openCatalogs(bigCatalogs()) }
-                if (result is BridgeResult.Ok && result.value.changed && !closed) otherCatalogs.value += 1
-                result
-            }.await()
+        scope.async { opening.withLock { openWhatsThere() } }.await()
+
+    private suspend fun openWhatsThere(): BridgeResult<MacroCatalogsOpened> {
+        val files = mutableMapOf<Catalog, String>()
+        val result =
+            ask { _, _ ->
+                for (catalog in Catalog.entries) packs.path(catalog)?.let { files[catalog] = it }
+                openCatalogs(MacroCatalogsOpen(files[Catalog.FOODS], files[Catalog.SUPPLEMENTS], region()))
+            }
+        if (result !is BridgeResult.Ok || closed) return result
+        if (result.value.changed) otherCatalogs.value += 1
+        val came = files.mapValues { (catalog, _) -> whatCameOf(catalog, result.value) }
+        filesOfCatalogs.value = came
+        // A file that came and won't open is fetched again by itself, once in a launch. After that it's for the person to say. Foods that
+        // wait for the next start are there: nobody has to fetch them.
+        came
+            .filterValues { it == CatalogFile.UNREADABLE }
+            .keys
+            .filter(askedAnew::add)
+            .forEach(packs::ask)
+        return result
+    }
+
+    private fun whatCameOf(
+        catalog: Catalog,
+        opened: MacroCatalogsOpened,
+    ): CatalogFile {
+        val isOpen =
+            when (catalog) {
+                Catalog.FOODS -> opened.foods
+                Catalog.SUPPLEMENTS -> opened.supplements
+            }
+        return when {
+            isOpen -> CatalogFile.OPEN
+            catalog == Catalog.FOODS && opened.foodsNextTime -> CatalogFile.NEXT_TIME
+            else -> CatalogFile.UNREADABLE
+        }
+    }
+
+    private fun whatsHere(states: Map<Catalog, PackState>): Set<Catalog> =
+        states.filterValues { it == PackState.Here }.keys
+
+    /** The person's "Try again": [catalog] is fetched or looked for once more, and opened if it's there already. */
+    internal fun tryCatalogAgain(catalog: Catalog) {
+        packs.ask(catalog)
+        scope.launch { val _ = openCatalogs() }
+    }
 
     private val erased = MutableStateFlow(0)
 
@@ -317,6 +371,7 @@ class MacroAppModel(
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
     private val watchingTheZone: Job
+    private val watchingTheCatalogs: Job
 
     /** The analysis waiting for the writes to stop; null once it's under way. */
     private var analysing: Job? = null
@@ -341,6 +396,17 @@ class MacroAppModel(
                     // Each after the first is another zone, also one there was before.
                     if (place > 0) stretch += 1
                     if (readIn != null && id != readIn) refresh()
+                }
+            }
+        watchingTheCatalogs =
+            scope.launch {
+                packs.states.map(::whatsHere).distinctUntilChanged().collect {
+                    opening.withLock {
+                        // Until they've been looked for once, the activity's start does it. What's here is asked again, as a look that
+                        // was on its way may have found it.
+                        val files = filesOfCatalogs.value
+                        if (files != null && files.keys != whatsHere(packs.states.value)) openWhatsThere()
+                    }
                 }
             }
         tellingOutside = outside?.let { window -> scope.launch { tell(window) } }
@@ -844,6 +910,7 @@ class MacroAppModel(
     fun close() {
         closed = true
         watchingTheZone.cancel()
+        watchingTheCatalogs.cancel()
         analysing?.cancel()
         tellingOutside?.cancel()
         SwiftThread.scope.launch { bridge.close() }
