@@ -24,6 +24,7 @@ import dev.svindland.stadig.lift.SheetHost
 import dev.svindland.stadig.lift.assertTextsUncut
 import dev.svindland.stadig.lift.drawn
 import dev.svindland.stadig.lift.letADoubleTapPass
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,6 +148,17 @@ class HealthPagesTest {
         health.fake.available = HealthAvailability.AVAILABLE
         host.tap("settings.askHealth")
         assertStands("Not connected", null, CONNECT)
+    }
+
+    /** Health Connect can take seconds to answer. It's the same row then: a screen reader that's on it stays there, and says what's new. */
+    @Test
+    fun itsRowStaysAsItIsAnswered() {
+        val answer = CompletableDeferred<Unit>().also { health.answersAfter = it }
+        settings()
+        val row = rule.onNodeWithTag("settings.healthStatus").fetchSemanticsNode().id
+        answer.complete(Unit)
+        waitForWords("settings.healthStatus", "Not connected")
+        assertEquals(row, rule.onNodeWithTag("settings.healthStatus").fetchSemanticsNode().id)
     }
 
     @Test

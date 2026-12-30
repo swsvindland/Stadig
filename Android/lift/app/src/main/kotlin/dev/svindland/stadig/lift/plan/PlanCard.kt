@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.plan
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,6 +57,7 @@ internal fun PlanColumn(
     // A page drawn shorter than the place it was left at moves to its end for good. Of one made again that would be the top, so it has its
     // place back with the first answer.
     val scrolls = if (answered) Modifier.pageScroll() else Modifier
+    ReportDrawnWhen { answered }
     Column(
         Modifier
             .fillMaxSize()

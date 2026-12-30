@@ -263,6 +263,36 @@ class FirstRunTest {
         assertTrue("The model hasn't heard of it", heard)
     }
 
+    /** The system brings back the page that was open when it ended the app, and a link opens one. Each is the first screen then. */
+    @Test
+    fun theyAreToldOnWhateverPageAStartComesUp() {
+        val pages =
+            listOf(
+                "settings.screen" to listOf("-openSettings"),
+                "body.screen" to listOf("-tab", "body"),
+                "history.screen" to listOf("-tab", "progress", "-history"),
+                "library.detail" to listOf("-exercise", "barbell-bench-press"),
+                "session.screen" to listOf("-startSession"),
+                "summary.screen" to listOf("-startSession", "-sessionAt", "summary"),
+            )
+        val untold =
+            pages.filterNot { (page, args) ->
+                launch("-uiTesting", "-seedSampleData", *args.toTypedArray())
+                waitFor(page)
+                areTold().also { scenario!!.close() }
+            }
+        assertEquals(emptyList<String>(), untold.map { (page, _) -> page })
+    }
+
+    /** Within five seconds, since a page is up before there's anything on it. */
+    private fun areTold(): Boolean {
+        repeat(50) {
+            if (isToldDrawn()) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
     private fun isToldDrawn(): Boolean {
         rule.waitForIdle()
         var told = false

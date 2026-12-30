@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.body
 
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,6 +139,7 @@ internal fun BodyContent(
         UndoPlace(Modifier.weight(1f)) {
             // Without an answer there's nothing to draw, and a page made again has its place to keep until there is.
             if (screen == null && !problem) return@UndoPlace
+            ReportDrawn()
             PageList(
                 Modifier
                     .fillMaxSize()

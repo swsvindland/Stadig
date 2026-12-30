@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.exercise
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +95,7 @@ internal fun ExercisePage(
     // As Plan's column, it has the place it was left at back with its first answer.
     val answered = state.screen != null || state.problem != null
     val scrolls = if (answered) Modifier.pageScroll() else Modifier
+    ReportDrawnWhen { answered }
     val bar: @Composable () -> Unit = {
         BackBar(if (closes) "library.close" else "library.back", onBack, closes) {
             screen?.action?.let { action -> Aside(action, model::setAside) }
