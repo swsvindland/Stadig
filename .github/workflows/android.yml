@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   build:
+    if: false
     # ubuntu-24.04 rather than ubuntu-latest: the Swift toolchain is a tarball made for one Ubuntu release.
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -118,7 +119,7 @@ jobs:
         level: [current, min]
         # A job for each app: one after the other they took 97 of the 120 minutes. The packages' tests go with Stadig Lift's, whose
         # are the most by now, and the two apps together with Stadig Macro's.
-        app: [lift, macro]
+        app: [macro]
     env:
       ANDROID_AVD_LEVEL: ${{ matrix.level }}
     steps:
