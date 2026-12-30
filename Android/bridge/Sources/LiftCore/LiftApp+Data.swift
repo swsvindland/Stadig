@@ -46,7 +46,10 @@ extension LiftApp {
         let summary: BackupSummary
         var isWhole = true
         do {
-            summary = try database.importBackup(data, app: .liftTrack, shared: sharedFiles)
+            // An iPhone's summary has Apple Health's steps, weight and workouts in it, and would lie where Stadig Macro reads until this app's own,
+            // which has none of that (`withoutHealth`), took its place.
+            summary = try database.importBackup(
+                data, app: .liftTrack, shared: sharedFiles, leavingOut: [SharedKey.summary(.liftTrack).path])
         } catch {
             switch error {
             case .notABackup, .backupFromNewerVersion, .backupFromOtherApp, .invalidPath:

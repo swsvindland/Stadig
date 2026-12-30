@@ -815,6 +815,23 @@ struct RecordDatabaseTests {
         }
     }
 
+    /// The app that restores it makes some of them again itself, and has none of those until then. A path no app writes is no backup's all the same.
+    @Test func aSharedFileCanBeLeftInTheBackup() throws {
+        try withFolders { here, there in
+            let database = try RecordDatabase.inMemory()
+            let files = [Self.path: sharedFile("mine", at: t), "apps/macro.json": sharedFile("theirs", at: t)]
+            try here.merge(files)
+            let backup = try database.exportBackup(app: .liftTrack, created: t, shared: here)
+            let summary = try database.importBackup(backup, app: .liftTrack, shared: there, leavingOut: [Self.path])
+            #expect(summary.sharedFiles == 1 && there.allFiles() == files.filter { $0.key != Self.path })
+            var bad = try BackupFile(data: backup)
+            bad.shared["../out.json"] = sharedFile("out", at: t)
+            #expect(throws: SystemStoreError.invalidPath("../out.json")) {
+                try database.importBackup(SystemJSON.encoder().encode(bad), app: .liftTrack, shared: there, leavingOut: ["../out.json"])
+            }
+        }
+    }
+
     /// The later copy of each stays, the store's records going by their own dates.
     @Test func anOlderSharedFileInABackupStays() throws {
         try withFolders { here, there in

@@ -337,7 +337,7 @@ class HealthPagesTest {
         }
         val page = rule.drawn("healthReasons.screen")
         assertTrue("Stadig Lift has no account and no server." in page)
-        assertTrue("gets those scores if it's on this phone; the numbers themselves stay in Stadig Lift." in page)
+        assertTrue("gets those scores if it's on this phone. It isn't given the readings themselves." in page)
         rule.assertTextsUncut("healthReasons.screen")
         Espresso.pressBackUnconditionally()
         host.waitUntil("Back leaves it") { opened.state == Lifecycle.State.DESTROYED }

@@ -376,7 +376,12 @@ extension LiftCoreSuites {
                 try LiftAppSharedTests.phone { other in
                     let new = try other.open()
                     #expect(try Self.restore(new, backup, at: Self.now).status?.onboarded == true)
-                    #expect(LiftAppSharedTests.bytes(other) == files)
+                    // But for this app's own summary, which it makes again: that says the same, of now.
+                    let own = SharedKey.summary(.liftTrack)
+                    #expect(LiftAppSharedTests.bytes(other).filter { $0.key != own.path } == files.filter { $0.key != own.path })
+                    var (made, before) = (try #require(new.sharedFiles.read(own)), try #require(app.sharedFiles.read(own)))
+                    (made.updated, before.updated) = (.distantPast, .distantPast)
+                    #expect(made == before)
                     #expect(new.read?.nutrition?.phase == SharedPlanTests.cut && new.read?.lifeModes == app.read?.lifeModes)
                     #expect(try Today.today(new, Self.now).actions == today.actions)
                     #expect(new.sharedWrites() > 0, "Stadig Macro there is to be told")
@@ -523,6 +528,39 @@ extension LiftCoreSuites {
                     let answer = try Self.restore(new, bad, at: Self.now)
                     #expect(answer.refused == "This file isn't a Stadig backup." && answer.records == 0 && answer.status?.onboarded == false)
                     #expect(try LiftAppSharedTests.bytes(other).isEmpty && new.database.all(ProfileRecord.self).isEmpty)
+                }
+            }
+        }
+
+        /// It has what Apple Health gave there, and Stadig Macro reads the folder whether this app has got to its own summary or not. Here it
+        /// doesn't, since the records can't be read again.
+        @Test func anIPhonesSummaryStaysInItsBackup() throws {
+            try Self.sharedBackup { phone, app, backup in
+                let (summary, scores) = (SharedKey.summary(.liftTrack).path, SharedKey.scores(.liftTrack).path)
+                let own = try #require(LiftAppSharedTests.bytes(phone)[summary])
+                let iPhones = try Self.changed(backup) { files in
+                    var file = try SystemJSON.decoder().decode(SharedEnvelope<AppSummary>.self, from: own)
+                    let walked = StepDay(day: Day(year: 2026, month: 12, day: 16), steps: 12_345)
+                    file.payload.steps = StepSummary(days: [walked], aim: 9_000, baseline: nil)
+                    // Newer than whatever is there, or it wouldn't go in for that.
+                    (file.writtenAt, file.payload.updated) = (Self.date(Self.now + 60_000), Self.date(Self.now + 60_000))
+                    files[summary] = try SystemJSON.encoder().encode(file)
+                }
+                app.beforeRead = { .storage("gone") }
+                #expect(try Self.restore(app, iPhones, at: Self.now).status == nil)
+                #expect(LiftAppSharedTests.bytes(phone)[summary] == own)
+                try LiftAppSharedTests.phone { other in
+                    let new = try other.open()
+                    #expect(try !other.status(new, at: Self.now).onboarded)
+                    new.beforeRead = { .storage("gone") }
+                    let answer = try Self.restore(new, iPhones, at: Self.now)
+                    #expect(answer.refused == nil && answer.records > 0 && answer.status == nil)
+                    let files = LiftAppSharedTests.bytes(other)
+                    #expect(files[summary] == nil && files[scores] != nil && files[SharedKey.calendar.path] != nil)
+                    new.beforeRead = nil
+                    // Read again it has one of its own.
+                    _ = try other.status(new, at: Self.now)
+                    #expect(new.sharedFiles.read(.summary(.liftTrack))?.steps == nil && LiftAppSharedTests.bytes(other)[summary] != nil)
                 }
             }
         }

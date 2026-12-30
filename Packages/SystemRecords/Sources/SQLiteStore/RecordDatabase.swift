@@ -430,10 +430,13 @@ public final class RecordDatabase {
     ///
     /// The files the apps share merge into `shared` after the records, the later copy of each staying (`SharedFiles.merge`); without it
     /// they're read past. One of them that this app can't read stays in the backup, and that's no failure (`SharedExchange.readable`). If
-    /// any can't be written the records and the others are in: `.sharedFilesNotRestored` says so, with what was restored. The summary
-    /// counts live records restored or updated, and the files written.
+    /// any can't be written the records and the others are in: `.sharedFilesNotRestored` says so, with what was restored. Those at `leavingOut`
+    /// stay in the backup whatever they are: the app makes them again itself. The summary counts live records restored or updated, and the
+    /// files written.
     @discardableResult
-    public func importBackup(_ data: Data, app: AppID, shared: SharedFiles? = nil) throws(SystemStoreError) -> BackupSummary {
+    public func importBackup(
+        _ data: Data, app: AppID, shared: SharedFiles? = nil, leavingOut: Set<String> = []
+    ) throws(SystemStoreError) -> BackupSummary {
         let file: BackupFile
         do {
             file = try BackupFile(data: data)
@@ -458,7 +461,7 @@ public final class RecordDatabase {
             }
         }
         if let shared {
-            let readable = SharedExchange.readable(file.shared) { problem in
+            let readable = SharedExchange.readable(file.shared.filter { !leavingOut.contains($0.key) }) { problem in
                 databaseLog.notice("Left a shared file in the backup: \(String(describing: problem), privacy: .public)")
             }
             do {
