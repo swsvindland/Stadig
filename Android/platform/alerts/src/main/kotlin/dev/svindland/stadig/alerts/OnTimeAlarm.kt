@@ -1,8 +1,6 @@
 package dev.svindland.stadig.alerts
 
-import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -17,11 +15,13 @@ import androidx.annotation.MainThread
  *
  * The first is a listener's, which from Android 14 on needs nobody's leave to be exact ([givesListeners]). It's worth having only while a
  * foreground service keeps the process: Android drops it once the app is cached, which can be soon after it has left the screen. The other is
- * the backup, which comes with the process gone too: exact if the person allows that, and otherwise as late as Android likes. Both ring if
- * both can, so what they're for has to know that it has been said. On Android 12 and 13 with exact alarms turned off there's the backup alone.
+ * the backup, a [DueAlarm], which comes with the process gone too: exact if the person allows that, and otherwise as late as Android likes.
+ * Both ring if both can, so what they're for has to know that it has been said. On Android 12 and 13 with exact alarms turned off there's the
+ * backup alone.
  *
  * It holds nothing of what's set, so that any of the same [name], [backup] and [requestCode] takes back what another set, a process
- * that's gone among them. For the main thread alone.
+ * that's gone among them. So two that wait at once need a [backup] or a [requestCode] of their own, not only a [name], or the later takes the
+ * other's backup. For the main thread alone.
  */
 @MainThread
 class OnTimeAlarm(
@@ -29,15 +29,16 @@ class OnTimeAlarm(
     /** What Android's own list of alarms has for the first. */
     private val name: String,
     /** The broadcast the second sends. What sets it apart from the app's others is all but its extras, which [set] gives it. */
-    private val backup: Intent,
-    private val requestCode: Int = 0,
+    backup: Intent,
+    requestCode: Int = 0,
 ) {
     private val context = context.applicationContext
     private val manager = context.getSystemService(AlarmManager::class.java)
+    private val second = DueAlarm(context, backup, requestCode)
 
     /** The Android whose ways it goes by, and whether that lets the app have exact alarms: the tests have the one phone to try the others' on. */
     internal var version = Build.VERSION.SDK_INT
-    internal var isAllowed: () -> Boolean = manager::canScheduleExactAlarms
+    internal var isAllowed: () -> Boolean by second::isAllowed
 
     /** Sets the listener's alarm. Android 12 and 13 can refuse it, as a test's does. */
     internal var listen: (Long, AlarmManager.OnAlarmListener) -> Unit = ::setExact
@@ -64,19 +65,14 @@ class OnTimeAlarm(
                 refused(e)
             }
         }
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        setBackup(atMillis, PendingIntent.getBroadcast(context, requestCode, Intent(backup).putExtras(extras), flags))
+        second.set(atMillis, extras)
     }
 
     /** Takes both back, whoever set them. */
     fun cancel() {
-        check(Looper.getMainLooper().isCurrentThread) { "An alarm is set and taken back on the main thread" }
+        DueAlarm.checkMainThread()
         listening.remove(name)?.let(manager::cancel)
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
-        // None made yet means no alarm to take back.
-        val left = PendingIntent.getBroadcast(context, requestCode, backup, flags) ?: return
-        manager.cancel(left)
-        left.cancel()
+        second.cancel()
     }
 
     private fun setExact(
@@ -89,23 +85,6 @@ class OnTimeAlarm(
         } else {
             manager.setExact(AlarmManager.RTC_WAKEUP, atMillis, name, listener, Handler(Looper.getMainLooper()))
         }
-    }
-
-    // The app declares SCHEDULE_EXACT_ALARM, or it doesn't and there are no exact ones for it.
-    @SuppressLint("MissingPermission")
-    private fun setBackup(
-        atMillis: Long,
-        backup: PendingIntent,
-    ) {
-        if (isAllowed()) {
-            try {
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, backup)
-                return
-            } catch (e: SecurityException) {
-                refused(e)
-            }
-        }
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, backup)
     }
 
     /** The permission went between the check and the call. */

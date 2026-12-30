@@ -9,10 +9,15 @@ import android.content.Intent
  * ends the process that kept them, so what still holds is put back here, from what the app wrote down.
  *
  * An app extends it and declares it in its manifest, not exported, for BOOT_COMPLETED (with RECEIVE_BOOT_COMPLETED) and
- * MY_PACKAGE_REPLACED. The process may have been started for this alone, and has a few seconds.
+ * MY_PACKAGE_REPLACED. One with something due at a time on the clock, wherever the phone is, declares TIME_SET and TIMEZONE_CHANGED as
+ * well: Android keeps an alarm at its moment, which is another time on the clock by then. The process may have been started for this alone,
+ * and has a few seconds.
  */
 abstract class AlertsReceiver : BroadcastReceiver() {
     abstract fun onRestart(context: Context)
+
+    /** The phone has another time or another zone. Told only to an app that has declared the two. */
+    open fun onNewTime(context: Context) = Unit
 
     final override fun onReceive(
         context: Context,
@@ -20,6 +25,7 @@ abstract class AlertsReceiver : BroadcastReceiver() {
     ) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> onRestart(context)
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> onNewTime(context)
         }
     }
 }
