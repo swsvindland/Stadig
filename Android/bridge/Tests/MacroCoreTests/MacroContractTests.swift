@@ -474,6 +474,7 @@ extension MacroCoreSuites {
             try has(["target", "targetY", "began"], "calories")
             try has(["percent", "band", "logged"], "discipline")
             try has(["ultra", "fiber"], "quality")
+            try has(["mealsADay", "gap", "overnight", "window", "toBed", "proteinGrams", "proteinMeals", "advice"], "mealTiming")
         }
 
         /// Between the two nutrients that are off their target every optional of one is present.
@@ -604,6 +605,7 @@ extension MacroCoreSuites {
                 "standings": cases(from: NutrientReading.Standing.low, Self.following, \.rawValue),
                 "nutrients": cases(from: NutrientReading.Status.low, Self.following, \.rawValue),
                 "qualities": cases(from: QualityReport.Status.good, Self.following, \.rawValue),
+                "timing": cases(from: MealTimingAdvice.Kind.grazing, Self.following, \.rawValue),
                 "groups": Processing.allCases.map(\.name), "fixes": MacroWeekFixKind.allCases.map(\.rawValue),
             ]
             try check(names, against: "macro-progress-names.json")
@@ -645,6 +647,15 @@ extension MacroCoreSuites {
             case .fair: .off
             case .off: .unknown
             case .unknown: nil
+            }
+        }
+
+        static func following(_ kind: MealTimingAdvice.Kind) -> MealTimingAdvice.Kind? {
+            switch kind {
+            case .grazing: .proteinMeals
+            case .proteinMeals: .shortOvernight
+            case .shortOvernight: .lateLastMeal
+            case .lateLastMeal: nil
             }
         }
 
@@ -1540,7 +1551,7 @@ extension MacroProgressScreen {
             began: MacroPhaseBegan(phase: "Cut", kind: "date", day: "2026-12-07")),
         discipline: MacroDisciplineCard(
             percent: 92, share: 0.92, mark: 0.8, below: false, band: "In the zone", note: "Steady. There's no extra credit past 90%.", logged: 96),
-        quality: .contractOver, nutrients: .contractReady)
+        quality: .contractOver, mealTiming: .contractWeek, nutrients: .contractReady)
 
     /// The ninth day of the assessment, with weigh-ins and no phase: `macro-progress-assessment.json`.
     static let contractAssessment = MacroProgressScreen(
@@ -1553,7 +1564,7 @@ extension MacroProgressScreen {
             days: [MacroCalorieDay(share: 0.5, full: true), MacroCalorieDay(full: false)], full: 1, partial: 0, maintenance: 2_670, maintenanceY: 1),
         discipline: MacroDisciplineCard(
             percent: 55, share: 0.55, mark: 0.8, below: true, band: "Below the zone", note: "Below the zone.", logged: 32),
-        quality: .contractUnknown, nutrients: .contractWaiting)
+        quality: .contractUnknown, mealTiming: .contractWaiting, nutrients: .contractWaiting)
 
     /// Just set up: `macro-progress-first-day.json`.
     static let contractFirstDay = MacroProgressScreen(
@@ -1573,6 +1584,28 @@ extension MacroProgressScreen {
             days: [MacroCalorieDay(share: 0.75, full: true)], full: 1, partial: 0, maintenance: 2_540, maintenanceY: 1, target: 2_100, targetY: 0.875,
             began: MacroPhaseBegan(phase: "Lean bulk", kind: "yesterday", day: "2026-12-13")),
         discipline: MacroDisciplineCard(percent: 80, share: 0.8, mark: 0.8, below: false, band: "In the zone", note: "In the zone.", logged: 100))
+}
+
+extension MacroMealTimingCard {
+    /// A week of a lean bulk with everything there is to say, its last meal after bedtime as often as not.
+    fileprivate static let contractWeek = MacroMealTimingCard(
+        ready: true,
+        bands: [
+            MacroGapCount(band: "close", label: "Under 2 h", count: 1, share: 0.125),
+            MacroGapCount(band: "spaced", label: "3–5 h", count: 7, share: 0.875),
+        ], mealsADay: "3.4", gap: MacroDuration(hours: 3, minutes: 50), overnight: MacroDuration(hours: 12, minutes: 30),
+        window: MacroDuration(hours: 10, minutes: 5), toBed: MacroDuration(minutes: 40), isAfterBed: true, proteinGrams: 35,
+        proteinMeals: "2.6",
+        advice: MacroTimingAdvice(
+            kind: "proteinMeals", title: "Spread protein over more meals", detail: "Muscle answers each meal's protein for a few hours."),
+        fasts: [
+            MacroPastFast(
+                id: "3F2504E0-4F89-41D3-9A0C-0305E82C3301", lasted: MacroDuration(days: 2, hours: 4), goal: MacroGoal(hours: 48, days: 2),
+                start: MacroMoment(millis: 1_796_600_000_000, onToday: false), day: "2026-12-06", reached: true)
+        ])
+
+    /// Two days that count, and no fast yet.
+    fileprivate static let contractWaiting = MacroMealTimingCard(ready: false, bands: [], isAfterBed: false, fasts: [])
 }
 
 extension MacroShapeScreen {

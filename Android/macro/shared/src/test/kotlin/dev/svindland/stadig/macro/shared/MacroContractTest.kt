@@ -439,6 +439,13 @@ class MacroContractTest {
                         MacroPaceSentences.OFF_COURSE,
                     ),
                 "stats" to ProgressFixtures.SHAPE.axes.map { it.stat },
+                "timing" to
+                    listOf(
+                        MacroTimingAdvices.GRAZING,
+                        MacroTimingAdvices.PROTEIN_MEALS,
+                        MacroTimingAdvices.SHORT_OVERNIGHT,
+                        MacroTimingAdvices.LATE_LAST_MEAL,
+                    ),
                 "standings" to
                     listOf(
                         MacroStandings.LOW,

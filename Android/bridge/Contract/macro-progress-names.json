@@ -79,5 +79,11 @@
     "vitality",
     "discipline",
     "physique"
+  ],
+  "timing" : [
+    "grazing",
+    "proteinMeals",
+    "shortOvernight",
+    "lateLastMeal"
   ]
 }

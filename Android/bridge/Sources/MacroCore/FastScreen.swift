@@ -66,7 +66,7 @@ extension MacroFastScreen {
             }
         }
         block = limits.block?.reason(locale: MacroApp.plain)
-        past = runs.filter { !$0.isRunning }.suffix(Self.pastShown).reversed().map { MacroPastFast($0, moment) }
+        past = MacroPastFast.last(Self.pastShown, of: runs, moment)
         asksAgainMillis = moment.asksAgain(at: changes)
     }
 }
@@ -140,6 +140,11 @@ extension MacroFastPhase {
 }
 
 extension MacroPastFast {
+    /// The last `count` of the fasts that are over, the latest first. `runs` has them earliest first.
+    static func last(_ count: Int, of runs: [FastRun], _ moment: MacroApp.Moment) -> [MacroPastFast] {
+        runs.filter { !$0.isRunning }.suffix(count).reversed().map { MacroPastFast($0, moment) }
+    }
+
     init(_ run: FastRun, _ moment: MacroApp.Moment) {
         let start = run.fast.start
         self.init(

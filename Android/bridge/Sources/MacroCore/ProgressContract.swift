@@ -24,6 +24,8 @@ struct MacroProgressScreen: Codable, Equatable {
     var calories: MacroCaloriesCard?
     var discipline: MacroDisciplineCard?
     var quality: MacroQualityCard?
+    /// Nil while meal timing is off.
+    var mealTiming: MacroMealTimingCard?
     var nutrients: MacroNutrientsCard?
 }
 
@@ -135,4 +137,46 @@ struct MacroDisciplineCard: Codable, Equatable {
     var note: String
     /// The percent of days that were logged at all.
     var logged: Int?
+}
+
+/// When the last seven days' meals were, of the days before today whose log counts, and the last fasts.
+struct MacroMealTimingCard: Codable, Equatable {
+    /// Whether three of the days count. Under that there are only the fasts.
+    var ready: Bool
+    /// Each band that had a gap between two meals, the shortest first.
+    var bands: [MacroGapCount]
+    /// "3.4", with a point.
+    var mealsADay: String?
+    /// The middle one of the gaps, the nights, the days' eating and the times from the last meal to bed.
+    var gap: MacroDuration?
+    var overnight: MacroDuration?
+    var window: MacroDuration?
+    /// How long before bedtime the last meal was, or after it with `isAfterBed`.
+    var toBed: MacroDuration?
+    var isAfterBed: Bool
+    /// While building muscle: the protein that makes a meal count for it, and how many a day did ("2.6", with a point).
+    var proteinGrams: Int?
+    var proteinMeals: String?
+    /// The one thing worth changing.
+    var advice: MacroTimingAdvice?
+    /// The last three that are over, the latest first.
+    var fasts: [MacroPastFast]
+}
+
+/// How many of the gaps were in a band.
+struct MacroGapCount: Codable, Equatable {
+    /// A `GapBand`.
+    var band: String
+    var label: String
+    var count: Int
+    /// Of all the gaps, from 0 to 1.
+    var share: Double
+}
+
+/// NutritionEngine's words about when meals are, their numbers written with a point.
+struct MacroTimingAdvice: Codable, Equatable {
+    /// "grazing", "proteinMeals", "shortOvernight" or "lateLastMeal".
+    var kind: String
+    var title: String
+    var detail: String
 }
