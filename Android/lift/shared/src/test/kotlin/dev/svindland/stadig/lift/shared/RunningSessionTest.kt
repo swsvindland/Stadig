@@ -193,13 +193,29 @@ class RunningSessionTest {
             assertTrue(fake.sessionCalls.isEmpty())
         }
 
+    /** The process lived through the night. Next day the bar over the tabs is the first to ask, or the session's own page. */
     @Test
     fun aSessionThatRanOutTakesItDown() =
         runTest {
-            val model = model()
-            model.answers(LiveFixtures.loggerScreen())
-            model.answers(LiveFixtures.noSession(ended = "session-1"))
-            assertNull(running.shown)
+            val ask =
+                listOf<suspend (LiftAppModel) -> Unit>(
+                    { it.liveBar() },
+                    { it.answers(LiveFixtures.noSession(ended = "session-1")) },
+                )
+            for (first in ask) {
+                val model = model()
+                model.answers(LiveFixtures.restScreen(endsAtMillis = NOW + 60_000), SessionActions.LOG)
+                assertEquals("session-1", running.shown?.id)
+                fake.liveBarNow = { bar(runs = false) }
+                first(model)
+                advanceUntilIdle()
+                assertNull(running.shown)
+                val sets = alarm.sets.size
+                cameToFront.emit(Unit)
+                advanceUntilIdle()
+                assertNull(running.shown, "It came back")
+                assertEquals(sets, alarm.sets.size)
+            }
         }
 
     /** At the first Start it can't be shown before they've said yes, and that answer brings the app back to the front. */

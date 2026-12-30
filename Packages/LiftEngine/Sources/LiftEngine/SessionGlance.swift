@@ -25,7 +25,7 @@ public struct SessionGlance: Equatable, Sendable {
     public var openUntil: Date
 
     public init(_ session: LiveSession, catalog: ExerciseCatalog, unit: WeightUnit) {
-        openUntil = session.updatedAt.addingTimeInterval(LiveSessionFile.restoreWindow)
+        openUntil = session.openUntil
         guard let current = session.current else { return }
         let item = session.items[current.item]
         let exercise = catalog.resolve(item.exerciseID)

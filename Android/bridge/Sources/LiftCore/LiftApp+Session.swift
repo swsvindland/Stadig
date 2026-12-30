@@ -23,7 +23,7 @@ extension LiftApp {
         guard let action = SessionAction(rawValue: request.action) else {
             throw .invalidRequest("Unknown session action '\(request.action)'")
         }
-        let ended = try restoreLive(moment)
+        let ended = try restoreLive(moment, tapped: request.tappedMillis)
         return BridgeJSON.string(try perform(action, request, ended: ended, moment))
     }
 
@@ -39,7 +39,7 @@ extension LiftApp {
             guard let joint = Joint(rawValue: raw) else { throw .invalidRequest("Unknown joint '\(raw)'") }
             joints.append(joint)
         }
-        try restoreLive(moment)
+        try restoreLive(moment, tapped: request.tappedMillis)
         let summary = try finish(
             id, feedback: SessionFeedback(soreness: request.soreness, jointPain: joints, energy: request.energy), tapped: request.tappedMillis,
             moment)
@@ -804,12 +804,19 @@ extension LiftApp {
     /// was over: what was logged is kept, ending at the last thing done, and its id is `AppStatus.summary`. So is the id of one that was
     /// over already, whose file stayed (`over`). One that can't be read was set aside (never deleted). Returns the id of a kept session
     /// this call closed or found over.
+    ///
+    /// Android can keep the process for days, so a session this handle has held since is closed at the window's end just the same, by the
+    /// first call after it. A set or a Finish that's sent again was `tapped` earlier, and goes by that: from inside the window it belongs to
+    /// the session, which is still there for it and for any sent again behind it.
     @discardableResult
-    func restoreLive(_ moment: Moment) throws(LiftCoreError) -> UUID? {
+    func restoreLive(_ moment: Moment, tapped: Int64? = nil) throws(LiftCoreError) -> UUID? {
         guard !restored else {
-            // Only while no session is running: a new one has written its own file over the stale one.
-            if staleFileRemains, live == nil { removeStaleFile() }
-            return nil
+            guard let live else {
+                // Only while no session is running: a new one has written its own file over the stale one.
+                if staleFileRemains { removeStaleFile() }
+                return nil
+            }
+            return live.isLeft(now: moment.end(tapped: tapped, after: live.updatedAt)) ? try close(live, moment) : nil
         }
         guard let liveURL else {
             restored = true
@@ -857,7 +864,8 @@ extension LiftApp {
         }
     }
 
-    /// Closes a session left past the window, which isn't over in the store (`over`). Returns its id when it's kept.
+    /// Closes a session left past the window, which isn't over in the store (`over`). Returns its id when it's kept. One that this handle
+    /// holds stays as it was where the store won't have it.
     private func close(_ session: LiveSession, _ moment: Moment) throws(LiftCoreError) -> UUID? {
         let state = try current(moment)
         let ending = SessionEnding.closing(
@@ -868,11 +876,12 @@ extension LiftApp {
         if ending.keeps, let refusal = try write([ending.record]) {
             // Not a deletion, which `over` has seen, whatever the store calls it: it says "not newer" of a newer app version's copy too. So
             // the file may be the only copy that can be read. It stays for the next launch to try again, and the app opens. A session
-            // started before then is written over it.
+            // started before then is written over it. One in memory is tried again at the next call.
             Self.log.error("The session left open isn't kept, and its file stays: \(String(describing: refusal), privacy: .public)")
             return nil
         }
         removeStaleFile()
+        letGoOfLive()
         revision += 1
         finished[session.id] = Finished(summary: ending.keeps ? session.id : nil)
         guard ending.keeps else { return nil }
