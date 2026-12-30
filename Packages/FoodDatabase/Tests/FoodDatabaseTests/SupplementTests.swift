@@ -244,6 +244,20 @@ struct SupplementTests {
         #expect(catalog.failures == 0)
     }
 
+    @Test("a letter alone is too little to look for")
+    func whatCanBeLookedFor() throws {
+        let url = try Self.catalog([(id: 1, name: "Vitamin D 3", market: true), (id: 2, name: "Vitamin K2", market: true)])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let catalog = try SupplementCatalog(url: url)
+        for query in ["", " ", "v", "D", "K.", "2", " - "] {
+            #expect(!SupplementCatalog.canSearch(query) && catalog.search(query).isEmpty, "\(query)")
+        }
+        for query in ["vi", "k2", "D 3", "D-3"] {
+            #expect(SupplementCatalog.canSearch(query) && !catalog.search(query).isEmpty, "\(query)")
+        }
+        #expect(SupplementCatalog.canSearch("zinc") && catalog.search("zinc").isEmpty, "it can be, and isn't there")
+    }
+
     @Test("a file that isn't a catalog of labels is left out")
     func aFileOfSomethingElse() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "supplements-\(UUID().uuidString).db")

@@ -120,7 +120,7 @@ class CatalogDeviceTest {
             assertEquals("dsld:4" to "Made up magnesium", answers.first().supplement?.let { it.label to it.name })
             val filled = checkNotNull((editor as BridgeResult.Ok).value.editor)
             assertEquals("Made up magnesium" to "dsld", filled.draft.name to filled.source)
-            val unread = MacroSupplementMatches(isHere = false, matches = emptyList())
+            val unread = MacroSupplementMatches(isHere = false, noMatches = false, matches = emptyList())
             assertEquals("This file has no search to read", BridgeResult.Ok(unread), found)
         }
     }

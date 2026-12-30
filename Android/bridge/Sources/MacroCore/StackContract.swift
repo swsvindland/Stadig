@@ -49,8 +49,11 @@ struct MacroSupplementSearch: Codable, Equatable {
 
 struct MacroSupplementMatches: Codable, Equatable {
     /// Whether the label database was there to look in. Without it, and when it couldn't be read just now, only the person's own are here, and
-    /// "no labels match" would be saying too much.
+    /// nothing is said of what's in it.
     var isHere: Bool
+    /// Whether the database was looked in and there's nothing to show, of the person's own neither: "No labels match". It's not so of a single
+    /// letter, which is too little to look for.
+    var noMatches: Bool
     /// The person's own first, and then the database's, 30 at most.
     var matches: [MacroSupplementMatch]
 }

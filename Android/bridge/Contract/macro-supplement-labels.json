@@ -38,13 +38,22 @@
           "unit" : "capsules"
         }
       }
-    ]
+    ],
+    "noMatches" : false
+  },
+  "none" : {
+    "isHere" : true,
+    "matches" : [
+
+    ],
+    "noMatches" : true
   },
   "notHere" : {
     "isHere" : false,
     "matches" : [
 
-    ]
+    ],
+    "noMatches" : false
   },
   "search" : {
     "text" : "energy"

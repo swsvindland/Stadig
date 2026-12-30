@@ -211,6 +211,56 @@ extension MacroCoreSuites {
             #expect(sheet.amount.kcal == shown / 2)
         }
 
+        /// A list is known by what it is. The file that's open goes on being read where it was, by the one connection that's left once the
+        /// app has been out of sight, so without the new place a search would miss foods that are there, and say so of them.
+        @Test func aFoodsFileThatMovedIsOpenedWhereItIs() throws {
+            let folder = try Hand.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Hand.app(in: folder)
+            let first = try #require(app.openCatalogs.foods)
+            let moved = folder.appendingPathComponent("moved.db").path
+            let beside = try Hand.write(in: folder, as: "beside.db")
+            var sheet = try AmountSheet(app, food: Hand.id(Hand.oatBar))
+            try sheet.type("2")
+            for (from, to) in [(first, moved), (moved, first)] {
+                app.releaseMemory()
+                try FileManager.default.moveItem(atPath: from, toPath: to)
+                #expect(try Hand.open(app, foods: to) == MacroCatalogsOpened(foods: true, supplements: false, changed: true), "\(to)")
+                for words in ["quillon", "zorrel puffs", "lemon powder", "magnesium drink"] {
+                    #expect(try !Hand.names(HandLog.logger(app, words)).isEmpty, "\(words)")
+                }
+                #expect(app.catalog.failures == 0 && app.openCatalogs.foods == to)
+                #expect(try sheet.save(record: UUID().uuidString).kcal == sheet.amount.kcal, "what it showed")
+                #expect(try !Hand.open(app, foods: to).changed)
+                // While its file is there, one beside it isn't looked at.
+                #expect(try !Hand.open(app, foods: beside).changed && app.openCatalogs.foods == to)
+            }
+        }
+
+        /// Another list has other numbers than a sheet that's open has shown, by whatever name its file goes. The first is looked for on.
+        @Test func anotherListInItsPlaceIsNotOpened() throws {
+            let folder = try Hand.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Hand.app(in: folder)
+            let first = try #require(app.openCatalogs.foods)
+            let aside = folder.appendingPathComponent("aside.db").path
+            let none = MacroCatalogsOpened(foods: false, supplements: false, changed: false)
+            let newer = try Hand.write(in: folder, as: "newer.db", then: "UPDATE catalog_meta SET value = 'off-next' WHERE key = 'version';")
+            let longer = try Hand.write(Hand.foods + [.init(code: Hand.shake, name: "Whey shake")], in: folder, as: "longer.db")
+            try FileManager.default.moveItem(atPath: first, toPath: aside)
+            #expect(try Hand.open(app, foods: newer) == MacroCatalogsOpened(foods: false, supplements: false, changed: true))
+            #expect(try Hand.names(HandLog.logger(app, "quillon")).isEmpty && Hand.ask(app, Hand.oatBar).missing.contains("foods"))
+            #expect(try Hand.names(HandLog.logger(app, "greek yog")).contains("Yogurt, Greek, plain, lowfat"), "USDA's are there still")
+            #expect(try Hand.open(app, foods: newer) == none && Hand.open(app, foods: longer) == none)
+            #expect(try !Hand.open(app, foods: longer, region: "no").foods)
+            // At the first one's own place too.
+            try FileManager.default.moveItem(atPath: longer, toPath: first)
+            #expect(try !Hand.open(app, foods: first).foods)
+            try FileManager.default.removeItem(atPath: first)
+            #expect(try Hand.open(app, foods: aside) == MacroCatalogsOpened(foods: true, supplements: false, changed: true))
+            #expect(try Hand.names(HandLog.logger(app, "quillon")) == ["Quillon bar"])
+        }
+
         /// What a page has offered was the food, and is logged as it was though the catalog it's from is another by the tap.
         @Test func whatWasOfferedStaysGood() throws {
             let folder = try Hand.folder()

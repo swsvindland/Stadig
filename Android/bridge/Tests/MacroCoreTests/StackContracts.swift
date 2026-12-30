@@ -83,17 +83,18 @@ struct MacroSupplementRequests: Codable, Equatable {
         remove: MacroSupplementRemove(action: contractAction, id: contractID(3).uuidString))
 }
 
-/// A search for a bottle and what it finds, one of theirs and one of the database's, and nothing while that isn't here:
+/// A search for a bottle and what it finds, one of theirs and one of the database's, nothing, and nothing while that isn't here:
 /// `macro-supplement-labels.json`, and Kotlin's fixture too.
 struct MacroSupplementLabelContract: Codable, Equatable {
     var search: MacroSupplementSearch
     var found: MacroSupplementMatches
+    var none: MacroSupplementMatches
     var notHere: MacroSupplementMatches
 
     static let contractEach = MacroSupplementLabelContract(
         search: MacroSupplementSearch(text: "energy"),
         found: MacroSupplementMatches(
-            isHere: true,
+            isHere: true, noMatches: false,
             matches: [
                 MacroSupplementMatch(
                     stack: contractID(1).uuidString, name: "Energy bites", serving: MacroServing(1, of: "capsule"),
@@ -104,7 +105,8 @@ struct MacroSupplementLabelContract: Codable, Equatable {
                 MacroSupplementMatch(
                     label: "dsld:12345", name: "Energy shot", brand: "Made Up Labs", serving: MacroServing(2, of: "capsule"), highlights: []),
             ]),
-        notHere: MacroSupplementMatches(isHere: false, matches: []))
+        none: MacroSupplementMatches(isHere: true, noMatches: true, matches: []),
+        notHere: MacroSupplementMatches(isHere: false, noMatches: false, matches: []))
 }
 
 extension MacroCaffeineScreen {

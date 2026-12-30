@@ -69,13 +69,20 @@ public final class SupplementCatalog: Sendable {
         return first("SELECT \(Self.columns) FROM supplements WHERE id = ? LIMIT 1", [.integer(number)])
     }
 
+    /// Whether there's enough in `query` to look for: two letters or digits. Of less, that nothing was found says nothing.
+    public static func canSearch(_ query: String) -> Bool { words(query).joined().count >= 2 }
+
+    private static func words(_ query: String) -> [String] {
+        query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
     /// Labels whose name and brand hold every word typed (the last as a prefix), the ones on the
     /// market first, then the best full-text matches. Every match is ranked: rows are in DSLD id
     /// order, so a cap on matches would keep the oldest labels, and the most a two-letter prefix
     /// matches ("mg", about 24,000) ranks in tens of milliseconds.
     public func search(_ query: String, limit: Int = 30) -> [SupplementFacts] {
-        let words = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !$0.isEmpty }
-        guard !words.isEmpty, words.joined().count >= 2 else { return [] }
+        guard Self.canSearch(query) else { return [] }
+        let words = Self.words(query)
         let expression = words.enumerated().map { i, word in i == words.count - 1 ? "\"\(word)\"*" : "\"\(word)\"" }.joined(separator: " ")
         var found: [SupplementFacts] = []
         pool.read { connection in

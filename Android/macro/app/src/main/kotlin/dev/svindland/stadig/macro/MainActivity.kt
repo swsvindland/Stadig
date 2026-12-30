@@ -135,7 +135,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // The process may be from days ago, and the phone's languages others by now, or the catalogs in another place.
+        // The process may be from days ago: the phone's languages can be others by now, and a catalog can have come since. Nothing says that
+        // one is never moved under a process that lives, either.
         lifecycleScope.launch { val _ = model?.openCatalogs() }
     }
 

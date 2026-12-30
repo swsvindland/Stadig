@@ -16,17 +16,31 @@ extension MacroApp {
         let request: MacroSupplementSearch = try Self.decode(requestJSON)
         // A keyboard that finishes words puts a space after them, which is in nobody's bottle's name.
         let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A page of it pasted in is no bottle's name, as in the logger, and the store has one thread to look for it on.
+        guard text.count <= TypedText.most else {
+            let isHere = supplementCatalog != nil
+            return BridgeJSON.string(MacroSupplementMatches(isHere: isHere, noMatches: isHere, matches: []))
+        }
         var stack = try records(at: moment).supplements
         let failures = supplementCatalog?.failures
         let found = SupplementMatches.list(text, stack: stack.map(\.facts), labels: supplementCatalog, locale: Self.plain)
-        let matches = found.map { facts in
-            // One that's in the stack opens itself, by whatever name it was found. Two can be of one label, added on two phones, and each is
-            // a row of its own.
-            let place = stack.firstIndex { $0.facts == facts } ?? stack.firstIndex { $0.facts.id == facts.id }
-            return MacroSupplementMatch(facts, stack: place.map { stack.remove(at: $0).id })
+        var (theirs, labels): ([MacroSupplementMatch], [MacroSupplementMatch]) = ([], [])
+        for facts in found {
+            if let place = stack.firstIndex(where: { $0.facts == facts }) {
+                theirs.append(MacroSupplementMatch(facts, stack: stack.remove(at: place).id))
+                continue
+            }
+            // One that's in the stack opens itself, by whatever name it was found, so its row has the name and the amounts it has there. Two
+            // can be of one label, added on two phones, and each is a row of its own.
+            let own = stack.filter { $0.facts.id == facts.id }
+            stack.removeAll { $0.facts.id == facts.id }
+            theirs += own.map { MacroSupplementMatch($0.facts, stack: $0.id) }
+            if own.isEmpty { labels.append(MacroSupplementMatch(facts, stack: nil)) }
         }
         let isHere = supplementCatalog != nil && supplementCatalog?.failures == failures
-        return BridgeJSON.string(MacroSupplementMatches(isHere: isHere, matches: matches))
+        let matches = theirs + labels
+        let noMatches = isHere && matches.isEmpty && SupplementCatalog.canSearch(text)
+        return BridgeJSON.string(MacroSupplementMatches(isHere: isHere, noMatches: noMatches, matches: matches))
     }
 
     /// The editor on one that isn't in the stack yet: a label of the database's, one that's typed in with what's known of it, or a blank one.
@@ -45,8 +59,8 @@ extension MacroApp {
         }
         let failures = supplementCatalog?.failures
         guard let facts = supplementCatalog?.supplement(id: label) else {
-            // That it isn't there is for nobody to say who couldn't look.
-            guard supplementCatalog?.failures == failures else { throw .storage("A supplement's label couldn't be read") }
+            // That it isn't there is for nobody to say who couldn't look, as when the list went between the row and the tap on it.
+            guard let failures, supplementCatalog?.failures == failures else { throw .storage("A supplement's label couldn't be read") }
             return nil
         }
         return try editor(on: facts, id: id, mark: mark, moment)

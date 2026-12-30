@@ -59,8 +59,39 @@ extension MacroCoreSuites {
                 #expect(try Hand.search(app, "made up labs").matches.count == 4, "by the brand")
                 #expect(try Hand.search(app, "Energy bites ") == Hand.search(app, "energy bites"), "a finished word has a space after it")
                 #expect(try Hand.search(app, "bites").matches.count == 1 && Hand.search(app, "nothing like it").matches.isEmpty)
-                #expect(try Hand.search(app, "") == MacroSupplementMatches(isHere: true, matches: []))
-                #expect(try Hand.search(app, " ").matches.isEmpty && Hand.search(app, "e").matches.map(\.stack) == [own.id])
+                #expect(try Hand.search(app, "e").matches.map(\.stack) == [own.id])
+            }
+        }
+
+        /// One letter is too little to look for, which says nothing of what's there.
+        @Test func thatNothingMatchesIsSaidOfASearch() throws {
+            try folder { folder in
+                let app = try Hand.app(in: folder)
+                for text in ["", " ", "D", "K", "B.", "D ", "7"] {
+                    #expect(try Hand.search(app, text) == MacroSupplementMatches(isHere: true, noMatches: false, matches: []), "\(text)")
+                }
+                for text in ["K2", "nothing like it", "D 3"] {
+                    #expect(try Hand.search(app, text) == MacroSupplementMatches(isHere: true, noMatches: true, matches: []), "\(text)")
+                }
+                #expect(try !Hand.search(app, "energy").noMatches)
+                try HandStack.save(app, try HandStack.draft(app, "Unlisted"))
+                #expect(try !Hand.search(app, "unlisted").noMatches, "theirs is a match")
+                _ = try HandCatalogs.open(app)
+                #expect(try !Hand.search(app, "nothing like it").noMatches, "nobody looked")
+            }
+        }
+
+        /// As in the logger: no bottle's name is that long, and a word that's in many labels, over and over, would hold the store's one
+        /// thread for seconds.
+        @Test func aPagePastedInIsNotLookedFor() throws {
+            try folder { folder in
+                let app = try Hand.app(in: folder)
+                func page(_ length: Int) -> String { String(String(repeating: "energy ", count: length).prefix(length)) }
+                #expect(try Hand.search(app, page(TypedText.most)).matches.map(\.name) == ["Energy shot"])
+                #expect(try Hand.search(app, page(TypedText.most + 1)) == MacroSupplementMatches(isHere: true, noMatches: true, matches: []))
+                #expect(try Hand.search(app, "energy" + String(repeating: " ", count: TypedText.most)).matches.count == 1, "only spaces after it")
+                _ = try HandCatalogs.open(app)
+                #expect(try !Hand.search(app, page(TypedText.most + 1)).noMatches)
             }
         }
 
@@ -109,7 +140,9 @@ extension MacroCoreSuites {
                 let app = try Hand.app(in: folder)
                 var draft = try #require(try Hand.start(app, label: "dsld:4")).draft
                 draft.name = "After the gym"
+                draft.brand = ""
                 draft.lines[0].amount = "150"
+                draft.lines[1].amount = "7"
                 try HandStack.save(app, draft)
                 let again = try #require(try Hand.start(app, label: "dsld:4"))
                 #expect(
@@ -118,7 +151,12 @@ extension MacroCoreSuites {
                 for text in ["whey", "gym"] {
                     let found = try Hand.search(app, text).matches
                     #expect(found.count == 1 && found.first?.stack == draft.id && found.first?.label == nil, "\(text)")
+                    #expect(found.first?.name == "After the gym" && found.first?.brand == nil, "as it's called here")
+                    #expect(found.first?.highlights.map(\.amount) == [MacroQuantity(value: 7, unit: "mg")], "and with what's in it here")
                 }
+                let all = try Hand.search(app, "made up labs").matches
+                #expect(all.map(\.stack) == [draft.id, nil, nil, nil], "before the database's")
+                #expect(all.compactMap(\.label).sorted() == ["dsld:1", "dsld:2", "dsld:3"])
             }
         }
 
@@ -134,6 +172,20 @@ extension MacroCoreSuites {
                 let found = try Hand.search(app, "whey").matches
                 #expect(Set(found.map(\.stack)) == [first.id, second.id, third.id] && found.count == 3)
                 #expect(try Hand.search(app, "big").matches.map(\.stack) == [second.id], "the one with the name")
+            }
+        }
+
+        /// By neither's own name, but by the label's.
+        @Test func bothOfOneLabelAreFoundByIt() throws {
+            try folder { folder in
+                let app = try Hand.app(in: folder)
+                var morning = try #require(try Hand.start(app, label: "dsld:4")).draft
+                var evening = try #require(try Hand.start(app, label: "dsld:4")).draft
+                (morning.name, evening.name) = ("Morning", "Evening")
+                for draft in [morning, evening] { try HandStack.save(app, draft) }
+                let found = try Hand.search(app, "whey").matches
+                #expect(Set(found.map(\.stack)) == [morning.id, evening.id] && Set(found.map(\.name)) == ["Morning", "Evening"])
+                #expect(try found.count == 2 && Hand.search(app, "morning").matches.map(\.stack) == [morning.id])
             }
         }
 
@@ -169,8 +221,9 @@ extension MacroCoreSuites {
                 let app = try HandLog.app(catalog: HandLog.usda)
                 try HandStack.save(app, try HandStack.draft(app, "Energy bites"))
                 let without = try Hand.search(app, "energy")
-                #expect(!without.isHere && without.matches.map(\.name) == ["Energy bites"])
-                #expect(try Hand.start(app, label: "dsld:1") == nil)
+                #expect(!without.isHere && !without.noMatches && without.matches.map(\.name) == ["Energy bites"])
+                // Tapped as the list went. That it's gone is for nobody to say who couldn't look.
+                #expect(throws: MacroCoreError.storage("A supplement's label couldn't be read")) { try Hand.start(app, label: "dsld:1") }
                 _ = try HandCatalogs.open(app, labels: HandCatalogs.write(HandCatalogs.labels, in: folder))
                 #expect(try Hand.search(app, "energy").matches.count == 2 && Hand.search(app, "energy").isHere)
 

@@ -236,6 +236,7 @@ object StackFixtures {
             found =
                 MacroSupplementMatches(
                     isHere = true,
+                    noMatches = false,
                     matches =
                         listOf(
                             MacroSupplementMatch(
@@ -260,7 +261,8 @@ object StackFixtures {
                             ),
                         ),
                 ),
-            notHere = MacroSupplementMatches(isHere = false, matches = emptyList()),
+            none = MacroSupplementMatches(isHere = true, noMatches = true, matches = emptyList()),
+            notHere = MacroSupplementMatches(isHere = false, noMatches = false, matches = emptyList()),
         )
 
     /** What the stack's pages ask for (`macro-supplement-requests.json`). */
@@ -408,6 +410,7 @@ data class MacroSupplementRequests(
 data class MacroSupplementLabelContract(
     val search: MacroSupplementSearch,
     val found: MacroSupplementMatches,
+    val none: MacroSupplementMatches,
     val notHere: MacroSupplementMatches,
 )
 
