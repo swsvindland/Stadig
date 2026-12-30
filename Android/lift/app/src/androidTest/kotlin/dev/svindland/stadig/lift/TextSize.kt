@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,10 +15,9 @@ import org.junit.Assert.assertTrue
  */
 internal fun setTextSize(scale: Float) {
     val phone = InstrumentationRegistry.getInstrumentation()
-    val output = phone.uiAutomation.executeShellCommand("settings put system font_scale $scale")
-    val said = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
-    assertEquals("It says nothing", "", said)
     val resources = phone.targetContext.resources
+    val settings = phone.targetContext.contentResolver
+    putTextSize(scale)
     val end = SystemClock.uptimeMillis() + 15_000
     while (resources.configuration.fontScale != scale) {
         assertTrue(
@@ -25,5 +25,18 @@ internal fun setTextSize(scale: Float) {
             SystemClock.uptimeMillis() < end,
         )
         SystemClock.sleep(20)
+        // Android writes the size it has just passed on back to its settings (`Settings.System.putConfigurationForUser`). The one before
+        // this can be written after it, and would stay.
+        if (Settings.System.getFloat(settings, Settings.System.FONT_SCALE, 1f) != scale) putTextSize(scale)
     }
+}
+
+private fun putTextSize(scale: Float) {
+    val output =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .uiAutomation
+            .executeShellCommand("settings put system font_scale $scale")
+    val said = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
+    assertEquals("It says nothing", "", said)
 }
