@@ -16,8 +16,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -48,6 +50,8 @@ import dev.svindland.stadig.design.SheetContent
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.standsAtTheFoot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,11 +69,13 @@ class SheetPullTest {
 
     private var isUp by mutableStateOf(true)
     private lateinit var modes: InputModeManager
+    private lateinit var scope: CoroutineScope
     private val pressed = mutableListOf<Int>()
 
     @Composable
     private fun Rows() {
         modes = LocalInputModeManager.current
+        scope = rememberCoroutineScope()
         for (row in 0 until 20) {
             Box(
                 Modifier
@@ -84,7 +90,15 @@ class SheetPullTest {
     private fun show() {
         rule.setContent {
             StadigTheme(accent = Ink.macro) {
-                if (isUp) PageSheet("sheet", "Done", "sheet.bar", onBar = {}, onDismiss = { isUp = false }) { Rows() }
+                if (isUp) {
+                    PageSheet(
+                        "sheet",
+                        "Done",
+                        "sheet.bar",
+                        onBar = {},
+                        onDismiss = { isUp = false },
+                    ) { Rows() }
+                }
             }
         }
         rule.waitForIdle()
@@ -181,6 +195,27 @@ class SheetPullTest {
         rule.waitForIdle()
         rule.onNodeWithTag("row 0").assertIsFocused()
         assertEquals(0f, scrolled(), 0f)
+    }
+
+    /** Android's long screenshot asks for more of a page until it's told that nothing moved. */
+    @Test
+    fun atThePagesFootAScrollSaysThatNothingMoved() {
+        show()
+        scrollBy(2_000)
+        scrollBy(-30)
+        val before = top()
+        assertEquals("What was left", px(30), wentBy(100), 1f)
+        assertEquals("Nothing", 0f, wentBy(100), 0f)
+        assertEquals("The sheet stays", before, top(), 0.5f)
+    }
+
+    /** What the page says it has gone on by, asked for [dp]. */
+    private fun wentBy(dp: Int): Float {
+        val scroll = page().fetchSemanticsNode().config[SemanticsActions.ScrollByOffset]
+        var by: Offset? = null
+        rule.runOnUiThread { val _ = scope.launch { by = scroll(Offset(0f, px(dp))) } }
+        rule.waitUntil("It has an answer", 5_000) { by != null }
+        return checkNotNull(by).y
     }
 
     /** A finger comes down on the page and goes [dp] down it, a few at a time, and rests there. The sheet goes half as far, Material's own too. */

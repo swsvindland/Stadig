@@ -341,8 +341,8 @@ fun SheetFrame(
 
 /**
  * Goes round what a sheet holds. Material has the sheet follow what's left of any scroll once a page is at its end, and settle as the finger
- * lets go. A screen reader scrolls without one, a page at a time, and so does a wheel: the sheet would stay where that had pulled it, with
- * its foot out of sight. So it only follows what's touching the screen.
+ * lets go. A screen reader scrolls without one, a page at a time, and so do a wheel and, from Android 14 on, two fingers on a touchpad: the
+ * sheet would stay where that had pulled it, with its foot out of sight. So it only follows what's touching the screen.
  */
 @Composable
 internal fun Modifier.pulledByAFingerOnly(): Modifier {
@@ -370,7 +370,10 @@ internal fun Modifier.pulledByAFingerOnly(): Modifier {
     }
 }
 
-/** Takes what the sheet would be pulled by. A fling isn't that: Material has it settle the sheet, and is told of its speed as before. */
+/**
+ * Takes what the sheet would be pulled down by. What's left at a page's foot isn't that, and whoever scrolls there is told that nothing moved:
+ * Android's long screenshot goes on until it hears so. Nor is a fling: Material has it settle the sheet, and is told of its speed as before.
+ */
 private class Pull : NestedScrollConnection {
     var isTouched = false
 
@@ -378,7 +381,10 @@ private class Pull : NestedScrollConnection {
         consumed: Offset,
         available: Offset,
         source: NestedScrollSource,
-    ): Offset = if (isTouched || source != NestedScrollSource.UserInput) Offset.Zero else available
+    ): Offset {
+        if (isTouched || source != NestedScrollSource.UserInput) return Offset.Zero
+        return Offset(0f, available.y.coerceAtLeast(0f))
+    }
 }
 
 /**
