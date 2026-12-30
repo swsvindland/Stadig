@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -222,7 +224,12 @@ class LiftAppModel(
     init {
         refresh()
         // After the first read, whose status would else be news to a page that has had a newer one.
-        scope.launch { for (turn in turns) turn() }
+        scope.launch(TheTurn) {
+            for (turn in turns) {
+                if (closesWhatWaits) unsaved.sendFirst()
+                turn()
+            }
+        }
         watchingTheZone =
             scope.launch {
                 zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
@@ -397,9 +404,28 @@ class LiftAppModel(
     /**
      * Runs [work] once everything asked of the session before it has been answered, whether or not the page it's for is still there: what
      * the person did has to get to Swift, though they've left. One at a time: a finish waits to hear of the set before it.
+     *
+     * What wasn't saved goes ahead of it once the session has been left for so long that the next call closes it: by when it was tapped,
+     * it's from before that.
      */
     internal fun inTurn(work: suspend () -> Unit) {
         turns.trySend(work)
+    }
+
+    /**
+     * Whether the next call finds the session left for good ([SessionGlanceView.openUntilMillis]), with something of it that waits for Try
+     * again. The session's own calls say when that was tapped, and no other does: Swift would close the session without it.
+     */
+    private val closesWhatWaits: Boolean
+        get() = unsaved.waits && lastScreen?.live?.let { clock() >= it.glance.openUntilMillis } == true
+
+    /** Returns once what waits has been sent, if this is the call that would close its session. In a turn it has been already. */
+    private suspend fun whatWaitsGoesFirst() {
+        if (!closesWhatWaits || currentCoroutineContext()[TheTurn] != null) return
+        val sent = CompletableDeferred<Unit>()
+        inTurn { sent.complete(Unit) }
+        // With the model let go of, nobody has the turn any more.
+        scope.launch { sent.await() }.join()
     }
 
     private fun saySo() {
@@ -492,9 +518,10 @@ class LiftAppModel(
 
     /**
      * The zone, checked against the phone's and once Swift has said it. Every call takes it first and the clock after, so one
-     * that had to wait is for the moment it goes, not the one it was asked at.
+     * that had to wait is for the moment it goes, not the one it was asked at. What it waits for can be a set that isn't in yet.
      */
     private suspend fun knownZone(): String {
+        whatWaitsGoesFirst()
         checkZone()
         return zone.filterNotNull().first()
     }
@@ -808,7 +835,7 @@ class LiftAppModel(
         return withContext(NonCancellable) {
             val result = bridge.debugErase(clock(), zoneId)
             if (result is BridgeResult.Ok) {
-                unsaved.sessionIs(null)
+                unsaved.forget()
                 forgetWhatWasDone()
                 restAlarm.cancel()
                 running.gone()
@@ -968,6 +995,7 @@ class LiftAppModel(
         when (result) {
             is BridgeResult.Ok -> {
                 if (cancelling || result.value.live == null) untoldCancel = null
+                if (discarding) unsaved.sessionIsEnded(request.sessionID)
                 unsaved.sessionIs(result.value.live?.id)
                 ready(result.value.status)
                 lastScreen = result.value
@@ -999,7 +1027,7 @@ class LiftAppModel(
         when (result) {
             is BridgeResult.Ok -> {
                 untoldCancel = null
-                unsaved.sessionIs(null)
+                unsaved.sessionIsEnded(request.sessionID)
                 ready(result.value.status)
                 lastScreen = null
                 armed = null
@@ -1158,6 +1186,7 @@ class LiftAppModel(
     /** A failure leaves the home screen as it is: the next answer that moves the status asks again. */
     private suspend fun feed(widget: HomeWidget) {
         delay(WIDGET_WAIT_MILLIS)
+        whatWaitsGoesFirst()
         val zone = zone.filterNotNull().first()
         val answer = bridge.widget(clock(), zone)
         if (answer is BridgeResult.Ok) widget.show(answer.value)
@@ -1179,6 +1208,12 @@ class LiftAppModel(
 
 /** What a failed read of the status is about. */
 private val STATUS = Any()
+
+/** Is there while something of the session has its turn ([LiftAppModel.inTurn]), which can't wait for one behind it. */
+private object TheTurn : CoroutineContext.Element, CoroutineContext.Key<TheTurn> {
+    override val key get() = this
+}
+
 private const val MINUTE_MILLIS = 60_000L
 private const val WIDGET_WAIT_MILLIS = 1_000L
 

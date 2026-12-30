@@ -1085,6 +1085,18 @@ extension LiftCoreSuites {
             }
         }
 
+        /// They threw the session away inside the six hours, and it couldn't be done then. It isn't kept after all, nor said to be over.
+        @Test func aDiscardTappedInTimeThrowsItAway() throws {
+            for (tapped, isKept) in [(5 * 3600, false), (9 * 3600, true)] {
+                let folder = try TodayScreenTests.makeFolder()
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let (app, id, _) = try Self.logged(in: folder)
+                let screen = try Self.send(app, Self.request("discard", session: id, tapped: Self.at(tapped)), at: Self.at(9 * 3600))
+                #expect(screen.live == nil && screen.ended == (isKept ? id : nil), "tapped at \(tapped)")
+                #expect(try Self.records(app).count == (isKept ? 1 : 0))
+            }
+        }
+
         /// What's here is the only copy then of what was done, so it's still there, and is tried again.
         @Test func aSessionTheStoreWontHaveStays() throws {
             let folder = try TodayScreenTests.makeFolder()

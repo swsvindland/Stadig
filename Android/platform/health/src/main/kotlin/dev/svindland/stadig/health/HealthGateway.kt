@@ -195,13 +195,15 @@ data class HealthWrite(
     }
 }
 
-/** What became of the writes, by their numbers. One that's in none of these had to wait for Health Connect, and is to be tried again. */
+/** What became of the writes, by their numbers. One that's in none of these wasn't sent, or not by itself, and is to be tried again. */
 data class HealthWritten(
     val done: List<Int>,
     /** Not a record Health Connect takes, however often it's tried. */
     val refused: List<Int>,
-    /** The one that couldn't be done and that nothing explains: neither what's in it nor how things stand with Health Connect. */
-    val failed: Int? = null,
+    /** Each was sent by itself and isn't in, though something else got in in the same round: that's not Health Connect being away. */
+    val failed: List<Int> = emptyList(),
+    /** Each was sent by itself and isn't in, and nor is anything else, so it can be Health Connect's doing. */
+    val putOff: List<Int> = emptyList(),
     /** Whether it stopped at one that isn't allowed, which a look finds out about. */
     val isNotAllowed: Boolean = false,
 )

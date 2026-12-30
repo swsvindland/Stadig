@@ -164,11 +164,13 @@ enum StepsWaiting: String, CaseIterable {
 
 /// What became of the writes in the last answer, by their numbers: nothing of anything the first time, and on a return.
 struct HealthWritesRequest: Codable, Equatable {
-    /// Those that are done or refused, then the one that failed with nothing to explain it, if one did. Not what had to wait for Health Connect.
-    var tried: [Int]
     var done: [Int]
     /// No record it takes.
     var refused: [Int]
+    /// Didn't get in, though another did in the same round: a try, of which one has so many (`HealthWriting.mostRounds`).
+    var failed: [Int]
+    /// Didn't get in, and nor did anything else, which can be Health Connect being away: no try, but the others go before it the next time.
+    var putOff: [Int]
 }
 
 struct HealthWrites: Codable, Equatable {

@@ -377,7 +377,7 @@ class HealthSync(
     /** Works through Swift's list. What has to wait does so until the next round: asked for again at once, it would be given up in a second. */
     private suspend fun write(hasLooked: Boolean) {
         asking.withLock { if (!settleTheChoice()) return }
-        var became = HealthWritesRequest(emptyList(), emptyList(), emptyList())
+        var became = HealthWritesRequest(emptyList(), emptyList(), emptyList(), emptyList())
         var looksAgain = false
         while (true) {
             // With all they've chosen taken, the list that comes goes by it.
@@ -391,13 +391,12 @@ class HealthSync(
             val written =
                 within(WRITE_MILLIS) { gateway.write(tried) { it !in barred } }
                     ?: HealthWritten(emptyList(), emptyList())
-            val over = written.done + written.refused
-            // Swift lets go of one that has been tried a few times. What had to wait for Health Connect hasn't been.
-            became = HealthWritesRequest(over + listOfNotNull(written.failed), written.done, written.refused)
+            // Swift lets go of one that has failed a few times. What had to wait for Health Connect hasn't.
+            became = HealthWritesRequest(written.done, written.refused, written.failed, written.putOff)
             // Something isn't allowed any more, unless it was just looked at; and the body fat that was read last may be the one that's gone.
             val fatIsGone = tried.any { it.kind == HealthWrite.Kind.DELETE_BODY_FAT && it.number in written.done }
             looksAgain = fatIsGone || (written.isNotAllowed && !hasLooked)
-            if (over.size < tried.size) {
+            if (written.done.size + written.refused.size < tried.size) {
                 if (tellWhatBecame(became) != null && looksAgain) ask { looks = true }
                 return
             }

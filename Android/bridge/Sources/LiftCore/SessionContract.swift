@@ -53,8 +53,8 @@ struct SessionRequest: Codable, Equatable {
     /// that names it, and again by each `look`. None, or one that isn't in the session, follows the session. Never saved:
     /// `LiveView.look` answers whether it still shows.
     var look: String?
-    /// What logs or corrects something (log, logTimed, editSave, cardioRate, cardioLog, heatRate and testSave): when it was tapped, by the
-    /// clock `nowMillis` comes from. One that couldn't be saved is sent again later, and was still done at the tap.
+    /// What logs or corrects something (log, logTimed, editSave, cardioRate, cardioLog, heatRate and testSave), and discard: when it was
+    /// tapped, by the clock `nowMillis` comes from. One that couldn't be saved is sent again later, and was still done at the tap.
     var tappedMillis: Int64?
 }
 

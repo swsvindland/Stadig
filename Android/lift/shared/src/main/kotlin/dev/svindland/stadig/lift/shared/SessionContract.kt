@@ -49,8 +49,8 @@ data class SessionRequest(
      */
     val look: String?,
     /**
-     * What logs or corrects something ([SessionActions.LOGGING]): when it was tapped, by the phone's clock. One that couldn't be saved is
-     * sent again later, and was still done at the tap. The ViewModel fills it in ([SessionAct]).
+     * What logs or corrects something ([SessionActions.LOGGING]), and discard: when it was tapped, by the phone's clock. One that couldn't
+     * be saved is sent again later, and was still done at the tap. The ViewModel fills it in ([SessionAct]).
      */
     val tappedMillis: Long?,
 ) {
