@@ -49,10 +49,25 @@ fun Said(
 }
 
 /**
- * Says to a screen reader why [text] was [refused], beside its field, once whoever typed it is done: a year is refused three times on its
- * way to four digits, and with a reader each key can take as long as it likes. They're done when the field isn't [focused] any more, and
- * when the keyboard is put away, since a reader that goes on to the next thing leaves the field its focus. It waits until Swift has
- * [answered] too, since what's refused in one unit may be taken in the one just picked. Each number that's typed is said once, and what a
+ * Whether whoever types [text] is done with it: a year is refused three times on its way to four digits, and with a reader each key can
+ * take as long as it likes. They're done when the field isn't [focused] any more, and when the keyboard is put away, since a reader that
+ * goes on to the next thing leaves the field its focus.
+ */
+@Composable
+fun isDoneTyping(
+    text: String,
+    focused: Boolean,
+): Boolean {
+    val keyboard = keyboardShows()
+    // Keys of the phone's own never show here, and leave the field by Tab.
+    var typedOnIt by remember { mutableStateOf(false) }
+    LaunchedEffect(text) { typedOnIt = keyboard }
+    return !focused || (typedOnIt && !keyboard)
+}
+
+/**
+ * Says to a screen reader why [text] was [refused], beside its field, once whoever typed it [is done][isDoneTyping] and Swift has
+ * [answered], since what's refused in one unit may be taken in the one just picked. Each number that's typed is said once, and what a
  * page has as it's made isn't. Put right, there's nothing left to say.
  */
 @Composable
@@ -67,11 +82,7 @@ fun RefusalSaid(
     var announcement by remember { mutableStateOf(Announcement("", 0)) }
     var said by remember { mutableStateOf<String?>(text) }
     val words by rememberUpdatedState(message)
-    val keyboard = keyboardShows()
-    // Keys of the phone's own never show here, and leave the field by Tab.
-    var typedOnIt by remember { mutableStateOf(false) }
-    LaunchedEffect(text) { typedOnIt = keyboard }
-    val done = answered && (!focused || (typedOnIt && !keyboard))
+    val done = isDoneTyping(text, focused) && answered
     LaunchedEffect(text, refused, done) {
         if (!refused || said != text) said = null
         if (!refused) announcement = announcement.copy(text = "")

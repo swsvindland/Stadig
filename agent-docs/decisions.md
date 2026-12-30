@@ -2,6 +2,11 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Android: what Stadig Macro's weigh-in says and saves** (2026-12-26, `claude/android-apps`). How it works is in `docs/android.md` (What's waiting on Today, and weighing in).
+  - **Open, yours: a number nobody has typed is asked for again when the unit changes under the open sheet.** It opens with the last weight, 82.3 kg. Left as it is, that becomes 82.3 lb with Save on, and is kept as 37 kg, which is what the iPhone does. Should it ask again too? If wrong, one condition.
+  - **A weight nobody could have is said to be one:** "That doesn't look like a weight in kg. Check the number.", once its field is left. On iOS Save is only off, and nothing says why. If wrong, one sentence.
+  - **Once a weigh-in is in, one for the same day that couldn't be saved earlier is let go of.** Tried again it would be a second, of a weight they've entered since. One for another day can still be tried again, and is kept as that day's. If wrong, one line.
+  - **What's saved is what the sheet says as Save is pressed, the unit too.** 80.4 kg that couldn't be saved is 80.4 lb on Try again if the unit was changed under the open sheet, since that's what it says by then. If wrong, one line.
 - **Android M5b: a food's amount and quick add in Stadig Macro's logger** (2026-12-26, `claude/android-apps`). Where they aren't iOS's.
   - **Return on a keyboard adds a quick add,** from any of its fields, and refuses what a tap on Add would. The amount's Return saves on both, but iOS's quick add has no default button. If wrong, one line; if right, iOS could have it too.
   - **They're pages of the logger's sheet, so a swipe down closes all of it.** On iOS the amount is a sheet over the logger, and the swipe goes back to the search. Close, Cancel and Back do that here. If wrong, a swipe that goes back a page.

@@ -29,6 +29,8 @@ data class MacroWeighInDraft(
     val text: String?,
     /** Whether that's as it was typed. Else it's Swift's, with a point for its mark, and the field has the phone's own there. */
     val isTyped: Boolean,
+    /** What Swift's is in; null for one that's typed, which is in the unit it's saved with. */
+    val unit: String?,
     /** The time picked; null while it's as it was. */
     val pickedMillis: Long?,
 )
@@ -42,15 +44,46 @@ data class MacroWeighInShown(
     val isIn: Boolean,
 )
 
-/** What a weigh-in is about: the one its sheet was opened for. */
-private data class WeighInOf(
-    val record: String,
-)
-
 /** What's done to a weigh-in that's kept is about that one, and the next thing done to it settles one that failed. */
 private data class ReadingOf(
     val id: String,
 )
+
+/** What a weigh-in is called, of its weight and when it was. The screen has the words for it. */
+typealias MacroWeighInName = (weight: MacroWeight, dateMillis: Long) -> String
+
+/** What the sheet said as Save was pressed. That's what's saved, whenever it gets to Swift: tried again the next morning it's this morning's. */
+private data class PressedOn(
+    val text: String?,
+    val unit: String,
+    val dateMillis: Long,
+)
+
+/** One opening of the sheet, the [nth] of this screen's, for the weigh-in that has the id [record]. It's what that one's save is about. */
+private class WeighInOpening(
+    val record: String,
+    val nth: Int,
+) {
+    lateinit var sheet: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>
+
+    /** For what's said of it if it can't be saved: there can be another day's that couldn't either. */
+    var named: MacroWeighInName? = null
+
+    var pressed: PressedOn? = null
+        private set
+
+    /** What one that was [pressed] is called, with the [text] it goes with. */
+    fun name(
+        pressed: PressedOn,
+        text: String? = pressed.text,
+    ): String? = named?.invoke(MacroWeight(text.orEmpty(), pressed.unit), pressed.dateMillis)
+
+    /** Save is pressed on what the sheet has [shown]. */
+    fun press(shown: MacroWeighInShown?) {
+        val comesTo = shown?.comesTo ?: return
+        pressed = PressedOn(shown.draft.text, comesTo.unit, shown.draft.pickedMillis ?: comesTo.dateMillis)
+    }
+}
 
 private sealed interface WeighInAsk {
     val draft: MacroWeighInDraft
@@ -63,8 +96,7 @@ private sealed interface WeighInAsk {
 
     data class Save(
         override val draft: MacroWeighInDraft,
-        /** The one that was beside the number when Save was pressed. */
-        val unit: String?,
+        val pressed: PressedOn,
         val action: String,
     ) : WeighInAsk
 }
@@ -81,7 +113,8 @@ class MacroWeighInViewModel(
 ) : ViewModel() {
     private val shown = MutableStateFlow<MacroSheetState<MacroWeighInShown>?>(null)
     private val sheets = MacroSheets(model, viewModelScope)
-    private var open: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>? = null
+    private var open: WeighInOpening? = null
+    private var openings = 0
 
     /** What the sheet shows; null while it isn't open. */
     val state: StateFlow<MacroSheetState<MacroWeighInShown>?> = shown.asStateFlow()
@@ -95,7 +128,7 @@ class MacroWeighInViewModel(
         val before = handle.read<MacroWeighInShown>(SHOWN)
         if (record != null && before != null) start(record, before)
         // One of the recent ones was changed, or it's another day, whose weigh-in is another moment.
-        viewModelScope.launch { model.moves().collect { open?.ask() } }
+        viewModelScope.launch { model.moves().collect { open?.sheet?.ask() } }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -115,12 +148,12 @@ class MacroWeighInViewModel(
             }
 
     /**
-     * Opens it for [day], or for today without one. Today has to be without: with its date in it, a weigh-in saved past midnight goes to the
-     * morning of the day before, and not to now. Nothing happens while it's open.
+     * Opens it for [day], or for today without one. Today has to be without: with its date in it, a sheet that's open past midnight goes to
+     * the morning of the day before, and not to now. Nothing happens while it's open.
      */
     fun open(day: String? = null) {
         if (open != null) return
-        val draft = MacroWeighInDraft(day, text = null, isTyped = false, pickedMillis = null)
+        val draft = MacroWeighInDraft(day, text = null, isTyped = false, unit = null, pickedMillis = null)
         val record = newID()
         handle[RECORD] = record
         start(record, MacroWeighInShown(draft, comesTo = null, isIn = false))
@@ -130,20 +163,20 @@ class MacroWeighInViewModel(
         record: String,
         before: MacroWeighInShown,
     ) {
-        val about = WeighInOf(record)
-        lateinit var opening: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>
-        opening =
+        openings += 1
+        val opening = WeighInOpening(record, openings)
+        opening.sheet =
             MacroSheet(
                 sheets,
-                about,
-                name = { null },
+                opening,
+                name = { opening.pressed?.let(opening::name) },
                 SheetCalls(
-                    ask = { ask(it, record, about, opening) },
+                    ask = { ask(it, opening) },
                     draft = MacroWeighInShown::draft,
                     with = { screen, draft -> screen.copy(draft = draft) },
                     done = MacroWeighInShown::isIn,
                     show = { WeighInAsk.Show(it) },
-                    about = { about },
+                    about = { opening },
                 ),
                 opening = WeighInAsk.Show(before.draft),
                 before,
@@ -151,7 +184,7 @@ class MacroWeighInViewModel(
                 show = ::show,
             )
         open = opening
-        opening.open()
+        opening.sheet.open()
     }
 
     private fun show(state: MacroSheetState<MacroWeighInShown>) {
@@ -166,18 +199,16 @@ class MacroWeighInViewModel(
 
     private suspend fun ask(
         what: WeighInAsk,
-        record: String,
-        about: Any,
-        opening: MacroSheet<WeighInAsk, MacroWeighInDraft, MacroWeighInShown>,
+        opening: WeighInOpening,
     ): BridgeResult<MacroWeighInShown> {
         val draft = what.draft
         return when (what) {
             is WeighInAsk.Show -> {
-                val request = MacroWeighInRequest(draft.day, draft.text, what.nudge, draft.pickedMillis)
-                when (val answer = model.weighIn(request)) {
+                when (val answer = read(draft, what.nudge)) {
                     is BridgeResult.Ok -> {
                         val text = answer.value.text
-                        val read = if (text == null) draft else draft.copy(text = text, isTyped = false)
+                        val unit = answer.value.unit
+                        val read = if (text == null) draft else draft.copy(text = text, isTyped = false, unit = unit)
                         BridgeResult.Ok(MacroWeighInShown(read, answer.value, isIn = false))
                     }
 
@@ -188,71 +219,133 @@ class MacroWeighInViewModel(
             }
 
             is WeighInAsk.Save -> {
+                val pressed = what.pressed
+                // The steps that were waiting then are in it. Read in another unit they're from another weight, or the same digits.
+                val isStillOfThat = draft.unit == null || draft.unit == pressed.unit
                 val save =
                     MacroWeighInSave(
                         what.action,
                         MacroWeighIns.SAVE,
-                        record,
+                        opening.record,
                         draft.day,
-                        draft.text,
-                        draft.pickedMillis,
-                        what.unit,
+                        if (isStillOfThat) draft.text else pressed.text,
+                        pressed.dateMillis,
+                        pressed.unit,
                         id = null,
                     )
-                opening.outcome(model.saveWeighIn(save, about)) {
-                    MacroWeighInShown(draft, shown.value?.screen?.comesTo, isIn = true)
-                }
+                opening.sheet.isCalled(opening.name(pressed, save.text))
+                val answer = model.saveWeighIn(save, opening)
+                opening.sheet
+                    .outcome(answer) { MacroWeighInShown(draft, shown.value?.screen?.comesTo, isIn = true) }
+                    .also { if (it is BridgeResult.Ok) letGoOfTheEarlier(opening, pressed) }
             }
         }
     }
 
+    /**
+     * What a [nudge] and the rest come to. A number that nobody has typed is Swift's own, from the last weight. Once the unit is another
+     * that's another weight, 82.3 lb for 82.3 kg, so it's asked for anew, and a step is from there.
+     */
+    private suspend fun read(
+        draft: MacroWeighInDraft,
+        nudge: Int,
+    ): BridgeResult<MacroWeighInScreen> {
+        val request = MacroWeighInRequest(draft.day, draft.text, nudge, draft.pickedMillis)
+        val answer = model.weighIn(request)
+        val isInAnother = answer is BridgeResult.Ok && draft.unit != null && draft.unit != answer.value.unit
+        return if (isInAnother) model.weighIn(request.copy(text = null)) else answer
+    }
+
+    /**
+     * [saved] is in as it was [pressed], so nobody wants what an earlier opening couldn't save for the same day: tried again it would be a
+     * second, of a weight they've entered since. Which day that is goes by the two weigh-ins, whenever they were entered. Another day's is
+     * still all there is of that day.
+     */
+    private fun letGoOfTheEarlier(
+        saved: WeighInOpening,
+        pressed: PressedOn,
+    ) = model.letGo { problem ->
+        val other = problem.about as? WeighInOpening
+        val then = other?.pressed
+        then != null && other.nth < saved.nth && model.areOnOneDay(then.dateMillis, pressed.dateMillis)
+    }
+
     /** What's in the field now. Of a run of typing only the last waits for Swift. */
     fun type(text: String) {
-        open?.change({ it.copy(text = text, isTyped = true) }, replaces = TEXT) { WeighInAsk.Show(it) }
+        open?.sheet?.change(
+            { it.copy(text = text, isTyped = true, unit = null) },
+            replaces = TEXT,
+        ) { WeighInAsk.Show(it) }
     }
 
     /** A step up ([by] 1) or down (-1) from what's in the field: 0.1 kg, or 0.2 lb. Each one counts. */
     fun nudge(by: Int) {
-        open?.change({ it }) { WeighInAsk.Show(it, by) }
+        open?.sheet?.change({ it }) { WeighInAsk.Show(it, by) }
     }
 
     /** When it was. */
     fun pick(millis: Long) {
-        open?.change({ it.copy(pickedMillis = millis) }, replaces = TIME) { WeighInAsk.Show(it) }
+        open?.sheet?.change({ it.copy(pickedMillis = millis) }, replaces = TIME) { WeighInAsk.Show(it) }
     }
 
-    fun save() {
-        val unit =
-            shown.value
-                ?.screen
-                ?.comesTo
-                ?.unit
-        open?.finish(MacroDoing.SAVE) { draft, action -> WeighInAsk.Save(draft, unit, action) }
+    /**
+     * Saves what the sheet shows, at the moment and in the unit it shows, as iOS does: open since seven, it's a weigh-in at seven. [named]
+     * is for what's said if that fails.
+     */
+    fun save(named: MacroWeighInName) {
+        val opening = open ?: return
+        if (shown.value?.screen?.comesTo == null) return
+        opening.named = named
+        opening.sheet.finish(MacroDoing.SAVE, press = { opening.press(shown.value?.screen) }) { draft, action ->
+            WeighInAsk.Save(draft, checkNotNull(opening.pressed), action)
+        }
     }
 
-    /** Leaves one of the recent ones out of the trend, or has it count again. The sheet stays, with what's set on it. */
-    fun ignoreOrUse(row: MacroWeighInRow) {
+    /**
+     * Leaves one of the recent ones out of the trend, or has it count again. The sheet stays, with what's set on it. [name] is what it's
+     * called if that fails.
+     */
+    fun ignoreOrUse(
+        row: MacroWeighInRow,
+        name: String,
+    ) {
         val kind = if (row.ignored) MacroWeighIns.USE else MacroWeighIns.IGNORE
-        viewModelScope.launch { model.changeReading(kind, row) }
+        viewModelScope.launch { model.changeReading(kind, row, name) }
     }
 
     /** Deletes one of the recent ones. It goes with the answer: asked for twice, it's gone already, and nothing comes of it. */
-    fun delete(row: MacroWeighInRow) {
-        viewModelScope.launch { model.changeReading(MacroWeighIns.DELETE, row) }
+    fun delete(
+        row: MacroWeighInRow,
+        name: String,
+    ) {
+        viewModelScope.launch { model.changeReading(MacroWeighIns.DELETE, row, name) }
     }
 
-    fun tryAgain(problem: MacroProblem) = open?.tryAgain(problem) ?: model.tryAgain(problem)
+    /** Try again, for the sheet's own [problem]. A save goes as the sheet is by now, and is [named] by that. */
+    fun tryAgain(
+        problem: MacroProblem,
+        named: MacroWeighInName,
+    ) {
+        val opening = open ?: return model.tryAgain(problem)
+        opening.named = named
+        opening.sheet.tryAgain(problem)
+    }
+
+    /** The same for a [readingProblem], which has nothing to do with what's set on the sheet. */
+    fun tryAgainWithTheReading(problem: MacroProblem) = model.tryAgain(problem)
+
+    fun dismissTheReadings(problem: MacroProblem) = model.dismiss(problem)
 
     /** What's typed stays in its field, so if it couldn't be read it's asked for again, as on quick add's sheet. */
     fun dismiss(problem: MacroProblem) {
         val isUnread = problem.tap == null || shown.value?.waiting == true
         model.dismiss(problem)
-        if (isUnread) open?.ask()
+        if (isUnread) open?.sheet?.ask()
     }
 
     /** The sheet was closed, or has gone down by itself. */
     fun close() {
-        open?.close()
+        open?.sheet?.close()
         open = null
         shown.value = null
         forget()
@@ -275,6 +368,7 @@ class MacroWeighInViewModel(
         suspend fun MacroAppModel.changeReading(
             kind: String,
             row: MacroWeighInRow,
+            name: String,
         ): BridgeResult<MacroReceipt> {
             val doing = if (kind == MacroWeighIns.DELETE) MacroDoing.DELETE else MacroDoing.SAVE
             val save =
@@ -288,7 +382,7 @@ class MacroWeighInViewModel(
                     unit = null,
                     id = row.id,
                 )
-            return saveWeighIn(save, ReadingOf(row.id), MacroTap(doing, null))
+            return saveWeighIn(save, ReadingOf(row.id), MacroTap(doing, name))
         }
     }
 }

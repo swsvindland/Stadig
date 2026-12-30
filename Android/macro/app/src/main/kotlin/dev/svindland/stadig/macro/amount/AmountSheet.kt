@@ -58,12 +58,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkColor
+import dev.svindland.stadig.design.InkSecondaryButton
 import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.MessageButton
 import dev.svindland.stadig.design.MomentRow
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.PickerWords
+import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.SheetCard
 import dev.svindland.stadig.design.SheetColumn
 import dev.svindland.stadig.design.SheetFrame
@@ -87,6 +89,7 @@ import dev.svindland.stadig.macro.shared.MacroAmountShown
 import dev.svindland.stadig.macro.shared.MacroAmountViewModel
 import dev.svindland.stadig.macro.shared.MacroKinds
 import dev.svindland.stadig.macro.shared.MacroNumbers
+import dev.svindland.stadig.macro.shared.MacroPlaceIntents
 import dev.svindland.stadig.macro.shared.MacroProblem
 import dev.svindland.stadig.macro.shared.MacroSheetState
 import dev.svindland.stadig.macro.shared.MacroTodayText
@@ -95,11 +98,16 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 
 /**
  * How much of a food, over the page that opened it: one that's logged, with its time and Delete, or one to log. The amount opens selected,
- * so the first key replaces it. Nothing while [model] has none open.
+ * so the first key replaces it. Nothing while [model] has none open. [onTake] picks one that's logged out on the page, by its id, to be moved
+ * or copied ([MacroPlaceIntents]); without it that isn't offered. [onDelete] is told of one by its id as its Delete is pressed.
  */
 @Composable
-internal fun AmountSheet(model: MacroAmountViewModel) {
-    val page = amountPage(model) ?: return
+internal fun AmountSheet(
+    model: MacroAmountViewModel,
+    onTake: ((food: String, intent: String) -> Unit)? = null,
+    onDelete: (food: String) -> Unit = {},
+) {
+    val page = amountPage(model, onTake, onDelete) ?: return
     SheetFrame(
         tag = "amount.panel",
         barLabel = page.barLabel,
@@ -108,6 +116,7 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
         onDismiss = model::close,
         done = page.done,
         step = page.step,
+        title = page.title,
         onKey = page.onKey,
         foot = { page.foot(this) },
     ) { page.body(this) }
@@ -115,7 +124,11 @@ internal fun AmountSheet(model: MacroAmountViewModel) {
 
 /** The same for any sheet to have as a page; null while [model] has none open. */
 @Composable
-internal fun amountPage(model: MacroAmountViewModel): SheetPage? {
+internal fun amountPage(
+    model: MacroAmountViewModel,
+    onTake: ((food: String, intent: String) -> Unit)? = null,
+    onDelete: (food: String) -> Unit = {},
+): SheetPage? {
     val sheet = model.sheet.collectAsStateWithLifecycle().value ?: return null
     val state = model.state.collectAsStateWithLifecycle().value ?: return null
     val amount = state.screen?.amount
@@ -156,7 +169,12 @@ internal fun amountPage(model: MacroAmountViewModel): SheetPage? {
                     model.dismiss(it)
                 },
             )
-            AmountBody(sheet, state, model) {
+            val take = onTake?.let { take -> { intent: String -> model.take { food -> take(food, intent) } } }
+            val delete = {
+                sheet.entry?.let(onDelete)
+                model.delete()
+            }
+            AmountBody(sheet, state, model, take, delete) {
                 if (place == KeysPlace.AMONG) {
                     // Its rows share what room there is, and what scrolls has no end of it.
                     keypad(Modifier.height(IntrinsicSize.Min))
@@ -177,7 +195,9 @@ internal fun amountPage(model: MacroAmountViewModel): SheetPage? {
     return SheetPage(
         barLabel = stringResource(if (isLogged) R.string.amount_cancel else R.string.amount_close),
         barTag = if (isLogged) "entryEditor.cancel" else "portion.close",
+        title = sheet.name,
         done = state.done,
+        isRead = state.screen != null,
         isOut = state.saving,
         // What's under a finger as the sheet opens, as something comes to be said over it, and as the choices become another unit's. That it's
         // said no longer is none: the first key ends it, and the next can be as quick as the second tap of two. A tap on what answers it is
@@ -308,12 +328,16 @@ private fun ColumnScope.AmountBody(
     sheet: MacroAmountSheet,
     state: MacroSheetState<MacroAmountShown>,
     model: MacroAmountViewModel,
+    onTake: ((intent: String) -> Unit)?,
+    onDelete: () -> Unit,
     middle: @Composable () -> Unit,
 ) {
     val strings = strings()
     val numbers = numberLocale()
     val screen = state.screen
     val amount = screen?.amount
+    // One of a saved meal has no time of its own, and is taken out on the meal's page.
+    val isLogged = sheet.entry != null && sheet.meal == null
     FoodHeader(sheet, amount)
     if (amount == null) return
     middle()
@@ -322,14 +346,7 @@ private fun ColumnScope.AmountBody(
         Choices(
             amount,
             model::choose,
-            onDelete =
-                if (sheet.entry ==
-                    null
-                ) {
-                    null
-                } else {
-                    model::delete
-                },
+            onDelete = onDelete.takeIf { isLogged },
             enabled = !state.saving,
         )
         if (amount.units.isNotEmpty()) {
@@ -349,7 +366,7 @@ private fun ColumnScope.AmountBody(
     }
     SheetCard { ComesTo(amount) }
     val eaten = screen.toMillis ?: amount.timeMillis
-    if (eaten != null && sheet.entry != null) {
+    if (eaten != null && isLogged) {
         SheetCard(ofRows = true) {
             MomentRow(
                 stringResource(R.string.amount_eaten),
@@ -360,6 +377,35 @@ private fun ColumnScope.AmountBody(
                 PickerWords(stringResource(R.string.amount_cancel), stringResource(R.string.amount_ok)),
                 onPick = model::setTime,
             )
+        }
+        if (onTake != null) Take(enabled = state.canSave && !state.saving, onTake)
+    }
+}
+
+/** Takes the food elsewhere: to another day, or to an hour of this one. */
+@Composable
+private fun Take(
+    enabled: Boolean,
+    onTake: (intent: String) -> Unit,
+) {
+    val button: @Composable (Int, String, String, Modifier) -> Unit = { words, tag, intent, modifier ->
+        InkSecondaryButton(stringResource(words), tag, onClick = { onTake(intent) }, modifier, enabled)
+    }
+    val move: @Composable (Modifier) -> Unit = {
+        button(SharedR.string.selection_move, "entryEditor.move", MacroPlaceIntents.MOVE, it)
+    }
+    val copy: @Composable (Modifier) -> Unit = {
+        button(SharedR.string.selection_copy, "entryEditor.copy", MacroPlaceIntents.COPY, it)
+    }
+    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            move(Modifier)
+            copy(Modifier)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            move(Modifier.weight(1f))
+            copy(Modifier.weight(1f))
         }
     }
 }
@@ -393,6 +439,8 @@ private fun AmountSave(
         testTag = if (sheet.entry != null) "entryEditor.save" else "portion.add",
         onClick = onSave,
         modifier = modifier,
+        // The keys are over it, and the calories in it get longer with each: a second line would move the next one from under the finger.
+        steady = true,
     )
 }
 

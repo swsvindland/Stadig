@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.Locale
+import java.util.TimeZone
 
 /** What a tap's refusal is held by, so that something [about] the same that failed is held too. */
 private data class Refused(
@@ -372,6 +374,16 @@ class MacroAppModel(
         return zone.filterNotNull().first()
     }
 
+    /** Whether [one] and the [other], in milliseconds, are on the same day where the phone is now. */
+    internal fun areOnOneDay(
+        one: Long,
+        other: Long,
+    ): Boolean {
+        val here = TimeZone.getTimeZone(zone.value ?: return false).toZoneId()
+        return Instant.ofEpochMilli(one).atZone(here).toLocalDate() ==
+            Instant.ofEpochMilli(other).atZone(here).toLocalDate()
+    }
+
     /**
      * Reads the status on each whole minute of the clock until the caller's scope ends: Swift says what today is, so midnight or
      * a clock set by hand reaches the screens within a minute with the app open, and food logged for later counts once its time
@@ -446,6 +458,7 @@ class MacroAppModel(
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
         again: Boolean = false,
+        row: String? = null,
     ): BridgeResult<T> {
         val sent =
             scope.async {
@@ -470,6 +483,7 @@ class MacroAppModel(
                                     putsRight,
                                     halfWay,
                                     again = true,
+                                    row,
                                 )
                             }.invokeOnCompletion { action?.let(outAgain::remove) }
                     }
@@ -496,7 +510,7 @@ class MacroAppModel(
                                         else -> false
                                     }
                                 if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
-                                    newest.value = MacroNews(answer)
+                                    newest.value = MacroNews(answer, row)
                                 }
                             }
                         }

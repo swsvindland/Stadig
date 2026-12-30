@@ -38,7 +38,11 @@ import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.amount.QuickAddSheet
 import dev.svindland.stadig.macro.composer.WithComposer
+import dev.svindland.stadig.macro.log.LogFocus
 import dev.svindland.stadig.macro.log.LogPage
+import dev.svindland.stadig.macro.log.PICKED_DELETE
+import dev.svindland.stadig.macro.log.SelectionBar
+import dev.svindland.stadig.macro.log.rememberLogFocus
 import dev.svindland.stadig.macro.logger.LoggerSheet
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.PlanPage
@@ -51,8 +55,10 @@ import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
 import dev.svindland.stadig.macro.shared.MacroCheckInsViewModel
 import dev.svindland.stadig.macro.shared.MacroComposerField
 import dev.svindland.stadig.macro.shared.MacroComposerViewModel
+import dev.svindland.stadig.macro.shared.MacroLogState
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroLoggerViewModel
+import dev.svindland.stadig.macro.shared.MacroMealViewModel
 import dev.svindland.stadig.macro.shared.MacroNamedDays
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroPickedTime
@@ -109,6 +115,7 @@ fun MainScreen(
     // The logger's own: the others open over the page behind it.
     val loggersAmount = viewModel(key = "logger.amount") { MacroAmountViewModel(model, createSavedStateHandle()) }
     val loggersQuickAdd = viewModel(key = "logger.quickAdd") { MacroQuickAddViewModel(model, createSavedStateHandle()) }
+    val meals = viewModel { MacroMealViewModel(model, createSavedStateHandle()) }
     val weighIn = viewModel { MacroWeighInViewModel(model, createSavedStateHandle()) }
     val tabs = rememberMainTabs(asked = MacroTab.named(arguments.tab), log, lastTab)
     val planShows = tabs.shown == MacroTab.PLAN && tabs.atRoot
@@ -138,11 +145,13 @@ fun MainScreen(
                 val shown by log.state.collectAsStateWithLifecycle()
                 val adding by quickAdd.state.collectAsStateWithLifecycle()
                 val logging by logger.state.collectAsStateWithLifecycle()
+                val focus = rememberLogFocus()
                 Tab(
                     model,
                     MacroComposerField.LOG,
                     shown.logsTo,
                     shown.screen?.named,
+                    bar = selectionBar(shown, log, focus),
                     onFind = { logger.open(shown.logsTo, words = it) },
                 ) {
                     LogPage(
@@ -150,6 +159,7 @@ fun MainScreen(
                         amount,
                         covered = adding != null || logging.opening != null,
                         onAdd = { logger.open(shown.logsTo, pickedMillis = it) },
+                        focus = focus,
                     )
                 }
             }
@@ -199,7 +209,7 @@ fun MainScreen(
             NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
         }
         PlanSheets(sheets)
-        LoggerSheet(logger, loggersAmount, loggersQuickAdd, model, opensOnTime = arguments.sheet == "time")
+        LoggerSheet(logger, loggersAmount, loggersQuickAdd, meals, model, opensOnTime = arguments.sheet == "time")
         QuickAddSheet(quickAdd)
         WeighInSheet(weighIn, clock)
     }
@@ -207,8 +217,8 @@ fun MainScreen(
 
 /**
  * A tab's first [page], over the composer that logs to [day], which is today without one. [named] is how Swift has that day named, one
- * of [MacroNamedDays]: null when it hasn't read the day. [onFind] opens the logger with words that the composer found nothing for, and says
- * whether it did.
+ * of [MacroNamedDays]: null when it hasn't read the day. [bar] is what stands where the composer does, for as long as there is one. [onFind]
+ * opens the logger with words that the composer found nothing for, and says whether it did.
  */
 @Composable
 private fun Tab(
@@ -216,6 +226,7 @@ private fun Tab(
     field: MacroComposerField,
     day: String? = null,
     named: String? = null,
+    bar: (@Composable () -> Unit)? = null,
     onFind: (String) -> Boolean,
     page: @Composable () -> Unit,
 ) = TabPage {
@@ -230,9 +241,32 @@ private fun Tab(
                 ComposerText.placeholder(day, named ?: MacroNamedDays.DATE, strings(), dayPatterns(), textLocale())
             },
         tag = if (field == MacroComposerField.TODAY) "today" else "tab",
+        bar = bar,
         onFind = onFind,
         page = page,
     )
+}
+
+/** What's done with the foods picked out on the Log tab, while there are any. */
+private fun selectionBar(
+    state: MacroLogState,
+    log: MacroLogViewModel,
+    focus: LogFocus,
+): (@Composable () -> Unit)? {
+    val today = state.strip?.today
+    if (state.selection.isEmpty || today == null) return null
+    return {
+        SelectionBar(
+            state.selection,
+            today,
+            state.placed,
+            log,
+            onDelete = {
+                focus.leave(state, state.selection.ids.toList(), from = PICKED_DELETE)
+                log.deleteSelection()
+            },
+        )
+    }
 }
 
 /**

@@ -24,6 +24,8 @@
     <string name="weigh_in_later">That\'s later than now.</string>
     <string name="weigh_in_recent">Recent</string>
     <string name="weigh_in_swipe">Swipe to ignore one</string>
+    <!-- One of them, for a screen reader and for what couldn't be done to it: "Sat, Dec 12, 81.4 kg". -->
+    <string name="weigh_in_reading">%1$s, %2$s</string>
     <string name="weigh_in_ignore">Ignore</string>
     <string name="weigh_in_use">Use</string>
     <string name="weigh_in_delete">Delete</string>

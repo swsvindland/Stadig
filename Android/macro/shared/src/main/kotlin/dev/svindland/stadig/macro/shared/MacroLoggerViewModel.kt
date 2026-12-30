@@ -33,6 +33,8 @@ data class MacroLoggerState(
     val problem: BridgeProblem? = null,
     /** The time that was picked and couldn't be worked out: it logs at the one before still ([MacroLoggerViewModel.pickAgain]). */
     val unpicked: MacroPickedTime? = null,
+    /** How many times one couldn't: the same time again is something new to say. */
+    val failedPicks: Int = 0,
     /** The words that are in the log, which the field is to let go of ([MacroLoggerViewModel.took]). */
     val logged: String? = null,
     /** How many times something was logged from it: the rows change under the finger that did it. */
@@ -226,10 +228,13 @@ class MacroLoggerViewModel(
             viewModelScope.launch {
                 when (val answer = model.loggerTime(time)) {
                     is BridgeResult.Ok -> picked(answer.value.millis)
-                    is BridgeResult.Failed -> mutableState.update { it.copy(unpicked = time) }
+                    is BridgeResult.Failed -> couldntPick(time)
                 }
             }
     }
+
+    private fun couldntPick(time: MacroPickedTime) =
+        mutableState.update { it.copy(unpicked = time, failedPicks = it.failedPicks + 1) }
 
     private fun picked(millis: Long?) {
         letGoOfTheTime()

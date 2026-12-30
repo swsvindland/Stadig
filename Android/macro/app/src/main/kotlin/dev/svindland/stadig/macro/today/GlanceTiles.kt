@@ -23,6 +23,8 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
+import dev.svindland.stadig.design.readersPlace
+import dev.svindland.stadig.design.rememberReadersFocus
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.Measure
@@ -38,6 +40,9 @@ import dev.svindland.stadig.macro.shared.TodayMoreText
 
 /** The size of a tile's number (iOS's `Measure`). */
 private const val READING = 30f
+
+/** What the tile is called to a screen reader's focus. Nobody hears it. */
+private const val WEIGHT = "weight"
 
 /** The card's own corners (`inkCard`), which a press keeps to. */
 private val CARD_SHAPE = RoundedCornerShape(22.dp)
@@ -57,14 +62,18 @@ internal fun WeightTile(
     val name = stringResource(R.string.weight_title)
     val words = words(tile, format, stringResource(R.string.weight_weigh_in))
     val spoken = listOfNotNull(name, words.said, words.under).joinToString(", ")
+    val reader = rememberReadersFocus()
     Column(
         modifier
             .fillMaxWidth()
             .testTag("today.glance.weight")
+            .readersPlace(WEIGHT)
             .inkCard()
             .clip(CARD_SHAPE)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .spokenAs(nameAndHint(spoken, stringResource(R.string.weight_hint)))
+            .clickable(role = Role.Button) {
+                reader.comesBackTo(WEIGHT)
+                onOpen()
+            }.spokenAs(nameAndHint(spoken, stringResource(R.string.weight_hint)))
             .heightIn(min = 88.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,

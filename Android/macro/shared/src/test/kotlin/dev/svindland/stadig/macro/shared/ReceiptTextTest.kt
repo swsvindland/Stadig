@@ -163,6 +163,22 @@ class ReceiptTextTest {
         assertEquals("Deleted 3 foods", line(receipt(MacroReceipts.DELETED, foods = 3)))
     }
 
+    /** A row has it where nothing beside it says what was deleted. What was logged is no row's to take back, and neither is what can't be. */
+    @Test
+    fun undoOfARowSaysOfWhat() {
+        assertEquals(
+            "Undo deleting Yogurt, Greek, plain, nonfat",
+            ReceiptText.undoDeleting(LogFixtures.DELETED, strings),
+        )
+        val several = receipt(MacroReceipts.DELETED, foods = 3)
+        assertEquals("Undo deleting 3 foods", ReceiptText.undoDeleting(several, strings))
+        assertEquals("Undo deleting 1 food", ReceiptText.undoDeleting(several.copy(foods = 1), strings))
+        assertNull(ReceiptText.undoDeleting(several.copy(undo = null), strings))
+        val others =
+            listOf(MacroReceipts.LOGGED, MacroReceipts.MOVED, MacroReceipts.MEAL_DELETED, MacroReceipts.WEIGHED_IN)
+        for (kind in others) assertNull(ReceiptText.undoDeleting(receipt(kind, "Lunch"), strings), kind)
+    }
+
     /** The store refused it, and Swift says what it was, or how many. */
     @Test
     fun foodNotSaved() {

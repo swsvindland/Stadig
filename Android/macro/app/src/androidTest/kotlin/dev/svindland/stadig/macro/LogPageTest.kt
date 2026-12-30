@@ -62,6 +62,7 @@ import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.MacroNowChips
+import dev.svindland.stadig.macro.shared.MacroPlaceIntents
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeProblem
@@ -672,7 +673,7 @@ class LogPageTest {
         val monday = day(MONDAY_ISO)
         val food = monday.foods().first()
         val actions = scrollTo(food).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Delete", "Again"), actions.map { it.label })
+        assertEquals(listOf("Select", "Delete", "Again"), actions.map { it.label })
         scrollTo(food).act("Again")
         waitUntil { day(MONDAY_ISO).foods().size == monday.foods().size + 1 }
         waitForWords("Logged ")
@@ -848,6 +849,25 @@ class LogPageTest {
         card.performClick()
         assertEquals(listOf(usual.timeMillis), asked)
         assertEquals("Nothing is logged by it", emptyList<MacroFoodRow>(), day(TUESDAY_ISO).foods())
+    }
+
+    /** Something else is what it says, so it takes nothing that's picked out there: the + of an hour does. */
+    @Test
+    fun aUsualMealsCardOpensTheLoggerWithFoodsPickedOutToo() {
+        val asked = mutableListOf<Long>()
+        val log = openAlone("-sampleEmptyYesterday", day = TUESDAY_ISO) { asked += it }
+        val usual = day(TUESDAY_ISO).items.flatMap { it.usual }.first()
+        val before = day(MONDAY_ISO).foods()
+        val food = before.first().id
+        rule.runOnUiThread { log.pick(food, MacroPlaceIntents.MOVE) }
+        waitUntil { log.state.value.selection.ids == setOf(food) }
+        val card = scrollTo("catchUp.time")
+        rule.letADoubleTapPass()
+        card.performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(usual.timeMillis), asked)
+        assertEquals("Still to be placed", setOf(food), log.state.value.selection.ids)
+        assertEquals(before, day(MONDAY_ISO).foods())
     }
 
     @Test

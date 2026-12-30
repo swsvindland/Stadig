@@ -118,11 +118,12 @@ fun PlanContent(
             Column(
                 hold
                     .safeDrawingPadding()
+                    .padding(LocalFootRoom.current.composer)
                     .widthIn(max = MAX_CONTENT_WIDTH)
                     .fillMaxSize()
                     .testTag("plan.screen")
                     .scrollsOnce(answered = !state.isEmpty)
-                    .padding(LocalFootRoom.current)
+                    .padding(LocalFootRoom.current.fade)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

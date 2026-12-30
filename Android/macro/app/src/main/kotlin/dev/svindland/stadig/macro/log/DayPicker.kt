@@ -63,6 +63,7 @@ internal fun DayChooser(
         barTag = "dayChooser.cancel",
         onBar = onClose,
         onDismiss = onClose,
+        title = stringResource(R.string.log_choose_day),
     ) { close ->
         // Kept with what's picked in it: a pick is a day that isn't this one.
         var first by rememberSaveable { mutableLongStateOf(day.toCalendar()) }

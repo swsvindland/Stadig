@@ -26,6 +26,7 @@
       }
     }
   ],
+  "refused" : false,
   "text" : "82.3",
   "unit" : "kg"
 }
