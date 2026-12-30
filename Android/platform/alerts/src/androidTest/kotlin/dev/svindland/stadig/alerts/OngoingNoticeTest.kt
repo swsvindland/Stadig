@@ -182,6 +182,15 @@ class OngoingNoticeTest {
         post(face.copy(about = "another"))
     }
 
+    /** They turned the channel off and on again while the app was away. Nothing was posted meanwhile, so nothing says that it came down. */
+    @Test
+    fun oneThatAndroidTookDownIsPostedAgain() {
+        post(face)
+        manager.cancel(ID)
+        waitUntil("It's down") { posted() == null }
+        post(face)
+    }
+
     /** At the first Start of all, the person is asked as it's posted. */
     @Test
     fun oneThatWasntAllowedIsPostedOnceItIs() {

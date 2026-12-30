@@ -94,17 +94,15 @@ internal object GuideDrawings {
         try {
             assets.open("$GUIDES/$name.svg").use(part)
         } catch (missing: IOException) {
-            unread(name, missing)
+            unread(missing)
         } catch (unreadable: IllegalArgumentException) {
-            unread(name, unreadable)
+            unread(unreadable)
         }
 
     /** Every step's drawing is in the app and can be read (iOS's ExerciseDrawingTests and GuideDrawingTest). Its words are there without it. */
-    private fun unread(
-        name: String,
-        why: Exception,
-    ): Nothing? {
-        Log.e("GuideDrawings", "No drawing $name", why)
+    private fun unread(why: Exception): Nothing? {
+        // Not which: its file has the exercise's name.
+        Log.e("GuideDrawings", "A step's drawing can't be read: ${why.javaClass.simpleName}")
         return null
     }
 

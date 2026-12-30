@@ -79,10 +79,13 @@ class OngoingNotice(
             shown = null
             return
         }
-        if (face == shown || isDismissed(face.about)) return
+        if (isDismissed(face.about) || (face == shown && isUp())) return
         manager.notify(id, notification(face))
         shown = face
     }
+
+    /** Android can have taken it down by itself, as it does while they have [channel] turned off, and says nothing of it. */
+    private fun isUp(): Boolean = manager.activeNotifications.any { it.id == id }
 
     /**
      * Takes it down: what it was about is over. Android keeps up the one a running foreground service has started with, whoever takes it

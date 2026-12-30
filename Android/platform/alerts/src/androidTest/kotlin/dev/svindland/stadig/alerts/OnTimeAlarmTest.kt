@@ -183,6 +183,31 @@ class OnTimeAlarmTest {
         }
     }
 
+    /** Whatever answers in a rest's last seconds sets its alarm once more, and Android brings none sooner than five seconds after that. */
+    @Test
+    fun oneThatsAboutToComeIsLeftToCome() {
+        for (alarm in kinds) {
+            rung.clear()
+            val rang = AtomicLong()
+            val due = System.currentTimeMillis() + AWAY
+            onMain { alarm.set(due, rest("one")) { rung += "first" } }
+            Thread.sleep(AWAY - 3_000)
+            onMain {
+                alarm.set(due, rest("two")) {
+                    rung += "second"
+                    rang.set(System.currentTimeMillis())
+                }
+            }
+            assertEquals(1, waiting(NAME))
+            assertEquals(1, waiting(BACKUP))
+            waitUntil("It rings", 3_000 + LATE + LATE) { "second" in rung }
+            assertFalse("With what it was given last", "first" in rung)
+            val late = rang.get() - due
+            assertTrue("It came $late ms late", late in 0..<LATE)
+            onMain(alarm::cancel)
+        }
+    }
+
     private fun rest(which: String) = Bundle().apply { putString("rest", which) }
 
     /** What Android would send, sent by hand: the real one may be minutes late. */

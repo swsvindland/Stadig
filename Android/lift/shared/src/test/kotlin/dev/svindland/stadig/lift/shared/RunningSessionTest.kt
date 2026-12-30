@@ -259,9 +259,9 @@ class RunningSessionTest {
             assertEquals(0, alarm.cancels)
         }
 
-    /** Three seconds before the end its alarm is right as it is: one set anew would ring five from now. */
+    /** As the page's own answers do there. One that's about to come is left to come by the alarm itself (OnTimeAlarmTest). */
     @Test
-    fun comingBackInARestsLastSecondsLeavesItsAlarm() =
+    fun comingBackInARestsLastSecondsAsksForTheSameAlarm() =
         runTest {
             val model = model()
             inFront = false
@@ -270,7 +270,7 @@ class RunningSessionTest {
             now = NOW + 57_000
             cameToFront.emit(Unit)
             advanceUntilIdle()
-            assertEquals(1, alarm.sets.size)
+            assertEquals(List(2) { alarm.sets.first() }, alarm.sets)
             assertEquals(0, alarm.cancels)
         }
 

@@ -6,10 +6,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.WorkManager
 import dev.svindland.stadig.lift.rest.PreferencesRestRecord
 import dev.svindland.stadig.lift.rest.RestAlarmKey
+import dev.svindland.stadig.lift.rest.RestAlarmReceiver
 import dev.svindland.stadig.lift.rest.RestTestSupport
 import dev.svindland.stadig.lift.session.SessionChannel
 import dev.svindland.stadig.lift.session.SessionNoticeRecord
 import dev.svindland.stadig.lift.session.SessionOverReceiver
+import dev.svindland.stadig.lift.shared.RestAlarmRequest
 import dev.svindland.stadig.lift.shared.SessionGlanceView
 import dev.svindland.stadig.lift.shared.SessionNotice
 import org.junit.After
@@ -178,15 +180,45 @@ class LiftAlertsReceiverTest {
         SessionOverReceiver().onReceive(context, intent)
     }
 
-    /** It only tells in a process that had none before: run by itself. */
+    /**
+     * It only tells in a process that had none before, as the two after it: android_connected runs each once more by itself, and says so if
+     * it was skipped there as well.
+     */
     @Test
-    fun swiftIsNotLoaded() {
+    fun swiftIsNotLoaded() =
+        withoutSwift {
+            wasRunning(restEnds = now + 60_000)
+            restart()
+            awaitPosted()
+        }
+
+    @Test
+    fun swiftIsNotLoadedAtARestsEnd() =
+        withoutSwift {
+            val ends = now + 60_000
+            wasRunning(restEnds = ends)
+            restart()
+            awaitPosted()
+            val intent = RestAlarmReceiver.intent(context, RestAlarmRequest("session-1", ends, upNext = null))
+            RestTestSupport.onMain { RestAlarmReceiver().onReceive(context, intent) }
+            assertEquals("Rest's up", 1, RestTestSupport.awaitRestNotification().size)
+        }
+
+    @Test
+    fun swiftIsNotLoadedWhenASessionWasLeft() =
+        withoutSwift {
+            wasRunning(restEnds = null, openUntil = now + 60_000)
+            restart()
+            awaitPosted()
+            over("session-1", now + 60_000)
+            RestTestSupport.waitUntil("It's gone") { posted() == null }
+        }
+
+    private fun withoutSwift(work: () -> Unit) {
         assumeFalse("Another test has loaded it", swiftIsLoaded())
-        wasRunning(restEnds = now + 60_000)
-        restart()
-        awaitPosted()
+        work()
         assertTrue(File("/proc/self/maps").canRead())
-        assertFalse("Swift was loaded to put back a notification", swiftIsLoaded())
+        assertFalse("Swift was loaded for an alarm", swiftIsLoaded())
     }
 
     /** It opens a database of its own at its start. It only tells in a process where no widget was drawn before: run by itself. */

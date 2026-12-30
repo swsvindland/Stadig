@@ -1088,14 +1088,13 @@ class LiftAppModel(
 
     /**
      * The person is back. They may just have let the app show what runs, at the first Start's question or in Android's settings. And it's shown
-     * by what keeps the process from now on: without that, Android has dropped the alarm of a rest still to end that's on the second. In a
-     * rest's last seconds the alarm is left as it is, since one set anew then would come after the rest's end.
+     * by what keeps the process from now on: without that, Android has dropped the alarm of a rest still to end that's on the second.
      */
     private fun showAgain() {
         if (ending) return
         val live = lastScreen?.live ?: return
         running.show(live)
-        live.restToEnd(clock() + SOONEST_ALARM_MILLIS)?.let(restAlarm::set)
+        live.restToEnd(clock())?.let(restAlarm::set)
     }
 
     /** The alarm for the rest it's in. One that has ended by [now] has had its say. */
@@ -1182,9 +1181,6 @@ class LiftAppModel(
 private val STATUS = Any()
 private const val MINUTE_MILLIS = 60_000L
 private const val WIDGET_WAIT_MILLIS = 1_000L
-
-/** Android rings no alarm sooner than this after it's set. */
-private const val SOONEST_ALARM_MILLIS = 5_000L
 
 /** How long setup's first page waits for what Stadig Macro shares. */
 private val SETUPS_WAIT = 1.seconds
