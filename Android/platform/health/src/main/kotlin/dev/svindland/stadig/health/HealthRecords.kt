@@ -53,7 +53,8 @@ private fun healthConnectCode(error: Exception): Int? =
  * the log has a kind and an error's class, never its message, which can have a value in it.
  *
  * Each question has a limit on how long it may take, and a reading and the writes of a round one for all of it: Health Connect answers from
- * another process, which can be busy, updating or hung. What had no answer in time has failed, as if it had been refused, and what came stands.
+ * another process, which can be busy, updating or hung. A question without an answer in time has failed, as if it had been refused, and what
+ * came stands. A write without one waits.
  */
 internal class HealthRecords(
     /** Asked for once a call: it throws while Health Connect isn't there. */
@@ -101,14 +102,19 @@ internal class HealthRecords(
         // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
         while (waiting.isNotEmpty() && elapsed() + WRITE_MILLIS <= end) {
             val group = waiting.removeAt(waiting.lastIndex)
+            val began = elapsed()
             try {
                 withTimeout(WRITE_MILLIS) { client.send(group) }
                 done += group.map(HealthWrite::number)
+                // Twice as many would take half of the time there is.
+                if (group.size == most && elapsed() - began <= WRITE_MILLIS / 4) most = minOf(MOST_WRITES, most * 2)
             } catch (e: Exception) {
                 note(group.first().kind.key, e)
                 if (isAboutHealthConnect(e)) {
-                    // As many again would get no answer in time either, on a slow phone.
-                    if (e is CancellationException) most = maxOf(1, group.size / 2)
+                    // It can be the size: more than there's time for on this phone, or, before Android 14, than goes in one call. With only a few
+                    // it isn't, and most calls have one session in them.
+                    val mayBeTheSize = e is CancellationException || e is RemoteException
+                    if (mayBeTheSize && group.size > FEWEST_WRITES) most = maxOf(FEWEST_WRITES, group.size / 2)
                     return HealthWritten(done, refused, isNotAllowed = e is SecurityException)
                 }
                 if (group.size > 1) {
@@ -126,7 +132,10 @@ internal class HealthRecords(
         return HealthWritten(done, refused)
     }
 
-    /** How many go in one call: [MOST_WRITES], or as many as there may be time for since some went without an answer. */
+    /**
+     * How many go in one call: [MOST_WRITES], or fewer since one that large had no answer. A quick answer to as many as go makes it twice as many
+     * the next time, so that one bad moment doesn't make each history that's cleared some sixty calls for as long as the app is open.
+     */
     private var most = MOST_WRITES
 
     /**
@@ -524,8 +533,13 @@ internal class HealthRecords(
         const val MOST_PAGES = 20
         const val MOST_NEW = 100
 
-        /** To save or delete in one call: half of what Android takes. */
+        /**
+         * To save or delete in one call: half of what Android takes, and never made fewer than fifty. An emulator takes less than a millisecond for
+         * each, so fifty without an answer in five seconds aren't slow by their number, and the 5,000 that can be deleted at once are a hundred
+         * calls then, of the thousand that Android allows.
+         */
         const val MOST_WRITES = 500
+        const val FEWEST_WRITES = 50
 
         /** ERROR_RATE_LIMIT_EXCEEDED, ERROR_DATA_SYNC_IN_PROGRESS and ERROR_UNSUPPORTED_OPERATION of Android's HealthConnectException. */
         val NOT_NOW = setOf(7, 8, 9)

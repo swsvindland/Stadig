@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -867,16 +868,73 @@ class HealthRecordsTest {
             }
         }
 
+    /** What each call that deletes comes with: how many, whatever becomes of it. */
+    private fun TestScope.sizes(answer: suspend (Int) -> Unit): MutableList<Int> {
+        elapsed = { currentTime }
+        val sizes = mutableListOf<Int>()
+        client.deletes = {
+            sizes += it.size
+            answer(it.size)
+        }
+        return sizes
+    }
+
     /** Or the same five hundred would wait for ever on a phone that takes longer over them than there's time for. */
     @Test
-    fun aCallWithoutAnAnswerIsHalfAsLongTheNextTime() =
+    fun aSlowPhoneGetsThroughThemAll() =
         runTest {
-            elapsed = { currentTime }
-            client.deletes = { delay(it.size * 15L) }
+            val sizes = sizes { delay(it * 30L) }
             val waiting = deletions(1..600)
-            assertEquals(HealthWritten(emptyList(), emptyList()), records.write(waiting))
-            assertEquals(HealthWritten((1..600).toList(), emptyList()), records.write(waiting))
-            assertEquals(listOf(250, 250, 100), client.deleted.map { it.second.size })
+            repeat(2) { assertEquals(HealthWritten(emptyList(), emptyList()), records.write(waiting)) }
+            repeat(2) { assertEquals(HealthWritten((1..600).toList(), emptyList()), records.write(waiting)) }
+            val fits = listOf(125, 125, 125, 125, 100)
+            // And no more the time after, since these take most of the time there is.
+            assertEquals(listOf(500, 250) + fits + fits, sizes)
+        }
+
+    /** What hangs is seldom the size: an update of Health Connect does, and the call there is most often has one session in it. */
+    @Test
+    fun aFewWithoutAnAnswerSayNothingOfTheSize() =
+        runTest {
+            for (few in listOf(1, 3, 50)) {
+                for (thrown in listOf(null, RemoteException())) {
+                    val sizes = sizes { thrown?.let { throw it } ?: awaitCancellation() }
+                    assertEquals(HealthWritten(emptyList(), emptyList()), records.write(deletions(1..few)))
+                    client.deletes = { sizes += it.size }
+                    assertEquals((1..1_200).toList(), records.write(deletions(1..1_200)).done)
+                    assertEquals(listOf(few, 500, 500, 200), sizes, "$thrown")
+                }
+            }
+        }
+
+    /** One hung call mustn't be why a history takes sixty of them for as long as the app is open. */
+    @Test
+    fun aQuickAnswerMakesThemLargerAgain() =
+        runTest {
+            val sizes = sizes { awaitCancellation() }
+            repeat(2) { records.write(deletions(1..1_000)) }
+            client.deletes = { sizes += it.size }
+            repeat(3) { assertEquals((1..1_000).toList(), records.write(deletions(1..1_000)).done) }
+            assertEquals(listOf(500, 250) + List(8) { 125 } + List(4) { 250 } + List(2) { 500 }, sizes)
+        }
+
+    /** So few aren't slow by their number, and one at a time a history would be more calls than Android allows. */
+    @Test
+    fun fiftyAreTheFewest() =
+        runTest {
+            val sizes = sizes { awaitCancellation() }
+            repeat(6) { records.write(deletions(1..500)) }
+            assertEquals(listOf(500, 250, 125, 62, 50, 50), sizes)
+        }
+
+    /** Before Android 14 the library says that a call was too large in the same way as that nobody was there. */
+    @Test
+    fun aCallThatMayBeTooLargeIsHalfAsLongTheNextTime() =
+        runTest {
+            val sizes = sizes { if (it > 300) throw RemoteException() }
+            assertEquals(HealthWritten(emptyList(), emptyList()), records.write(deletions(1..500)))
+            assertEquals(HealthWritten((1..500).toList(), emptyList()), records.write(deletions(1..500)))
+            assertEquals(listOf(500, 250, 250), sizes)
         }
 
     /** One of several that Health Connect won't take, or that the library won't build, leaves the others as they are. */
