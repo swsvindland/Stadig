@@ -16,9 +16,16 @@ import SystemRecords
 public final class MacroApp {
     let database: RecordDatabase
 
-    /// USDA's foods, from the file Android copied out of the app's assets: never the package's own copy, whose `Bundle.module`
-    /// ends the process there. Without a file it can open, it finds nothing, and everything else works.
-    let catalog: FoodCatalog
+    /// USDA's foods, from the file Android copied out of the app's assets, and the packaged ones once they've come (`openCatalogsJSON`, which
+    /// alone sets it): never the package's own copy, whose `Bundle.module` ends the process there. Without a file it can open, it finds
+    /// nothing, and everything else works.
+    var catalog: FoodCatalog
+
+    /// The supplements' labels. Nil until they've come.
+    var supplementCatalog: SupplementCatalog?
+
+    /// The files the two are open on.
+    var openCatalogs: OpenCatalogs
 
     /// The writes this handle has made, from 0: each batch of answers saved, and each reading that saved something.
     var revision = 0
@@ -123,15 +130,16 @@ public final class MacroApp {
     /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
     /// as it was; anything else SQLite or the file system refuses is `.storage`.
     ///
-    /// `catalogPath` is the USDA catalog's file, or empty when there is none.
-    public init(path: String, catalogPath: String, inMemory: Bool) throws(MacroCoreError) {
+    /// `catalogPath` is the USDA catalog's file, or empty when there is none. `region` is the phone's, as in a `MacroCatalogsOpen`: what some
+    /// foods are called goes by it, and which packaged foods come first.
+    public init(path: String, catalogPath: String, region: String, inMemory: Bool) throws(MacroCoreError) {
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {
             throw MacroCoreError(error)
         }
-        // The region only ranks packaged foods, and USDA's are none.
-        catalog = FoodCatalog(usda: catalogPath.isEmpty ? nil : URL(fileURLWithPath: catalogPath), off: nil, region: "us")
+        openCatalogs = OpenCatalogs(usda: catalogPath, region: OpenCatalogs.region(region))
+        catalog = Self.foods(usda: catalogPath, packaged: nil, region: openCatalogs.region)
         search = FoodSearch(catalog: catalog)
     }
 

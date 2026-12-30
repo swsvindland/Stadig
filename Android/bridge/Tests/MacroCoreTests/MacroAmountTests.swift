@@ -41,10 +41,10 @@ struct AmountSheet {
 
     func save(
         action: String = UUID().uuidString, record: String? = nil, to: Int64? = nil, on day: String? = nil, at millis: Int64? = nil,
-        zone: String = HandLog.newYork
+        zone: String = HandLog.newYork, source: EntrySource = .search
     ) throws -> MacroReceipt {
         let save = MacroAmountSave(
-            action: action, request: request, record: record, toMillis: to, day: day, source: food == nil ? nil : EntrySource.search.rawValue)
+            action: action, request: request, record: record, toMillis: to, day: day, source: food == nil ? nil : source.rawValue)
         return try HandLog.save(app, save, at: millis ?? self.millis, zone: zone)
     }
 }

@@ -55,6 +55,9 @@ struct FixesOnOffer {
         known = [:]
     }
 
+    /// Has every food looked for again, as when the foods to find one in are others. The one found before is shown meanwhile.
+    mutating func lookAgain() { known = [:] }
+
     /// Lets go of every food found and offered, when the numbers it says may not be the ones it has now, or it's of records that are gone. The
     /// row waits for the next one: the food found before isn't shown meanwhile, as it is in `follow`.
     mutating func forget() {

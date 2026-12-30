@@ -1,4 +1,5 @@
 import BridgeSupport
+import FoodDatabase
 import FoodLogging
 import Foundation
 import NutritionEngine
@@ -606,6 +607,23 @@ extension MacroCoreSuites {
             try check(MacroReminderRequests.contractEach, against: "macro-reminder-requests.json")
         }
 
+        @Test func theBigCatalogsMatchTheContract() throws {
+            try check(MacroCatalogsContract.contractBoth, against: "macro-catalogs.json")
+            try check(MacroCatalogName.allCases.map(\.rawValue), against: "macro-catalog-names.json")
+        }
+
+        @Test func whatABarcodeIsMatchesTheContract() throws {
+            try check(MacroBarcodeContract.contractEach, against: "macro-barcode.json")
+            try check(MacroBarcodeMeaning.allCases.map(\.rawValue), against: "macro-barcode-meanings.json")
+            try check([PackageScan.Kind.food, .supplement].map(\.rawValue), against: "macro-package-kinds.json")
+            let all = try keys("macro-barcode.json")
+            #expect(Set(all.keys) == Set(MacroBarcodeMeaning.allCases.map(\.rawValue) + ["ask", "label"]), "an answer of each meaning")
+            let answers = all.values.compactMap { $0 as? [String: Any] }
+            let supplements = answers.compactMap { $0["supplement"] as? [String: Any] }
+            let supplement = try #require(MacroBarcodeContract.contractEach.supplement.supplement)
+            #expect(Set(supplements.flatMap(\.keys)) == Set(Mirror(reflecting: supplement).children.compactMap(\.label)))
+        }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
@@ -964,7 +982,7 @@ extension MacroReceipt {
         kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63,
         toDay: MacroRelativeDay(day: "2026-12-15", said: "tomorrow"), toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2,
         left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), tracker: .contractEveryField,
-        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14)), undo: 7, canRetry: false,
+        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14)), dayLeft: -120, undo: 7, canRetry: false,
         repeated: true, status: .contractOnboarded)
 
     /// A glass of water: `macro-receipt-water.json`, and Kotlin's fixture too.
@@ -1252,7 +1270,7 @@ extension MacroLoggerScreen {
                         kcal: 90, best: false, starred: false)
                 }),
         ],
-        noMatches: false, completions: ["greek yogurt"], quickAdd: MacroQuickAddDraft(name: "Greek", kcal: "90"),
+        noMatches: false, packagedFoods: true, completions: ["greek yogurt"], quickAdd: MacroQuickAddDraft(name: "Greek", kcal: "90"),
         tray: MacroMealTray(
             name: "Porridge", startMillis: HandLog.at(8), names: ["Oats", "Milk"], fullNames: ["Oats, rolled", "Milk, whole"], kcal: 320))
 

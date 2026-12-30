@@ -36,7 +36,8 @@ interface MacroAppBridge :
     MacroTrackersBridge,
     MacroFastBridge,
     MacroStackBridge,
-    MacroOutsideBridge {
+    MacroOutsideBridge,
+    MacroCatalogBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -91,7 +92,8 @@ interface MacroAppBridge :
  * SwiftThread, and a failed open (a newer file) is tried again on the next call.
  *
  * [catalogPath] gives the USDA catalog's file, or null when there is none to give: then no food is found, and all else works. It
- * is asked as the object is built, on SwiftThread, so it may take the time to copy the file there first.
+ * is asked as the object is built, on SwiftThread, so it may take the time to copy the file there first. [region] is the phone's then, as
+ * in a [MacroCatalogsOpen].
  */
 class RealMacroAppBridge private constructor(
     private val app: SwiftHandle<MacroApp>,
@@ -112,14 +114,16 @@ class RealMacroAppBridge private constructor(
     MacroTrackersBridge by RealMacroTrackersBridge(app),
     MacroFastBridge by RealMacroFastBridge(app),
     MacroStackBridge by RealMacroStackBridge(app),
-    MacroOutsideBridge by RealMacroOutsideBridge(app) {
+    MacroOutsideBridge by RealMacroOutsideBridge(app),
+    MacroCatalogBridge by RealMacroCatalogBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,
+        region: () -> String,
         inMemory: Boolean,
     ) : this(
         SwiftHandle<MacroApp>(
-            open = { arena: SwiftArena -> MacroApp.init(path, catalogPath().orEmpty(), inMemory, arena) },
+            open = { arena: SwiftArena -> MacroApp.init(path, catalogPath().orEmpty(), region(), inMemory, arena) },
         ),
     )
 

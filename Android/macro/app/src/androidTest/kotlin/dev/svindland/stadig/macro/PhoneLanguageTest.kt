@@ -282,7 +282,7 @@ class PhoneLanguageTest {
     @Test
     fun swiftIsToldThePhonesLocale() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        val bridge = KeepsTheLocales(RealMacroAppBridge("", catalogPath = { null }, inMemory = true))
+        val bridge = KeepsTheLocales(RealMacroAppBridge("", catalogPath = { null }, region = { "US" }, inMemory = true))
         val model =
             MacroAppModel(bridge, System::currentTimeMillis, DeviceZone.zone, { DeviceZone.check().join() }, scope)
         try {

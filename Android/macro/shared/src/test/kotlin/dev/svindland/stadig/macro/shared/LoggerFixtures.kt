@@ -130,6 +130,7 @@ object LoggerFixtures {
                     ),
                 ),
             noMatches = false,
+            packagedFoods = true,
             completions = listOf("greek yogurt"),
             quickAdd = MacroQuickAddDraft(name = "Greek", kcal = "90"),
             tray =
@@ -192,6 +193,7 @@ object LoggerFixtures {
                     ),
                 ),
             noMatches = false,
+            packagedFoods = false,
             completions = emptyList(),
             quickAdd = null,
             tray = null,

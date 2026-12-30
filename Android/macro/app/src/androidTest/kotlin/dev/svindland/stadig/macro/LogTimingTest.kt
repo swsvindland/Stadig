@@ -438,7 +438,7 @@ class LogTimingTest {
      * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
      */
     private suspend fun measureTheOtherWrites(store: String) {
-        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", "US", false, arena) })
 
         suspend fun swift(
             call: String,
@@ -467,7 +467,7 @@ class LogTimingTest {
     /** Whether OPTIMIZED=1 reached the library that was measured. */
     private suspend fun optimized(store: String): Boolean =
         withContext(SwiftThread.dispatcher) {
-            val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+            val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", "US", false, arena) })
             try {
                 app.use { it.debugIsOptimized() }
             } finally {
@@ -513,7 +513,7 @@ class LogTimingTest {
         store: String,
         use: suspend (RealMacroAppBridge) -> T,
     ): T {
-        val bridge = RealMacroAppBridge(store, catalogPath = catalog::path, inMemory = false)
+        val bridge = RealMacroAppBridge(store, catalogPath = catalog::path, region = { "US" }, inMemory = false)
         return try {
             use(bridge)
         } finally {

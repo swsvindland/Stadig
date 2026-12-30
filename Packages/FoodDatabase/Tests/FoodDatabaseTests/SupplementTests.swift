@@ -16,8 +16,8 @@ struct SupplementTests {
     static var hasCatalog: Bool { FileManager.default.fileExists(atPath: catalogURL.path) }
 
     /// A supplements.db laid out as `Scripts/build-catalogs.py` writes one, rows in DSLD id
-    /// order, each label a magnesium capsule.
-    static func catalog(_ labels: [(id: Int, name: String, market: Bool)]) throws -> URL {
+    /// order, each label a magnesium capsule. `then` is run on it afterwards.
+    static func catalog(_ labels: [(id: Int, name: String, market: Bool)], then change: String = "") throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "supplements-\(UUID().uuidString).db")
         var handle: OpaquePointer?
         guard sqlite3_open(url.path, &handle) == SQLITE_OK, let db = handle else { throw SQLiteError(code: 0, message: "cannot create \(url.path)") }
@@ -44,7 +44,7 @@ struct SupplementTests {
             CREATE VIRTUAL TABLE supplement_search USING fts5(name, brand, content='supplements', content_rowid='id',
                                                               tokenize='unicode61 remove_diacritics 2', prefix='2 3', columnsize=0);
             INSERT INTO supplement_search(supplement_search) VALUES ('rebuild');
-            """)
+            """ + change)
         return url
     }
 
@@ -242,6 +242,34 @@ struct SupplementTests {
         #expect(found.first?.id == "dsld:341521")
         #expect(catalog.search("magnesium gly").map(\.id) == ["dsld:341521"])
         #expect(catalog.failures == 0)
+    }
+
+    @Test("a file that isn't a catalog of labels is left out")
+    func aFileOfSomethingElse() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "supplements-\(UUID().uuidString).db")
+        #expect(SupplementCatalog.open(url) == nil, "there's none")
+        try Data("not a database".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(SupplementCatalog.open(url) == nil)
+        #expect(SupplementCatalog.open(Catalogs.usdaURL) == nil, "nor is a catalog of foods")
+    }
+
+    @Test("labels are found again after memory is let go of, and a read that fails is counted")
+    func readsAreCounted() throws {
+        let url = try Self.catalog([(id: 7, name: "Magnesium", market: true)])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let catalog = try #require(SupplementCatalog.open(url))
+        #expect(catalog.supplement(id: "dsld:7")?.name == "Magnesium")
+        try catalog.pool.with { _ in try catalog.pool.with { _ in } }
+        #expect(catalog.pool.idleCount == 2, "two at once")
+        catalog.releaseMemory()
+        #expect(catalog.pool.idleCount == 1)
+        #expect(catalog.supplement(id: "dsld:7")?.name == "Magnesium" && catalog.failures == 0)
+
+        let broken = try Self.catalog([(id: 7, name: "Magnesium", market: true)], then: "ALTER TABLE supplements RENAME COLUMN barcode TO code;")
+        defer { try? FileManager.default.removeItem(at: broken) }
+        let other = try #require(SupplementCatalog.open(broken))
+        #expect(other.supplement(barcode: "036000291452") == nil && other.failures == 1)
     }
 
     @Test(.enabled(if: SupplementTests.hasCatalog, "needs Apps/MacroTrack/Catalogs/supplements.db"))

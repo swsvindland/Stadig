@@ -70,6 +70,7 @@ object LogFixtures {
                     kind = MacroFastChanges.ENDED,
                     lasted = MacroDuration(days = null, hours = 14, minutes = null),
                 ),
+            dayLeft = -120,
             undo = 7,
             canRetry = false,
             repeated = true,
@@ -95,6 +96,7 @@ object LogFixtures {
             weight = null,
             tracker = null,
             fast = null,
+            dayLeft = null,
             undo = 8,
             canRetry = null,
             repeated = false,
@@ -109,6 +111,7 @@ object LogFixtures {
             foods = 0,
             kcal = 0,
             tracker = NO_NEWS.copy(volume = MacroQuantity(250.0, "ml")),
+            dayLeft = null,
             undo = 9,
         )
 
@@ -123,6 +126,7 @@ object LogFixtures {
                     kind = MacroFastChanges.ENDED,
                     lasted = MacroDuration(days = null, hours = 14, minutes = 20),
                 ),
+            dayLeft = null,
             undo = 10,
         )
 

@@ -297,6 +297,21 @@ Their own foods (`CustomFoodRecord`), the numbers they've corrected a catalog's 
 - All three kinds are stamped past the store's own copy, a deletion's included: on a phone whose clock was set back, what's saved now stands.
 - **An erase and a restore let go of what was found with them** (`forgetRecords`, by way of `letGo`, below).
 
+### Stadig Macro's big catalogs and barcodes
+
+The packaged foods (`off.db`) and the supplements' labels (`supplements.db`) come with the app on an iPhone and after it on Android. `openCatalogsJSON` opens them where they are now, `barcodeJSON` says what a typed barcode is, and Kotlin's side of both is `MacroCatalogBridge`. Nothing asks either yet.
+
+- **Where they are is asked for at each launch and never kept,** since Android can move them. The same paths again change nothing; one that isn't given any more is let go of, and one that can't be opened is left out and tried again the next time it's sent. `changed` says when a page that names foods should ask again: a favourite whose name only the packaged foods have is there then, and the week's food is looked for anew. What was offered before stays good, as an offer holds the food itself.
+- **The phone's region goes in with each opening, and as the app opens** (`phoneRegion`: the first of the phone's languages that has one). Packaged foods sold there come first, and some of USDA's foods are called by another name there. Without one it's "us", as on iOS.
+- **What a barcode is, is FoodLogging's `BarcodeLookup`,** the iPhone's: their stack, then a label that's better taken than eaten (under 50 kcal, or nothing knows it as a food), then their own food, then the list's at their numbers. The number typed is read in any script, without its spaces and dashes, and one no product can have is `notABarcode`, before anything is asked.
+- **`unknown` is said only when all that could know the code were asked.** While a list isn't here, or a read of it failed (`FoodCatalog.failures` before and after), it's `notHereYet` with the list's name: on "unknown" a person makes the food anew, or takes it for another. A code that one of the two knows is answered though the other isn't here, so a protein powder is a food without the labels and a supplement without the foods, as on an iPhone that was built without one of them.
+- **A supplement's card says "Paused" in place of when it's taken,** and then has nothing for "Take … now" (`take`), since a paused one can't be taken (`takeExtraJSON`).
+- **What's logged with the source `barcode` answers with what's left of its day** (`dayLeft`), for the snackbar over the camera: the logger's own line for that day (`TypingSummary`), below 0 when it's over, and null without a target.
+- **They stay through an erase and a restore,** as nothing in them is the person's, and `releaseMemory` lets go of what SQLite keeps of them: up to 8 MB a connection, four of them for each file.
+- **Nothing of a scan is logged:** no code, no name. SQLite's errors are logged by their number, here and on the iPhone, as their words can quote what was looked for.
+- **On a 32-bit phone** a barcode is an `Int64` and the foods are counted in an `Int`, which both fit (`theFourteenDigitsFit`). `android-packages` and `android-build` compile it for armeabi-v7a; no emulator here runs that one, so it's never been run on one.
+- **The tests' catalogs are written by the tests** (`HandCatalogs`), a few made-up products each with the tables `Scripts/build-catalogs.py` writes and codes that begin with a 2, which shops keep for what they weigh themselves. The real ones are never in git.
+
 ### Stadig Macro's settings
 
 `settingsJSON` answers the Settings page and `changeSettingJSON` takes one change (`MacroSettingChange`): carbs and fat, "Lately", or the first or last hour on Log. Tracking and the life modes have calls of their own. `MacroSettingsBridge` is Kotlin's side. The page comes later.

@@ -190,13 +190,17 @@ private func asciiDigits(_ text: String) -> String {
     if text.unicodeScalars.allSatisfy(\.isASCII) { return text }
     var scalars = String.UnicodeScalarView()
     for scalar in text.unicodeScalars {
-        if scalar.properties.numericType == .decimal, let digit = scalar.properties.numericValue, (0...9).contains(digit) {
-            scalars.append(Unicode.Scalar(UInt8(0x30 + Int(digit))))
-        } else {
-            scalars.append(separators[scalar] ?? scalar)
-        }
+        scalars.append(scalar.asciiDigit ?? separators[scalar] ?? scalar)
     }
     return String(scalars)
+}
+
+extension Unicode.Scalar {
+    /// 0 to 9 for any script's digit, and nil for what isn't one.
+    var asciiDigit: Unicode.Scalar? {
+        guard properties.numericType == .decimal, let digit = properties.numericValue, (0...9).contains(digit) else { return nil }
+        return Unicode.Scalar(UInt8(0x30 + Int(digit)))
+    }
 }
 
 private let separators: [Unicode.Scalar: Unicode.Scalar] = ["\u{FF0F}": "/", "\u{2044}": "/", "\u{066B}": ".", "\u{FF0E}": ".", "\u{FF0C}": ","]

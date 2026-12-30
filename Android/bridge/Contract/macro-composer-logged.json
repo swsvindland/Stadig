@@ -4,6 +4,7 @@
   "receipt" : {
     "caffeine" : 63,
     "canRetry" : false,
+    "dayLeft" : -120,
     "fast" : {
       "kind" : "ended",
       "lasted" : {

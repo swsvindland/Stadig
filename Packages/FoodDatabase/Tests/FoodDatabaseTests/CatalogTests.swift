@@ -155,6 +155,13 @@ struct CatalogTests {
         #expect(catalog.failures == 1)
     }
 
+    @Test("a log has an error's number, and not SQLite's words, which can quote what was looked for")
+    func loggedErrors() {
+        #expect(SQLiteError.logged(SQLiteError(code: 1, message: "fts5: syntax error near \"banana\"")) == "SQLite 1")
+        #expect(SQLiteError.logged(SQLiteError(code: 0, message: "off.db has no catalog version")) == "off.db has no catalog version")
+        #expect(SQLiteError.logged(CocoaError(.fileNoSuchFile)) == "\(NSCocoaErrorDomain) 4")
+    }
+
     @Test("generic foods are found by id as a search found them")
     func byID() throws {
         let catalog = FoodCatalog(usda: Catalogs.usdaURL, off: nil, region: "us")

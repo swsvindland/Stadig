@@ -148,6 +148,12 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The change those two were called with, null for a reading, in order, and when. */
     val reminderCalls = mutableListOf<Pair<MacroReminderChange?, CallMoment>>()
 
+    /** The answers of [openCatalogs] and [barcode], in the order they're called, and what each was called with. */
+    val catalogAnswers = ArrayDeque<BridgeResult<MacroCatalogsOpened>>()
+    val barcodeAnswers = ArrayDeque<BridgeResult<MacroBarcodeAnswer>>()
+    val catalogCalls = mutableListOf<MacroCatalogsOpen>()
+    val barcodeCalls = mutableListOf<Pair<MacroBarcodeAsk, CallMoment>>()
+
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
     val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
@@ -691,6 +697,20 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = write(change, CallMoment(nowMillis, zoneId))
+
+    override suspend fun openCatalogs(request: MacroCatalogsOpen): BridgeResult<MacroCatalogsOpened> {
+        catalogCalls += request
+        return checkNotNull(catalogAnswers.removeFirstOrNull()) { "No opened catalogs queued" }
+    }
+
+    override suspend fun barcode(
+        request: MacroBarcodeAsk,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroBarcodeAnswer> {
+        barcodeCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(barcodeAnswers.removeFirstOrNull()) { "No barcode queued" }
+    }
 
     override suspend fun outside(
         nowMillis: Long,

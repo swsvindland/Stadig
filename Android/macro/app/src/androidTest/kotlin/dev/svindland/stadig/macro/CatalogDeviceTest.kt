@@ -7,6 +7,13 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
+import dev.svindland.stadig.macro.shared.MacroBarcodeAnswer
+import dev.svindland.stadig.macro.shared.MacroBarcodeAsk
+import dev.svindland.stadig.macro.shared.MacroBarcodeMeanings
+import dev.svindland.stadig.macro.shared.MacroCatalogNames
+import dev.svindland.stadig.macro.shared.MacroCatalogsOpen
+import dev.svindland.stadig.macro.shared.MacroCatalogsOpened
+import dev.svindland.stadig.macro.shared.MacroPackageKinds
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -52,7 +59,7 @@ class CatalogDeviceTest {
     fun theSamplePersonEatsOutOfIt() {
         folder.mkdirs()
         val store = File(folder, "macro.sqlite")
-        val bridge = RealMacroAppBridge(store.path, catalogPath = catalog::path, inMemory = false)
+        val bridge = RealMacroAppBridge(store.path, catalogPath = catalog::path, region = { "US" }, inMemory = false)
         val seed = NO_SEED.copy(sample = true, plan = true)
         runBlocking {
             val answer = bridge.debugSeed(seed, NOW, "Europe/Oslo")
@@ -67,6 +74,45 @@ class CatalogDeviceTest {
         assertEquals("Food that isn't the catalog's", emptyList<String>(), strays)
     }
 
+    /** The labels are opened while the app is in use, and what a barcode is changes with them. */
+    @Test
+    fun theLabelsComeWhileItsOpen() {
+        folder.mkdirs()
+        val labels = File(folder, "supplements.db").also(::writeLabels)
+        val gone = File(folder, "gone.db").path
+        val bridge = RealMacroAppBridge("", catalogPath = catalog::path, region = { "US" }, inMemory = true)
+        runBlocking {
+            suspend fun open(
+                foods: String?,
+                supplements: String?,
+            ) = bridge.openCatalogs(MacroCatalogsOpen(foods, supplements, region = "US"))
+
+            suspend fun ask(typed: String) =
+                bridge.barcode(MacroBarcodeAsk(typed, MacroPackageKinds.SUPPLEMENT), NOW, "Europe/Oslo")
+            val before = ask(LABEL)
+            val none = open(foods = gone, supplements = gone)
+            val opened = open(foods = null, supplements = labels.path)
+            val after = listOf(ask("2 000000-007779"), ask("2000000008882"), ask("2000000007778"))
+            withContext(SwiftThread.dispatcher) { bridge.close() }
+
+            val missing = listOf(MacroCatalogNames.SUPPLEMENTS)
+            val notYet = MacroBarcodeAnswer(MacroBarcodeMeanings.NOT_HERE_YET, LABEL, null, null, missing)
+            assertEquals(BridgeResult.Ok(notYet), before)
+            val nothing = MacroCatalogsOpened(foods = false, supplements = false, changed = false)
+            assertEquals("Files that aren't there", BridgeResult.Ok(nothing), none)
+            assertEquals(BridgeResult.Ok(nothing.copy(supplements = true, changed = true)), opened)
+            val answers = after.map { (it as BridgeResult.Ok).value }
+            val meanings =
+                listOf(
+                    MacroBarcodeMeanings.SUPPLEMENT,
+                    MacroBarcodeMeanings.UNKNOWN,
+                    MacroBarcodeMeanings.NOT_A_BARCODE,
+                )
+            assertEquals(meanings, answers.map { it.meaning })
+            assertEquals("dsld:4" to "Made up magnesium", answers.first().supplement?.let { it.label to it.name })
+        }
+    }
+
     @Test
     fun aSeededLaunchOpensOnToday() {
         val args = arrayOf("-inMemoryStore", "-seedSampleData")
@@ -78,6 +124,22 @@ class CatalogDeviceTest {
         }
     }
 
+    /** The labels' file as `Scripts/build-catalogs.py` writes it, with one made-up label. Its search is left out: nothing here asks it. */
+    private fun writeLabels(file: File) {
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.disableWriteAheadLogging()
+            db.execSQL(
+                "CREATE TABLE supplements (id INTEGER PRIMARY KEY, name TEXT NOT NULL, brand TEXT NOT NULL, " +
+                    "barcode INTEGER, serving TEXT NOT NULL, market INTEGER NOT NULL, data TEXT NOT NULL)",
+            )
+            db.execSQL("CREATE TABLE catalog_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execSQL("INSERT INTO catalog_meta VALUES ('version', 'dsld-test')")
+            db.execSQL(
+                "INSERT INTO supplements VALUES (4, 'Made up magnesium', '', $LABEL, '2 Capsule(s)', 1, '[[\"Magnesium\",200,\"mg\"]]')",
+            )
+        }
+    }
+
     private fun SQLiteDatabase.payloads(kind: String): List<String> =
         rawQuery("SELECT payload FROM record WHERE kind = ? AND tombstone = 0", arrayOf(kind)).use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getBlob(0).decodeToString()) }
@@ -86,5 +148,8 @@ class CatalogDeviceTest {
     private companion object {
         /** 12 December 2026, 10:00 in Oslo. */
         const val NOW = 1_797_066_000_000L
+
+        /** A shop's own code, as they begin with a 2, so it's no product's. */
+        const val LABEL = "2000000007779"
     }
 }

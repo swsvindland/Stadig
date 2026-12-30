@@ -328,6 +328,11 @@ data class MacroReceipt(
     val tracker: MacroTrackerNews?,
     /** What logging or moving food did to a fast. */
     val fast: MacroFastChange?,
+    /**
+     * The calories left of the day it was logged on, for a package logged under the camera, where the page behind can't be seen. Below 0 for
+     * what's over. Null for all else, and without a target.
+     */
+    val dayLeft: Int?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
     /** For what was refused, whether trying the same again may do it. Null for what was done, and when there was nothing to do. */

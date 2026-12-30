@@ -253,6 +253,9 @@ struct MacroReceipt: Codable, Equatable {
     var tracker: MacroTrackerNews?
     /// What logging or moving food did to a fast.
     var fast: MacroFastChange?
+    /// The calories left of the day it was logged on, for a package logged under the camera, where the page behind can't be seen. Below 0
+    /// for what's over. Nil for all else, and without a target.
+    var dayLeft: Int?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
     /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.

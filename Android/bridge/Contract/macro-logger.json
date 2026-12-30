@@ -111,6 +111,7 @@
     "reading" : "left"
   },
   "noMatches" : false,
+  "packagedFoods" : true,
   "quickAdd" : {
     "kcal" : "90",
     "name" : "Greek"
