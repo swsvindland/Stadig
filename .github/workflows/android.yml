@@ -36,6 +36,8 @@ permissions:
 
 jobs:
   build:
+    # For the try only: it says nothing new.
+    if: false
     # ubuntu-24.04 rather than ubuntu-latest: the Swift toolchain is a tarball made for one Ubuntu release.
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -120,10 +122,11 @@ jobs:
       # nothing newer than that. One failing doesn't hide the other.
       fail-fast: false
       matrix:
-        level: [current, min]
+        # For the try only: Android 12, and Stadig Macro.
+        level: [min]
         # A job for each app: one after the other they took 97 of the 120 minutes. The packages' tests go with Stadig Lift's, whose
         # are the most by now, and the two apps together with Stadig Macro's.
-        app: [lift, macro]
+        app: [macro]
     env:
       ANDROID_AVD_LEVEL: ${{ matrix.level }}
     steps:
@@ -165,11 +168,13 @@ jobs:
           ANDROID_EMULATOR_TIMEZONE: America/New_York
           ANDROID_TEST_ABI: x86_64
           STRICT: "1"
-        run: Scripts/build.sh android-connected ${{ matrix.app }}
+        # For the try only: the classes of for_the_try in Scripts/android.sh.
+        run: Scripts/build.sh android-connected :macro:app
 
       - name: The two apps together
         # On the oldest Android the apps run on: a newer one is tried by hand. A device test that failed above says nothing of this.
-        if: ${{ !cancelled() && matrix.level == 'min' && matrix.app == 'macro' }}
+        # For the try only: not asked.
+        if: false
         env:
           ANDROID_BOOT_TIMEOUT: "420"
           ANDROID_AVD_RAM: "4096"

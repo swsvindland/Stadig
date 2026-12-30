@@ -772,9 +772,9 @@ class LoggerTest {
         show("-tab", "log", "-daysAgo", "1")
         waitFor("log.left")
         val hour = "log.add.${at(day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }).hour}"
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
 
-        // The window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
+        // A window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
         fun enter(tag: String) {
             val node = rule.onNodeWithTag(tag)
             waitUntil("$tag has the focus") {
@@ -2012,5 +2012,96 @@ class LoggerTest {
 
         /** "Bananas, raw", in the catalog that ships. */
         const val BANANA = "usda:173944"
+    }
+
+    // MARK: For the try only
+
+    private fun theHour(): String {
+        show("-tab", "log", "-daysAgo", "1")
+        waitFor("log.left")
+        val hour = "log.add.${at(day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }).hour}"
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(hour))
+        rule.waitForIdle()
+        return hour
+    }
+
+    private fun has(tag: String) =
+        nodes(tag).singleOrNull()?.config?.getOrNull(SemanticsProperties.Focused) == true
+
+    /** What has the focus of the window in front, by its tag or its words. */
+    private fun holder(): String =
+        rule
+            .onAllNodes(SemanticsMatcher("has the focus") { it.config.getOrNull(SemanticsProperties.Focused) == true })
+            .fetchSemanticsNodes()
+            .joinToString { it.config.getOrNull(SemanticsProperties.TestTag) ?: it.said() }
+
+    /** FOR THE TRY ONLY, always red: when the page's window hears that no finger is in use, and whether the hour takes the focus then. */
+    @Test
+    fun forTheTryWhatTheWindowHears() {
+        val hour = theHour()
+        val phone = InstrumentationRegistry.getInstrumentation()
+
+        fun asks(): String {
+            rule.onNodeWithTag(hour).performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.waitForIdle()
+            var window = ""
+            rule.runOnUiThread {
+                val page = rule.activity.window.decorView
+                window = "touch ${page.isInTouchMode} front ${page.hasWindowFocus()}"
+            }
+            return "$window hour ${has(hour)} on '${holder()}'"
+        }
+        val said = mutableListOf("AT FIRST ${asks()}")
+        phone.setInTouchMode(false)
+        for (wait in listOf(0L, 500L, 2_500L)) {
+            SystemClock.sleep(wait)
+            said += "TOLD +$wait ${asks()}"
+        }
+        phone.setInTouchMode(true)
+        SystemClock.sleep(500)
+        said += "FINGER ${asks()}"
+        tab()
+        said += "TAB 1 on '${holder()}' then ${asks()}"
+        tab()
+        said += "TAB 2 on '${holder()}'"
+        phone.setInTouchMode(true)
+        SystemClock.sleep(500)
+        said += "FINGER ${asks()}"
+        useTheKeys()
+        said += "USED ${asks()}"
+        throw AssertionError("READ ${said.joinToString(" | ")}")
+    }
+
+    /** FOR THE TRY ONLY: the same way with a keyboard's own keys and nothing else, as a person's first ones after a finger. */
+    @Test
+    fun forTheTryByAPersonsKeys() {
+        val hour = theHour()
+        val phone = InstrumentationRegistry.getInstrumentation()
+        val way = mutableListOf<String>()
+
+        fun goTo(tag: String) {
+            var tabs = 0
+            while (!has(tag)) {
+                if (tabs++ == 90) throw AssertionError("READ no way to $tag: ${way.takeLast(30)}")
+                tab()
+                way += holder()
+            }
+            rule.letADoubleTapPass()
+        }
+
+        fun close() {
+            goTo("logger.done")
+            phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+            waitForNo("logger.search")
+            rule.waitForIdle()
+        }
+        goTo(hour)
+        phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitFor("logger.search")
+        waitForRows()
+        close()
+        if (runCatching { waitUntil { has(hour) } }.isFailure) {
+            throw AssertionError("READ not back on $hour but on '${holder()}', after $way")
+        }
     }
 }

@@ -1,13 +1,17 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -123,12 +128,17 @@ class ReadersLogTest {
     }
 
     private fun waitForTheReaderOn(food: MacroFoodRow) =
-        waitUntil("It's on ${food.fullName}, ${food.caption}") {
-            rule.onAllNodes(food.isIt()).fetchSemanticsNodes().isNotEmpty() && reader.isOn(row(food))
-        }
+        waitUntil("It's on ${food.fullName}, ${food.caption}") { isTheReaderOnTheFirst(food.isIt()) }
 
-    private fun waitForTheReaderOn(tag: String) =
-        waitUntil("It's on $tag") { nodes(tag).isNotEmpty() && reader.isOn(rule.onAllNodesWithTag(tag).onFirst()) }
+    private fun waitForTheReaderOn(tag: String) = waitUntil("It's on $tag") { isTheReaderOnTheFirst(hasTestTag(tag)) }
+
+    /** Of one look at the page: a message that comes or goes moves the list, and between two looks a row can have left it for a while. */
+    private fun isTheReaderOnTheFirst(what: SemanticsMatcher): Boolean =
+        rule
+            .onAllNodes(what)
+            .fetchSemanticsNodes()
+            .firstOrNull()
+            ?.let(reader::isOn) == true
 
     private fun SemanticsNodeInteraction.actions(): List<CustomAccessibilityAction> =
         fetchSemanticsNode().config[SemanticsActions.CustomActions]
@@ -512,6 +522,8 @@ class ReadersLogTest {
 
     /** The first [tag] of the search's rows that the reader comes to, going back from the field. The Undo and the keyboard can be over the others. */
     private fun goBackTo(tag: String): SemanticsNodeInteraction {
+        // Back from another page it's on its way up, and takes the room of what was in sight before.
+        waitUntil("The search stands on the keyboard") { rule.loggerStandsOnTheKeyboard() }
         while (nodes(tag).none(reader::comesTo)) {
             val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
             assertTrue("There's more of them", reader.goesBack(rows))
@@ -564,7 +576,11 @@ class ReadersLogTest {
         val words = "${meal.title}, ${DateTimeFormatter.ofPattern("h:mm").format(time)}"
         val head = hasTestTag("log.meal") and hasText(words, substring = true)
         waitUntil("It's on $words") {
-            rule.onAllNodes(head).fetchSemanticsNodes().isNotEmpty() && reader.isOn(rule.onNode(head))
+            rule
+                .onAllNodes(head)
+                .fetchSemanticsNodes()
+                .singleOrNull()
+                ?.let(reader::isOn) == true
         }
     }
 
@@ -676,4 +692,210 @@ class ReadersLogTest {
         const val TUESDAY = "2026-12-15"
         const val TODAY = "2026-12-16"
     }
+
+    // MARK: For the try only
+
+    private fun List<SemanticsNode>.span() = joinToString { "${it.positionInRoot.y.toInt()}+${it.size.height}" }
+
+    /** What the reader is on, by the phone. */
+    private fun readersOn(): String {
+        val focus =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .uiAutomation
+                .findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+        return focus?.run { "'${(contentDescription ?: text)?.take(30)}'" } ?: "nothing"
+    }
+
+    private fun theLog(): String {
+        val shown = nodes("log.entry").map { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text?.take(14) }
+        return "list ${nodes("log.list").span()} message ${nodes("toast").span()} foods $shown reader on ${readersOn()}"
+    }
+
+    /** [theLastOfTheDayGoes] with its two looks as they were. A row that has gone between them is written down, and waited for. */
+    private fun forTheTryTheLastGoes(always: Boolean = false) {
+        open(waitFor = "log.left")
+        val foods = foods()
+        val met = mutableListOf<String>()
+
+        fun waitOn(
+            what: String,
+            at: Int,
+            isIt: SemanticsMatcher,
+        ) {
+            val from = SystemClock.uptimeMillis()
+            var gone = 0
+            try {
+                waitUntil("It's on $what") {
+                    rule.onAllNodes(isIt).fetchSemanticsNodes().isNotEmpty() &&
+                        try {
+                            reader.isOnInTwoLooks(rule.onAllNodes(isIt).onFirst())
+                        } catch (_: AssertionError) {
+                            if (gone++ == 0) met += "$at $what GONE at ${SystemClock.uptimeMillis() - from} ms, ${theLog()}"
+                            false
+                        }
+                }
+            } catch (late: ComposeTimeoutException) {
+                throw AssertionError("READ $at NEVER on $what, gone $gone times, ${theLog()} | ${met.joinToString(" | ")}", late)
+            }
+            if (gone > 0) met += "$at on it at ${SystemClock.uptimeMillis() - from} ms, gone $gone times, ${theLog()}"
+        }
+
+        fun waitAfter(at: Int) =
+            foods.getOrNull(at + 1)?.let { waitOn(it.fullName, at, it.isIt()) } ?: waitOn("log.left", at, hasTestTag("log.left"))
+        val _ = scrollTo(foods.first().isIt())
+        for ((at, food) in foods.withIndex()) {
+            row(food).act("Delete")
+            waitFor("toast.dismiss")
+            waitUntil("It has gone") { foods().none { it.id == food.id } }
+            if (always) met += "$at ${theLog()}"
+            if (theMessageHasAllOfTheList()) waitOn("toast.message", at, hasTestTag("toast.message")) else waitAfter(at)
+            press("toast.dismiss")
+            waitForNo("toast")
+            waitAfter(at)
+        }
+        if (met.isNotEmpty()) throw AssertionError("READ ${met.joinToString(" | ")}")
+    }
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice0() = forTheTryTheLastGoes(always = true)
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice1() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended1() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice2() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended2() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice3() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended3() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice4() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended4() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice5() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended5() = theLastOfTheDayGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwice6() = forTheTryTheLastGoes()
+
+    @Test
+    @TwiceTheText
+    fun forTheTryTwiceMended6() = theLastOfTheDayGoes()
+
+    private fun theSearch(): String {
+        val sheet = nodes("logger")
+        val rows = nodes("logger.results")
+        val meals = nodes("logger.savedMeal")
+        val scrolled = rows.singleOrNull()?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+        val view = (sheet.first().root as ViewRootForTest).view.rootView
+        val keyboard = rule.atTheFootOf(view, WindowInsetsCompat.Type.ime())
+        return "keyboard $keyboard ${isKeyboardUp()} sheet ${sheet.span()} rows ${rows.span()} at ${scrolled?.value?.invoke()} " +
+            "message ${nodes("toast").span()} meals ${meals.span()} comes to ${meals.count(reader::comesTo)}"
+    }
+
+    /** The first half of [eachPageOfTheLoggerSaysWhatItIs], and then its way back to the saved meal as it was, with what's there on the way. */
+    private fun forTheTryBackToTheMeal(always: Boolean = false) {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        openTheMealSoFar()
+        waitUntil("The meal so far") { title("logger") == "Logging · this meal" }
+        rule.letADoubleTapPass()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        waitFor("logger.results")
+        press("logger.pickTime")
+        waitUntil("The time") { title("logger") == "Eaten at" }
+        press("timePicker.cancel")
+        waitUntil("The search") { title("logger") == null }
+        press("logger.quickAdd")
+        waitUntil("Quick add") { title("logger") == "Quick add" }
+        press("quickAdd.cancel")
+        waitFor("logger.results")
+        val said = mutableListOf("CANCELLED ${theSearch()}")
+        var pages = 0
+        while (nodes("logger.savedMeal").none(reader::comesTo)) {
+            val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
+            if (!reader.goesBack(rows)) throw AssertionError("READ no more of them after $pages, ${said.joinToString(" | ")} | ${theSearch()}")
+            pages++
+            rule.waitForIdle()
+        }
+        val found = rule.onAllNodesWithTag("logger.savedMeal")[nodes("logger.savedMeal").indexOfFirst(reader::comesTo)]
+        said += "FOUND after $pages, ${theSearch()}"
+        rule.letADoubleTapPass()
+        val isThere = runCatching { found.fetchSemanticsNode() }.isSuccess
+        said += "A DOUBLE TAP LATER there $isThere, ${theSearch()}"
+        val stands =
+            runCatching { rule.waitUntil("The keyboard", 20_000) { rule.loggerStandsOnTheKeyboard() } }.isSuccess
+        said += "STANDS $stands, ${theSearch()}"
+        if (!isThere) {
+            val again = runCatching { goBackTo("logger.savedMeal").press() }
+            val opens = runCatching { waitFor("savedMeal.food") }
+            said += "AGAIN ${again.exceptionOrNull()?.message ?: "pressed"}, opens ${opens.isSuccess}"
+        }
+        if (always || !isThere) throw AssertionError("READ ${said.joinToString(" | ")}")
+    }
+
+    @Test
+    fun forTheTryBack0() = forTheTryBackToTheMeal(always = true)
+
+    @Test
+    fun forTheTryBack1() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended1() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryBack2() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended2() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryBack3() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended3() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryBack4() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended4() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryBack5() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended5() = eachPageOfTheLoggerSaysWhatItIs()
+
+    @Test
+    fun forTheTryBack6() = forTheTryBackToTheMeal()
+
+    @Test
+    fun forTheTryBackMended6() = eachPageOfTheLoggerSaysWhatItIs()
 }

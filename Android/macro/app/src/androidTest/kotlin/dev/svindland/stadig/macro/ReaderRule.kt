@@ -85,12 +85,25 @@ class ReaderRule : ExternalResource() {
      * Whether its focus is on [node], by where the phone says that is. A menu's window isn't where the page's is, and what's lower than a finger
      * needs is told of as if it weren't, so the node is asked in the same way.
      */
-    fun isOn(node: SemanticsNodeInteraction): Boolean {
+    fun isOn(node: SemanticsNodeInteraction): Boolean = isOn(node.fetchSemanticsNode())
+
+    /** FOR THE TRY ONLY: as it was, with the node asked for after the reader's place. */
+    fun isOnInTwoLooks(node: SemanticsNodeInteraction): Boolean {
         val focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return false
         val at = Rect().also(focus::getBoundsInScreen)
         val it = node.fetchSemanticsNode()
         val there = Rect()
         it.withProvider { phone -> phone.createAccessibilityNodeInfo(it.id)?.getBoundsInScreen(there) }
+        val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
+        return apart.all { abs(it) <= 1 }
+    }
+
+    /** The same of a [node] that was there a moment ago. */
+    fun isOn(node: SemanticsNode): Boolean {
+        val focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return false
+        val at = Rect().also(focus::getBoundsInScreen)
+        val there = Rect()
+        node.withProvider { phone -> phone.createAccessibilityNodeInfo(node.id)?.getBoundsInScreen(there) }
         val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
         return apart.all { abs(it) <= 1 }
     }

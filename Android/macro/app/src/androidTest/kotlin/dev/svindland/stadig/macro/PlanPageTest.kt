@@ -627,7 +627,8 @@ class PlanPageTest {
         show(page, direction = LayoutDirection.Rtl)
         val year = namesInTheYear()
         assertEquals(listOf("Cut", "Lean bulk", "Cut"), year.map(::words))
-        val rights = year.map { it.boundsInRoot.right }
+        // Where they stand, whether they're in sight or not: on a low phone they're further down the page.
+        val rights = year.map { it.positionInRoot.x + it.size.width }
         assertEquals("From the right, as it's read", rights.sortedDescending(), rights)
         assertTrue(rights.distinct().size == rights.size)
     }
@@ -715,5 +716,49 @@ class PlanPageTest {
         const val MAINTENANCE =
             "Maintenance, Getting there, 2,700 kcal a day, From 16 complete days against your weight trend. " +
                 "Likely between 2,450 and 2,950."
+    }
+
+    // MARK: For the try only
+
+    private fun SemanticsNode.stands() =
+        "${words(this)} at ${positionInRoot.x.toInt()},${positionInRoot.y.toInt()} size $size shows ${boundsInRoot.run { "$left,$top,$right,$bottom" }}"
+
+    private fun page(): String {
+        val page = rule.onNodeWithTag("plan.screen").fetchSemanticsNode()
+        return "page ${page.boundsInRoot} year ${rule.onNodeWithTag("plan.year").fetchSemanticsNode().run { "$positionInRoot $size" }}"
+    }
+
+    /** FOR THE TRY ONLY, always red: where the year's names are, as the page opens and scrolled to. */
+    @Test
+    fun forTheTryWhereTheYearStands() {
+        show(sent("-seedPlan"), direction = LayoutDirection.Rtl)
+        val first = "${page()}: ${namesInTheYear().map { it.stands() }}"
+        rule.onNodeWithTag("plan.year").performScrollTo()
+        rule.waitForIdle()
+        throw AssertionError("READ AT FIRST $first | SCROLLED ${page()}: ${namesInTheYear().map { it.stands() }}")
+    }
+
+    /** FOR THE TRY ONLY, always red: whether the long phase's labels are in sight where their edges are compared. */
+    @Test
+    fun forTheTryWhereTheLabelsStand() {
+        val page = sent("-seedManagedCut")
+        var fontScale by mutableFloatStateOf(1f)
+        show(width = 320) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                PlanContent(MacroPlanState(page, null), sent = null, held = emptySet(), taps())
+            }
+        }
+        val said =
+            listOf(1f, 1.5f, 2f).map { scale ->
+                fontScale = scale
+                rule.waitForIdle()
+                val labels = hasText("WEEK 1") or hasText("1") or hasText("4")
+                val nodes =
+                    rule
+                        .onAllNodes(labels and hasAnyAncestor(hasTestTag("plan.screen")), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                "$scale ${nodes.map { it.stands() }}"
+            }
+        throw AssertionError("READ ${rule.onNodeWithTag("plan.screen").fetchSemanticsNode().boundsInRoot} ${said.joinToString(" | ")}")
     }
 }
