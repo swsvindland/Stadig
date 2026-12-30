@@ -879,6 +879,8 @@ class ComposerTest {
         waitUntilTheKeyboardIsUp()
         rule.onNodeWithTag("today.closeKeyboard").performClick()
         waitForNo("today.typingHeader")
+        // By the phone's time: the test's own goes on without its keyboard.
+        waitUntil { keyboardHeight() == 0 }
         rule.letADoubleTapPass()
         rule.onNodeWithTag("today.composer").performClick()
         waitFor("today.typingHeader")
@@ -1134,7 +1136,8 @@ class ComposerTest {
         waitFor("today.usual.3")
         key()
         waitForTheFocusOn(from)
-        waitUntil { keyboardHeight() == 0 }
+        // All the way down: the tiles go with it.
+        waitUntil { keyboardHeight() == 0 && keyboardNow() == 0 }
         rule.waitForIdle()
         assertFalse(asksForTheKeyboard())
         val tile = bounds("today.usual.3")

@@ -1,10 +1,13 @@
 package dev.svindland.stadig.macro
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +72,7 @@ class RowsInSightTest {
                                 BasicText(id, Modifier.followedBy(focus, id).testTag(id).height(height))
                             }
                         }
+                        Box(Modifier.testTag("low").size(100.dp, 20.dp).clickable {})
                         Spacer(Modifier.height(2000.dp))
                     }
                     DropdownMenu(
@@ -100,6 +104,16 @@ class RowsInSightTest {
             rule.mainClock.advanceTimeByFrame()
             until()
         }
+
+    /** The phone tells of it as 48 dp high, as a finger needs. */
+    @Test
+    fun theReaderIsOnWhatsLowerThanAFingerNeeds() {
+        reader.goTo(node("low"))
+        rule.waitUntil("The phone has heard of it", 5_000) { reader.isOn(node("low")) }
+        reader.goTo(node("c"))
+        waitForTheReaderOn("c")
+        assertFalse(reader.isOn(node("low")))
+    }
 
     /** With "a" on its way out, and still on the page. */
     private fun goOnFromA() {

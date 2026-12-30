@@ -385,7 +385,7 @@ class ReadersLogTest {
         waitUntil("The meal so far") { title("logger") == "Logging · this meal" }
         rule.letADoubleTapPass()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        waitFor("logger.savedMeal")
+        waitFor("logger.results")
         assertEquals("Its field says what the search is", null, title("logger"))
         press("logger.pickTime")
         waitUntil("The time") { title("logger") == "Eaten at" }
@@ -394,8 +394,8 @@ class ReadersLogTest {
         press("logger.quickAdd")
         waitUntil("Quick add") { title("logger") == "Quick add" }
         press("quickAdd.cancel")
-        waitFor("logger.savedMeal")
-        press("logger.savedMeal")
+        waitFor("logger.results")
+        goBackTo("logger.savedMeal").press()
         waitFor("savedMeal.food")
         val meal = checkNotNull(title("logger"))
         assertTrue(meal, rule.onAllNodes(hasText(meal)).fetchSemanticsNodes().isNotEmpty())
@@ -406,15 +406,64 @@ class ReadersLogTest {
         assertTrue(food, rule.onAllNodes(hasText(food)).fetchSemanticsNodes().isNotEmpty())
     }
 
+    /**
+     * Types [words], and waits for what Return logs, which can be the only row there's room for over the last food's Undo, and for all the rest:
+     * the person's own foods are listed first. The line that comes with the last of them is in the list then, in sight or not.
+     */
+    private fun type(words: String) {
+        waitUntil("The last words have gone") {
+            nodes("logger.search")
+                .single()
+                .config[SemanticsProperties.EditableText]
+                .text
+                .isEmpty()
+        }
+        rule.onNodeWithTag("logger.search").performTextInput(words)
+        waitUntil("All of $words is found") {
+            val rows = nodes("logger.results").single().config[SemanticsProperties.IndexForKey]
+            rows("packaged") >= 0 &&
+                nodes("logger.food").any { food ->
+                    val said =
+                        food.config
+                            .getOrNull(SemanticsProperties.ContentDescription)
+                            ?.joinToString()
+                            .orEmpty()
+                    "Return logs it" in said && said.contains(words, ignoreCase = true)
+                }
+        }
+        rule.letADoubleTapPass()
+    }
+
+    /** On a small phone the next food is over the sheet's top then. The reader goes on past the first thing in sight, and comes to it. */
+    @Test
+    fun theNextFoodIsReachedOverTheLastOnesUndo() {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        val before = foods(TODAY).size
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("toast.undo")
+        type("chicken")
+        goBackTo("logger.addFood").press()
+        waitUntil("It's logged") { foods(TODAY).size == before + 2 }
+    }
+
+    /** The first [tag] of the search's rows that the reader comes to, going back from the field. The Undo and the keyboard can be over the others. */
+    private fun goBackTo(tag: String): SemanticsNodeInteraction {
+        while (nodes(tag).none(reader::comesTo)) {
+            val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
+            assertTrue("There's more of them", reader.goesBack(rows))
+            rule.waitForIdle()
+        }
+        return rule.onAllNodesWithTag(tag)[nodes(tag).indexOfFirst(reader::comesTo)]
+    }
+
     /** Two foods logged now, and the page of what they are together. */
     private fun openTheMealSoFar() {
-        val before = foods(TODAY).size
-        for ((index, words) in listOf("banana", "chicken").withIndex()) {
-            rule.onNodeWithTag("logger.search").performTextInput(words)
-            waitFor("logger.addFood")
-            rule.letADoubleTapPass()
+        for (words in listOf("banana", "chicken")) {
+            val before = foods(TODAY).size
+            type(words)
             rule.onNodeWithTag("logger.search").performImeAction()
-            waitUntil("It's logged") { foods(TODAY).size == before + index + 1 }
+            waitUntil("It's logged") { foods(TODAY).size == before + 1 }
         }
         press("logger.meal")
         waitUntil("Both are there") { nodes("mealSheet.entry").size == 2 }

@@ -769,8 +769,9 @@ class LoggerTest {
         waitFor("logger.noMatches")
         assertEquals("No matches, Try fewer words, or add just the calories.", said("logger.noMatches"))
         bringIntoSight("logger.packaged")
-        val line = bounds("logger.packaged")
-        assertTrue(nodes("logger.noMatches").all { it.boundsInRoot.top >= line.bottom })
+        // By where they stand: under the line there can be no room for what was found.
+        val line = nodes("logger.packaged").single()
+        assertTrue(nodes("logger.noMatches").single().positionInRoot.y >= line.positionInRoot.y + line.size.height)
         rule.onNodeWithTag("logger.search").performImeAction()
         rule.waitForIdle()
         assertEquals("zzzz", typed())
@@ -1537,16 +1538,17 @@ class LoggerTest {
     }
 
     /**
-     * Whole on a phone without a bar at its foot. With one a phone on its side has less than a row's room under the handle, [LEAST_ROOM] at
-     * the least, and all of that is the row's but for its edges. It would be no more without the bar at the phone's top: the keyboard is higher
-     * by as much then.
+     * Whole where there's room for a row and its [EDGES] under the handle, as there always is without a bar at the phone's foot. With one a small
+     * phone on its side has less, [LEAST_ROOM] at the least, and all of that is the row's but for its edges. It would be no more without the bar
+     * at the phone's top: the keyboard is higher by as much then.
      */
     private fun assertIsInSight(node: SemanticsNode) {
-        if (!rule.hasABarUnderTheLogger()) return assertIsWhole(node)
         val seen = node.boundsInWindow
         val room = keyboardTop() - nodes("logger").single().boundsInWindow.top
         with(rule.density) {
-            val least = minOf(node.size.height.toFloat(), maxOf(room, LEAST_ROOM.toPx())) - 4.dp.toPx()
+            val row = maxOf(node.size.height.toFloat(), ROW.toPx())
+            if (!rule.hasABarUnderTheLogger() || room >= row + EDGES.toPx()) return assertIsWhole(node)
+            val least = minOf(node.size.height.toFloat(), maxOf(room, LEAST_ROOM.toPx())) - EDGES.toPx()
             assertTrue("${node.said()} is in sight at $seen, of ${node.size}, with $room for it", seen.height >= least)
         }
         assertTrue("${node.said()} at $seen is over the keyboard at ${keyboardTop()}", seen.bottom <= keyboardTop())
@@ -1854,6 +1856,29 @@ class LoggerTest {
         waitUntil { isKeyboardUp() }
     }
 
+    /** With the last food's Undo up there's room for the best match alone on a small phone. The next one is a drag away. */
+    @Test
+    fun aDragOfTheListBringsTheNextFoodOverTheUndo() {
+        open()
+        val before = foods().size
+        type("banana")
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitFor("toast.undo")
+        waitUntil { typed() == "" }
+        type("chicken")
+        rule.onNodeWithTag("logger.results").performTouchInput { swipeDown() }
+        waitUntilTheKeyboardIsDown()
+        rule.letADoubleTapPass()
+        val undo = bounds("toast").top
+        val clear =
+            nodes("logger.addFood").indexOfFirst {
+                it.boundsInRoot.height.roundToInt() == it.size.height && it.boundsInRoot.bottom <= undo
+            }
+        assertTrue("There's another", clear >= 0)
+        rule.onAllNodes(hasTestTag("logger.addFood") and isPlaced)[clear].performClick()
+        waitUntil { foods().size == before + 2 }
+    }
+
     /** They stay in sight on a small phone as the keyboard comes up. */
     @Test
     fun theTimesAreOverTheFieldWithTheKeyboardUp() {
@@ -1902,6 +1927,12 @@ class LoggerTest {
 
         /** Between the handle and the keyboard, at 640x320 with a bar and the newest Android's higher one at its top. */
         val LEAST_ROOM = 34.dp
+
+        /** The least that's high, with words of a line in it: a finger needs that. */
+        val ROW = 48.dp
+
+        /** Over a row and under it, with little room for it. */
+        val EDGES = 4.dp
 
         /** "Bananas, raw", in the catalog that ships. */
         const val BANANA = "usda:173944"
