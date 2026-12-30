@@ -116,6 +116,8 @@ Each app owns its own **SwiftData + CloudKit** database: one generic `RecordRow`
 
 ## HealthBridge
 
+What a reading means (nights, daily averages, an intensity from a heart rate, `HealthChoice`) is `SystemCore`'s `Health/`, and when one is due and which workouts are new is `LiftEngine`'s `HealthReading.swift`: Android goes by the same, over Health Connect ([android.md](android.md#health-connect) has its side). The package itself is HealthKit's.
+
 - **Reads** body weight, height, sleep, HRV, resting heart rate, VO₂ max, heart-rate samples, daily steps (merged across iPhone and Watch the way Health shows them), and workouts other apps wrote. Those workouts are mapped to activity types with an estimated intensity and imported as outside activities.
 - **Writes** strength workouts (keyed by sync id, so edits replace them), waist and body fat. Deleting a measurement removes its waist and body-fat samples, and clearing a field removes that one.
 - **On watchOS**, `LiveWorkoutSession` streams heart rate. A workout whose mirroring to the iPhone fails is discarded, not left running.

@@ -491,6 +491,73 @@ Health Connect gives nothing to an app without a page that says what for. Stadig
 
 From before the first yes Health Connect shares 30 days, and says nothing about the rest: Settings and setup have a sentence for it.
 
+### How things stand
+
+`HealthStanding.State`, which Swift works out from what's on the phone, what's allowed and what the person chose. Unlike Apple Health, Health Connect says what may be read, so the app says it too.
+
+| State | When | What the person can do there |
+|---|---|---|
+| `unavailable` | the phone can't have it | nothing: setup leaves its step out |
+| `missing` | not installed, too old, or being updated (Android 12 and 13) | "Get Health Connect" |
+| `disconnected` | their choice in the app, whatever is still allowed | "Connect to Health Connect" |
+| `notAsked` | nothing allowed, never asked | "Connect to Health Connect" |
+| `refused` | nothing allowed, asked before, or all of it taken back | "Open Health Connect": the sheet stops coming after two noes |
+| `connected` | sessions may be saved | the switch, "Choose what's shared", "Disconnect" |
+| `savingOff` | something is allowed, but not that | "Choose what's shared", "Disconnect" |
+
+Beside the last two, a line names what may not be read ("Not allowed: sleep, steps."). A body fat that may not be saved isn't said. A look that couldn't tell (`HealthStanding` is nil) leaves what was known, and with nothing known Settings says "No answer" with Try again.
+
+### The type map
+
+| Apple Health | Health Connect | Read | Saved | What differs |
+|---|---|---|---|---|
+| Body mass | `WeightRecord` | yes | no | |
+| Body fat | `BodyFatRecord` | yes | yes | |
+| Waist | none | no | no | the tape keeps it |
+| Height | `HeightRecord` | no | no | iOS asks for it and doesn't use it |
+| Sleep analysis | `SleepSessionRecord` and its stages | yes | no | sleeping, light, deep and REM are asleep; a night without stages counts whole |
+| HRV (SDNN) | `HeartRateVariabilityRmssdRecord` | yes | no | another measure of it, only ever compared with the person's own |
+| Resting heart rate | `RestingHeartRateRecord`, the newest and the day's average | yes | no | |
+| VO₂ max | `Vo2MaxRecord` | yes | no | |
+| Steps | `StepsRecord`, by the day's total | yes | no | only from apps on the person's list |
+| Workout | `ExerciseSessionRecord` | yes | yes | the types below |
+| Heart rate | `HeartRateRecord`, a workout's average | yes | no | |
+| Distance | `DistanceRecord`, a workout's total | yes | no | only from apps on the person's list |
+| Active energy | `ActiveCaloriesBurnedRecord` | no | no | comes with the watch (M4) |
+| Date of birth | none | no | no | the profile's year of birth |
+
+Workouts are counted as the activity that their nearest kin in Apple Health is (`HealthWorkoutType`, in SystemCore):
+
+| Stadig | Health Connect |
+|---|---|
+| Running | running, running_treadmill |
+| Cycling | biking, biking_stationary |
+| Swimming | swimming_open_water, swimming_pool |
+| Rowing | rowing, rowing_machine, paddling |
+| Walking | walking, wheelchair |
+| Hiking | hiking |
+| Stairs | stair_climbing, stair_climbing_machine |
+| BJJ | martial_arts |
+| Boxing | boxing |
+| Yoga; Pilates | yoga; pilates |
+| Mobility | stretching, guided_breathing |
+| HIIT | high_intensity_interval_training, boot_camp |
+| Climbing | rock_climbing |
+| Team sport | soccer, basketball, football_american, football_australian, baseball, softball, cricket, handball, ice_hockey, roller_hockey, rugby, volleyball, water_polo, frisbee_disc |
+| Racquet sport | tennis, badminton, squash, racquetball, table_tennis |
+| Dance | dancing |
+| Strength | strength_training, weightlifting, calisthenics |
+| Other | the rest |
+
+### What isn't there
+
+- Nothing is read with the app closed or out of sight, and nothing listens for changes: a workout saved while Stadig Lift is open comes at the next return or pull.
+- No history from before the 30 days, no energy, no height, no waist.
+- Kickboxing and wrestling have no type of their own, so they come as martial arts or as something else.
+- A Strength score without a read weight in it, for Stadig Macro. The scores cross in full, and beside the one-rep maxes that go with them the weight can be worked back from it. Stadig Macro doesn't, but nothing here may say that it couldn't ([decisions](../agent-docs/decisions.md)).
+- A disconnect leaves Android's permissions as they are. Health Connect's own page takes them back.
+- On Android 12 and 13, where Health Connect is an app of its own, nobody has seen it yet. The states are tried with `FakeHealthGateway`, and `withoutItNothingIsThrown` asks the real one where it's missing (CI's weekly run at API 31). Installing it, its sheet and the page of reasons are still to be seen on a real phone.
+
 A watch has no Health Connect: `checkAllowedGroups` is red when `:lift:wear` gets it, by way of a module that both apps have for one.
 
 From Android 14 Health Connect is part of Android. Before that it's an app, `availability()` says when it's missing or too old, and `install()` is its page in the Play Store. So on Android 12 and 13 missing is the usual case: a look asks nothing more there, what was still to be saved waits until it's back, and `connect` opens the store, for somebody who had disconnected before it went too. A return from the store looks again. The library brings Guava, whose four artifacts of annotations are left out (`build.gradle.kts`): their groups aren't among those that may ship, and nothing reads them on a phone. It also puts a service of its own into the app's manifest (`HealthDataSdkService`), exported: Health Connect's app before Android 14 reaches it, and it answers any caller of that package's name: it doesn't look at the signature.
