@@ -1,0 +1,129 @@
+# For one try, on claude/android-verify-try alone, and never merged: which files a computer with an empty cache asks for that
+# Android/gradle/verification-metadata.xml has no checksum for. The branch has no other workflow.
+name: Verify try
+
+on:
+  push:
+    branches: [claude/android-verify-try]
+
+concurrency:
+  group: verify-try
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  write:
+    # docs/android.md's tasks, each round on a computer of its own and with an empty Gradle home. connectedDebugAndroidTest isn't among them:
+    # it needs an emulator, and what its runner asks for is a configuration like the others, which writing the file resolves as well.
+    name: write (${{ matrix.round }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    env:
+      STRICT: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/android-toolchain
+        with:
+          gradle-cache: "false"
+      - name: Restore the bridge's Swift packages
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/system-android-*/bridge
+          key: bridge-${{ env.SWIFT_ANDROID_VERSION }}-${{ hashFiles('Android/bridge/Package.resolved') }}
+      - name: Write what's missing
+        run: |
+          export GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home
+          [[ ! -e $GRADLE_USER_HOME ]]
+          file=Android/gradle/verification-metadata.xml
+          cp "$file" "$RUNNER_TEMP/committed.xml"
+          write() { Scripts/build.sh android-gradle --continue --write-verification-metadata sha256 "$@"; }
+          code=0
+          write checkAllowedGroups buildLogicTest assembleDebug assembleDebugAndroidTest testDebugUnitTest lint ktlintCheck || code=$?
+          echo "the debug builds: $code"
+          python3 Scripts/verify-try/verify.py added "$RUNNER_TEMP/committed.xml" "$file" "write-${{ matrix.round }}.json"
+          df -h /
+          write bundleRelease :lift:app:assembleDriveCheckA :lift:app:assembleDriveCheckB :lift:app:signingReport || code=$?
+          echo "with the release builds: $code"
+          python3 Scripts/verify-try/verify.py added "$RUNNER_TEMP/committed.xml" "$file" "write-${{ matrix.round }}.json"
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: write-${{ matrix.round }}
+          path: write-${{ matrix.round }}.json
+
+  configurations:
+    # One at a time, each with nothing in the cache but the plugins: Scripts/verify-try/configurations.sh says why.
+    name: configurations (${{ matrix.part }} of 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/android-toolchain
+        with:
+          gradle-cache: "false"
+      - run: Scripts/verify-try/configurations.sh configurations-${{ matrix.part }}.json ${{ matrix.part }} 4
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: configurations-${{ matrix.part }}
+          path: configurations-${{ matrix.part }}.json
+
+  table:
+    needs: [write, configurations]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: found
+          merge-multiple: true
+      - name: All of them, each beside its server's checksum
+        run: |
+          code=0
+          python3 Scripts/verify-try/verify.py table Android/gradle/verification-metadata.xml merged.xml found/*.json || code=$?
+          echo; echo "What goes into the file:"
+          diff -U3 Android/gradle/verification-metadata.xml merged.xml || true
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: merged
+          path: merged.xml
+
+  strict:
+    # The file with them, over an empty home again and as strict as it is.
+    name: strict (${{ matrix.round }})
+    needs: [table]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    env:
+      STRICT: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/android-toolchain
+        with:
+          gradle-cache: "false"
+      - uses: actions/download-artifact@v4
+        with:
+          name: merged
+      - run: |
+          export GRADLE_USER_HOME=$RUNNER_TEMP/gradle-home
+          mv merged.xml Android/gradle/verification-metadata.xml
+          Scripts/build.sh android-gradle checkAllowedGroups buildLogicTest assembleDebug assembleDebugAndroidTest testDebugUnitTest lint ktlintCheck
