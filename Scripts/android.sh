@@ -693,6 +693,14 @@ if wait:
   return 1
 }
 
+# The phone with its own screen again, and text at 100%. A run that changed them puts them back at its end, but that's lost if the emulator is
+# stopped right after it, and the next one comes up on its side, say, under tests of an upright phone. So a run begins with this as well.
+android_as_made() { # <serial>
+  $ANDROID_HOME/platform-tools/adb -s $1 shell 'wm size reset && wm density reset && settings put system font_scale 1.0' </dev/null >/dev/null && return
+  print -u2 "$1 couldn't be given its own screen and text size back"
+  return 1
+}
+
 android_boxed() { # <serial>
   [[ $($ANDROID_HOME/platform-tools/adb -s $1 shell 'dumpsys window | grep mCurrentFocus' </dev/null 2>/dev/null) \
     == *"Application Not Responding: com.android.systemui"* ]]
@@ -733,7 +741,7 @@ android_connected_alone() { # <serial>
 # With --continue a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
-  serial=$(android_serial phone) && android_unboxed $serial || return 1
+  serial=$(android_serial phone) && android_unboxed $serial && android_as_made $serial || return 1
   local -a modules=() lift=(:sharing :alerts :health :swift :lift:app) macro=(:macro:swift :macro:app)
   (( $# )) || set -- lift macro
   for module in "$@"; do
@@ -798,8 +806,8 @@ android_gradle() {
 #   WAIT        seconds from the launch to the shot (default 3): a store being filled, or a busy Mac, takes longer than that
 #   SIZE        phone, side, side-small, fold (or foldable), tablet, tablet-upright or chromebook: the screens at the top of this
 #               file (default: the emulator's own, a 320 by 640 dp rectangle)
-# The font scale, night mode, screen size and app locale the device had are read first and put back afterwards, even when the
-# shot fails.
+# The night mode and the app locale the device had are read first and put back afterwards, even when the shot fails. Its screen and its text
+# size are its own before and after (android_as_made).
 android_shot() {
   local name=${1:-}
   [[ -n $name ]] || { print -u2 "Usage: android_shot <name> [launch arg...]"; return 2 }
@@ -829,9 +837,9 @@ android_shot() {
   local args=${(j:,:)@}
   args=-inMemoryStore${args:+,$args}
 
-  # What the device has now, to put back. "null" is a font scale nobody set.
-  local was_scale was_night was_locale
-  was_scale=$($adb -s $serial shell settings get system font_scale | tr -d '\r')
+  android_as_made $serial || return 1
+  # What the device has now, to put back.
+  local was_night was_locale
   was_night=$($adb -s $serial shell cmd uimode night | tr -d '\r' | sed -n 's/.*: *//p' | head -1)
   was_locale=$($adb -s $serial shell cmd locale get-app-locales $pkg 2>/dev/null | tr -d '\r' | sed -n 's/.*are \[\(.*\)\].*/\1/p' | head -1)
   local rc=0
@@ -851,13 +859,15 @@ android_shot() {
     $adb -s $serial shell am force-stop $pkg
     $adb -s $serial shell am start -W -n $pkg/.MainActivity --esa args $args >/dev/null || return 1
     sleep $wait
-    local swipes=${SCROLL:-0} size w h
+    local swipes=${SCROLL:-0} size w h from
     size=$($adb -s $serial shell wm size | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
     w=${size%x*} h=${size#*x}
+    # Where a drag that scrolls the content begins, in the middle, on its way to a tenth from the top. That's above Macro's typing field at
+    # every SIZE: a drag on the field is the field's own and leaves the page where it was, and the picture doesn't say so. On a phone on its
+    # side the field is half of the way down.
+    from=$(( w > h ? h * 2 / 5 : h * 3 / 5 ))
     while (( swipes-- > 0 )); do
-      # From three fifths of the way down to a tenth, in the middle: a drag that scrolls content. It begins above Macro's typing
-      # field, at every SIZE: a drag on the field is the field's own and leaves the page where it was, and the picture doesn't say so.
-      $adb -s $serial shell input swipe $(( w / 2 )) $(( h * 3 / 5 )) $(( w / 2 )) $(( h / 10 )) 300
+      $adb -s $serial shell input swipe $(( w / 2 )) $from $(( w / 2 )) $(( h / 10 )) 300
       sleep 1
     done
     $adb -s $serial exec-out screencap -p > $dir/$name.png || return 1
@@ -865,16 +875,7 @@ android_shot() {
   } always {
     # Not to be stopped by a second Ctrl-C.
     trap '' HUP INT TERM
-    if [[ $was_scale == null || -z $was_scale ]]; then
-      $adb -s $serial shell settings delete system font_scale >/dev/null
-    else
-      $adb -s $serial shell settings put system font_scale $was_scale
-    fi
-    # The screen as it was, put back even when the shot failed after changing it.
-    if [[ -n ${SIZE:-} ]]; then
-      $adb -s $serial shell wm size reset >/dev/null
-      $adb -s $serial shell wm density reset >/dev/null
-    fi
+    android_as_made $serial
     [[ $was_night == (yes|no|auto|custom*) ]] && $adb -s $serial shell cmd uimode night ${was_night%% *} >/dev/null
     if [[ -n ${LOCALE:-} ]]; then
       if [[ -n $was_locale ]]; then
