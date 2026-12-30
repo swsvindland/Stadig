@@ -126,7 +126,7 @@ public actor MealAI {
     /// A Supplement Facts photo → its serving and lines. Vision reads the text and FoodDatabase's
     /// parser reads the panel; the model only suggests the product's name and brand.
     public func readSupplementLabel(photo: CGImage) async throws -> SupplementLabelResult {
-        let lines = LabelOCR.rows(try await LabelOCR.recognize(photo))
+        let lines = try await LabelOCR.recognize(photo).lines
         return try await nameSupplement(facts: SupplementLabel.parse(lines: lines), lines: lines)
     }
 

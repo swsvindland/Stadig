@@ -45,16 +45,9 @@ extension AppModel {
         CheckIns.answerable(checkIns, asksHowItFelt: analysis?.asksHowItFelt == true, today: today)
     }
 
-    /// The meal plan's meals today, at their slots' usual times. Only today's: just after midnight
-    /// last night's dinner is gone, not next.
+    /// The meal plan's meals today, at their slots' usual times.
     private var planMealsToday: [UpNext.PlanMeal] {
-        guard let plan = mealPlan(covering: today) else { return [] }
-        return plan.meals(on: today).compactMap { meal in
-            guard let recipe = plan.recipe(meal.recipeID) else { return nil }
-            return UpNext.PlanMeal(
-                id: meal.id, name: recipe.title, time: today.at(minutes: Int((meal.slot.hour * 60).rounded())), nutrients: recipe.nutrients,
-                logged: isLogged(meal, in: plan))
-        }
+        MealPlans.upNext(on: today, in: mealPlans, entries: foodLog.all, calendar: .current)
     }
 
     /// What fits what's left tonight, from the foods usually eaten now.

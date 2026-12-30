@@ -5,21 +5,18 @@ import SystemCore
 
 extension Format {
     /// What to buy: "1.4 kg", "450 g", "1.5 L"; pounds, ounces and cups for imperial.
-    static func shopping(_ grams: Double, liquid: Bool, unit: WeightUnit) -> String {
-        if liquid {
-            if unit == .lb { return "\(number((grams / 240 * 2).rounded() / 2)) cups" }
-            return grams >= 1000 ? "\(number(grams / 1000)) L" : "\(Int(grams)) ml"
+    static func shopping(_ amount: ShopAmount) -> String {
+        switch amount.unit {
+        case .g, .ml, .oz: "\(Int(amount.value)) \(amount.unit.rawValue)"
+        case .kg, .lb, .cups: "\(number(amount.value)) \(amount.unit.rawValue)"
+        case .l: "\(number(amount.value)) L"
         }
-        if unit == .lb {
-            let ounces = grams / 28.35
-            return ounces >= 16 ? "\(number(ounces / 16)) lb" : "\(Int(ounces.rounded())) oz"
-        }
-        return grams >= 1000 ? "\(number(grams / 1000)) kg" : "\(Int(grams)) g"
     }
 
     /// A container's amount: grams, with ounces for imperial.
     static func portion(_ grams: Double, unit: WeightUnit) -> String {
-        unit == .lb && grams >= 30 ? "\(Int(grams)) g (\(number(grams / 28.35)) oz)" : "\(Int(grams)) g"
+        let amount = PackedAmount(grams: grams, unit: unit)
+        return amount.ounces.map { "\(amount.grams) g (\(number($0)) oz)" } ?? "\(amount.grams) g"
     }
 
     /// "1 h 55 min".
@@ -42,11 +39,11 @@ extension Format {
 
     /// "Mon–Wed" for days in a row, else "Mon, Wed".
     static func span(_ days: [Day]) -> String {
-        let sorted = Array(Set(days)).sorted()
-        guard let first = sorted.first, let last = sorted.last else { return "" }
-        if first == last { return first.weekday.short }
-        if first.days(until: last) == sorted.count - 1 { return "\(first.weekday.short)–\(last.weekday.short)" }
-        return sorted.map(\.weekday.short).joined(separator: ", ")
+        switch DayRun(days) {
+        case .none: ""
+        case .row(let first, let last): "\(first.weekday.short)–\(last.weekday.short)"
+        case .each(let days): days.map(\.weekday.short).joined(separator: ", ")
+        }
     }
 }
 
@@ -357,8 +354,11 @@ private struct WeekHeader: View {
 
     /// Whether it's this week's.
     var when: String {
-        if plan.days.contains(model.today) { return "This week" }
-        return plan.start > model.today ? "Next week" : "Meal prep"
+        switch plan.when(today: model.today) {
+        case .thisWeek: "This week"
+        case .nextWeek: "Next week"
+        case .over: "Meal prep"
+        }
     }
 
     /// "Lunch and dinner", "Breakfast, lunch and dinner".
@@ -509,13 +509,13 @@ struct GroceryPage: View {
     var body: some View {
         let items = Groceries.list(for: plan)
         let unit = model.units.weight
-        let toBuy = items.filter { !$0.pantry }
-        let left = toBuy.count { !plan.checked.contains($0.id) }
+        let counts = GroceryCounts(items: items, checked: plan.checked)
+        let (toBuy, left) = (counts.toBuy, counts.left)
         Section {
             if headed {
                 PageHead(
                     eyebrow: "Before prep on \(Format.day(plan.prepDay, style: .dateTime.weekday(.wide)))",
-                    title: left == 0 ? "All in the basket" : left == toBuy.count ? "\(left) to buy" : "\(left) of \(toBuy.count) to buy",
+                    title: left == 0 ? "All in the basket" : left == toBuy ? "\(left) to buy" : "\(left) of \(toBuy) to buy",
                     detail: "Everything for \(Format.span(plan.days)). Tap one as it goes in the basket.")
             } else {
                 Text("Everything for \(Format.span(plan.days)), to buy before prep on \(Format.day(plan.prepDay, style: .dateTime.weekday(.wide))).")
@@ -553,7 +553,7 @@ struct GroceryPage: View {
                     .font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).font(.callout.weight(.semibold)).strikethrough(checked).foregroundStyle(checked ? Ink.text3 : Ink.text)
-                    if !item.uses.isEmpty, item.uses.count < 3 {
+                    if item.saysWhatFor {
                         Text("For \(item.uses.joined(separator: " and "))").font(.caption2).foregroundStyle(Ink.text3).lineLimit(1)
                     }
                 }
@@ -570,11 +570,12 @@ struct GroceryPage: View {
 
     /// "4 heads · 1.2 kg", "2 tubs (500 g)", "1.4 kg".
     static func amount(_ item: GroceryItem, unit: WeightUnit) -> String {
-        guard item.grams > 0 else { return "" }
-        let weight = Format.shopping(item.grams, liquid: item.liquid, unit: unit)
-        guard let count = item.count, let name = item.unit else { return weight }
-        if let size = item.size { return "\(count) \(name) (\(size))" }
-        return "\(count) \(name) · \(weight)"
+        switch item.amount(in: unit) {
+        case nil: ""
+        case .loose(let amount): Format.shopping(amount)
+        case .whole(let count, let name, let amount): "\(count) \(name) · \(Format.shopping(amount))"
+        case .packs(let count, let name, let size): "\(count) \(name) (\(size))"
+        }
     }
 
     /// The list as text, for Notes or Reminders.

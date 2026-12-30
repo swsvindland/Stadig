@@ -61,6 +61,7 @@ object LoggerFixtures {
         food = null,
         meal = null,
         best = false,
+        starred = false,
     )
 
     /** No row has every field; this one has. */
@@ -77,6 +78,7 @@ object LoggerFixtures {
             food = "usda:170903",
             meal = "00000000-0000-0000-0000-000000000014",
             best = true,
+            starred = true,
         )
 
     /** No answer has a row of each kind and all there is beside them; this one does. */

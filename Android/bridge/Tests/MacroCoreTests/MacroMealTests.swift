@@ -410,6 +410,22 @@ extension MacroCoreSuites {
             #expect(try HandLog.savedMeals(app).first?.foods.map(\.nutrients.kcal) == [160, 30, 130])
         }
 
+        /// So does a backup that comes in while the sheet is open: what was set on the amount from before isn't put over the one it brought.
+        @Test func anAmountRestoredUnderTheSameStampIsNoticed() throws {
+            let app = try HandLog.app(meals: [Self.sandwich])
+            var half = try #require(try HandLog.amount(app, Self.request(Self.turkey))).state
+            half.text = "0.5"
+            half.typed = true
+            half.selected = false
+            var theirs = Self.sandwich
+            theirs.foods[1].nutrients.kcal = 60
+            theirs.updatedAt = MacroAppTests.date(HandLog.now + 1_000)
+            try HandData.restore(app, from: HandLog.app(meals: [theirs]), at: HandLog.now + 2_000)
+            let late = try HandLog.change(app, .replace, Self.sandwich, amount: Self.request(Self.turkey, half), at: HandLog.now + 3_000)
+            #expect(late.kind == "tooLate")
+            #expect(try HandLog.savedMeals(app) == [theirs])
+        }
+
         @Test func anAmountIsSavedWhereItsFrom() throws {
             let app = try HandLog.app(Self.foods, meals: [Self.sandwich])
             let state = try #require(try HandLog.amount(app, Self.request(Self.turkey))).state

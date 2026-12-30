@@ -13,6 +13,9 @@
     "own" : false
   },
   "canReplan" : false,
+  "life" : [
+
+  ],
   "maintenance" : {
     "bar" : {
       "formula" : 0.5,

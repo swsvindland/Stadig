@@ -21,11 +21,12 @@ let package = Package(
         .package(path: "../../Packages/ExerciseLibrary"),
         .package(path: "../../Packages/FoodDatabase"),
         .package(path: "../../Packages/FoodLogging"),
+        .package(path: "../../Packages/MealPlanner"),
         .package(path: "../../Packages/SystemRecords"),
     ],
     targets: [
         // What both cores use, `package` rather than public, so neither core's Java has any of it: no jextract here.
-        .target(name: "BridgeSupport"),
+        .target(name: "BridgeSupport", dependencies: ["SystemCore"]),
         .target(
             name: "LiftCore",
             dependencies: [
@@ -40,7 +41,7 @@ let package = Package(
         .target(
             name: "MacroCore",
             dependencies: [
-                "BridgeSupport", "NutritionEngine", "FoodDatabase", "FoodLogging", "SystemCore",
+                "BridgeSupport", "NutritionEngine", "FoodDatabase", "FoodLogging", "MealPlanner", "SystemCore",
                 .product(name: "SystemRecords", package: "SystemRecords"),
                 .product(name: "SQLiteStore", package: "SystemRecords"),
                 .product(name: "SwiftJava", package: "swift-java"),

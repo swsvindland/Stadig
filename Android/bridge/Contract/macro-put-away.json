@@ -1,0 +1,12 @@
+{
+  "hidden" : [
+    {
+      "key" : "sodium",
+      "untilMillis" : 1797500000000
+    },
+    {
+      "key" : "magnesium",
+      "untilMillis" : 1797512400000
+    }
+  ]
+}

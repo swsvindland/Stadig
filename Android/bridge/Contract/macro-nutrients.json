@@ -1,0 +1,110 @@
+{
+  "analysis" : 7,
+  "bands" : [
+    {
+      "rows" : [
+        {
+          "amount" : {
+            "unit" : "mg",
+            "value" : 210
+          },
+          "estimated" : true,
+          "key" : "magnesium",
+          "label" : "Magnesium",
+          "listed" : 72,
+          "mark" : 0.5,
+          "share" : 0.25,
+          "sources" : [
+            "Oats",
+            "Banana"
+          ],
+          "standing" : "low",
+          "target" : {
+            "unit" : "mg",
+            "value" : 420
+          },
+          "why" : "Muscles, sleep and blood sugar."
+        }
+      ],
+      "status" : "low"
+    },
+    {
+      "rows" : [
+        {
+          "amount" : {
+            "unit" : "mg",
+            "value" : 58.5
+          },
+          "estimated" : false,
+          "key" : "zinc",
+          "label" : "Zinc",
+          "mark" : 0.5,
+          "share" : 2.5,
+          "sources" : [
+            "Zinc 50"
+          ],
+          "standing" : "overLimit",
+          "supplements" : {
+            "unit" : "mg",
+            "value" : 50
+          },
+          "target" : {
+            "unit" : "mg",
+            "value" : 11
+          },
+          "upper" : {
+            "unit" : "mg",
+            "value" : 40
+          },
+          "why" : "Immunity and healing."
+        }
+      ],
+      "status" : "high"
+    },
+    {
+      "rows" : [
+        {
+          "amount" : {
+            "unit" : "g",
+            "value" : 31
+          },
+          "estimated" : false,
+          "key" : "fiber",
+          "label" : "Fiber",
+          "mark" : 0.5,
+          "share" : 0.375,
+          "sources" : [
+
+          ],
+          "standing" : "fine",
+          "target" : {
+            "unit" : "g",
+            "value" : 38
+          },
+          "why" : "Keeps you full."
+        }
+      ],
+      "status" : "ok"
+    },
+    {
+      "rows" : [
+        {
+          "estimated" : false,
+          "key" : "omega3",
+          "label" : "Omega-3",
+          "mark" : 0.5,
+          "share" : 0,
+          "sources" : [
+
+          ],
+          "standing" : "unknown",
+          "why" : "Heart and brain."
+        }
+      ],
+      "status" : "unknown"
+    }
+  ],
+  "days" : 7,
+  "revision" : 12,
+  "today" : "2026-12-14"
+}

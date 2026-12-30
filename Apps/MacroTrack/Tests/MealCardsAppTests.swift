@@ -116,6 +116,10 @@ struct MealCardsAppTests {
         let model = model()
         model.updateSettings { $0.doseTimes = [.bedtime: 23 * 60] }
         #expect(model.logHours == 7...22)
+        for minutes in [0, 30] {
+            model.updateSettings { $0.doseTimes = [.bedtime: minutes] }
+            #expect(model.logHours == 7...23, "to the end of the day for a bedtime past midnight: \(minutes)")
+        }
     }
 
     @Test func aWholeMealPickedOutTwiceLetsGo() throws {

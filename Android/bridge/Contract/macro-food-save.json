@@ -1,0 +1,27 @@
+{
+  "action" : "6D0C4B1E-93A7-4F58-A2E6-1B7C5F80D9A3",
+  "amount" : {
+    "food" : "usda:173944",
+    "state" : {
+      "base" : 1,
+      "copy" : "00000000-0000-0000-0000-000000000001-1797260400000",
+      "openedCount" : 1,
+      "openedUnit" : "cup",
+      "selected" : false,
+      "sheet" : "00000000-0000-0000-0000-00000000001E",
+      "text" : "1½",
+      "typed" : true,
+      "unit" : "cup"
+    }
+  },
+  "copy" : "usda:173944-1797260400000",
+  "typed" : {
+    "brand" : "Corner Kitchen",
+    "carbs" : "",
+    "fat" : "none",
+    "kcal" : "120",
+    "mark" : ",",
+    "name" : "Bananas, small",
+    "protein" : "1,5"
+  }
+}

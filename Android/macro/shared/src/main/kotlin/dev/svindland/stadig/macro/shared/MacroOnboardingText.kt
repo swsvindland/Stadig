@@ -37,12 +37,21 @@ object MacroOnboardingText {
         start: MacroStart,
         strings: Strings,
         locale: Locale,
+    ): String = split(start.protein.percent, start.carbs.percent, start.fat.percent, strings, locale)
+
+    /** The same of the targets sheet's bar, each in whole percent. */
+    fun split(
+        protein: Int,
+        carbs: Int,
+        fat: Int,
+        strings: Strings,
+        locale: Locale,
     ): String =
         strings.get(
             R.string.onboarding_split,
-            percent(start.protein.percent, locale),
-            percent(start.carbs.percent, locale),
-            percent(start.fat.percent, locale),
+            percent(protein, locale),
+            percent(carbs, locale),
+            percent(fat, locale),
         )
 
     /** "An early estimate." and what follows it, led by the space that joins them: iOS shows the first in bold. */

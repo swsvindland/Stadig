@@ -30,6 +30,17 @@ public struct CustomFoodRecord: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension CustomFoodRecord {
+    /// As it was written: the food goes by its record's id, as each one made here does. One that says another, from a damaged backup, would
+    /// be read in that food's place, or be in the list twice under one id.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(UUID.self, forKey: .id), food: try c.decode(Food.self, forKey: .food),
+            updatedAt: try c.decode(Date.self, forKey: .updatedAt))
+    }
+}
+
 /// A starred food, from any catalog.
 public struct FavoriteRecord: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID

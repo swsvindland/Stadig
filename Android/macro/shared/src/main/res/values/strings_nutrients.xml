@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vitamins and minerals, food quality and this week's food (NutrientText and WeekFoodText), in iOS's words (NutrientViews.swift,
+     QualityViews.swift, WeekFoodCard.swift). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- An amount worked out for the foods that don't list it, "≈ 3.2 µg", and what it's measured against, "/ 420 mg". -->
+    <string name="nutrient_about">≈ %1$s</string>
+    <string name="nutrient_target">/ %1$s</string>
+    <string name="nutrient_unknown">not enough data</string>
+    <!-- A row for a screen reader: "Magnesium: ≈ 310 mg of 420 mg, low". The last is one of the five under it. -->
+    <string name="nutrient_spoken">%1$s: %2$s, %3$s</string>
+    <string name="nutrient_spoken_of">%1$s: %2$s of %3$s, %4$s</string>
+    <string name="nutrient_low">low</string>
+    <string name="nutrient_over_limit">over the safe upper limit</string>
+    <string name="nutrient_over">over</string>
+    <string name="nutrient_fine">fine</string>
+    <string name="nutrient_not_known">unknown</string>
+    <string name="nutrient_past_limit">Over the safe upper limit of %1$s a day</string>
+    <!-- What a row's number rests on, one after another with a dot between. %1$s is an amount in the second, and foods in the third. -->
+    <string name="nutrient_listed">Listed for %1$d%% of the calories eaten</string>
+    <string name="nutrient_supplements">%1$s a day from supplements</string>
+    <string name="nutrient_most_from">Most from %1$s</string>
+    <string name="nutrient_notes">%1$s · %2$s</string>
+
+    <!-- A portion's, in the amount sheet: its share of the day's target, and the sugar under them. -->
+    <string name="nutrient_share">%1$s%%</string>
+    <string name="nutrient_sugar">Sugar</string>
+
+    <!-- Up next's row for a nutrient past its safe limit. %1$s is the nutrient in the first and the last, where most of it's from in the
+         second, and an amount in the third. -->
+    <string name="up_next_over_limit">%1$s is over the safe upper limit</string>
+    <string name="up_next_over_limit_from">Most is from %1$s: take it every other day, or a lower strength. Ask your doctor first if it was prescribed.</string>
+    <string name="up_next_over_limit_of">The safe upper limit is %1$s a day.</string>
+    <string name="up_next_put_away_spoken">Not now: put %1$s away for a few days</string>
+
+    <!-- The card, and the page of all of them. -->
+    <string name="nutrients_title">Vitamins and minerals</string>
+    <string name="nutrients_waiting">After three complete days of logging, this shows which nutrients are running short, with a food that fixes each.</string>
+    <string name="nutrients_all">All %1$d</string>
+    <string name="nutrients_all_spoken" tools:ignore="PluralsCandidate">Vitamins and minerals, all %1$d nutrients</string>
+    <plurals name="nutrients_daily">
+        <item quantity="one">Daily, from the last complete day. Packaged foods often list only what the label must, so a nutrient they skip is shown as unknown rather than low.</item>
+        <item quantity="other">Daily, from the last %1$d complete days. Packaged foods often list only what the label must, so a nutrient they skip is shown as unknown rather than low.</item>
+    </plurals>
+    <plurals name="nutrients_summary">
+        <item quantity="one">A day, from the last %1$d complete day. The line on each ruler is its target.</item>
+        <item quantity="other">A day, from the last %1$d complete days. The line on each ruler is its target.</item>
+    </plurals>
+    <string name="nutrients_short">Running short</string>
+    <string name="nutrients_short_detail">Under 70%% of target</string>
+    <string name="nutrients_over">Over</string>
+    <string name="nutrients_over_detail">Past a limit</string>
+    <string name="nutrients_on_target">On target</string>
+    <string name="nutrients_not_known">Not enough data</string>
+    <string name="nutrients_not_known_detail">Too few foods list it</string>
+    <string name="nutrients_targets" formatted="false">Daily targets are the US National Academies\' recommended intakes for adults of your age and sex; fiber is 14 g per 1,000 kcal and saturated fat under 10% of calories. Supplements you tick off count too, and where there\'s a safe upper limit, going over it is flagged.</string>
+
+    <!-- Food quality. -->
+    <string name="quality_title">Food quality</string>
+    <plurals name="quality_days">
+        <item quantity="one">Last %1$d complete day</item>
+        <item quantity="other">Last %1$d complete days</item>
+    </plurals>
+    <string name="quality_waiting">After three complete days of logging, this shows how much of what you eat is whole food, how much is ultra-processed, and how often something fermented is in it.</string>
+    <string name="quality_percent">%1$d%%</string>
+    <!-- A group of the bar and its share: "Whole 48%". %1$s is the group. -->
+    <string name="quality_group">%1$s %2$d%%</string>
+    <string name="quality_ultra">Ultra-processed</string>
+    <string name="quality_aim_under">aim under %1$d%%</string>
+    <!-- One food, or two with "and" between, each as in the first. -->
+    <string name="quality_source">%1$s (%2$d%%)</string>
+    <string name="quality_most_from">Most from %1$s.</string>
+    <string name="quality_trial">In a small trial, people ate about 500 kcal a day more when their meals were ultra-processed.</string>
+    <string name="quality_partly" tools:ignore="Typos">How processed it is is known for %1$d%% of the calories logged.</string>
+    <string name="quality_unknown">Too little of what was logged says how processed it is (%1$d%% of the calories). Foods from the catalogs and barcodes usually do; quick adds and your own foods don\'t.</string>
+    <string name="quality_fermented">Fermented foods</string>
+    <plurals name="quality_fermented_days">
+        <item quantity="one">%1$d of %2$d day</item>
+        <item quantity="other">%1$d of %2$d days</item>
+    </plurals>
+    <string name="quality_aim_most_days">aim most days</string>
+    <string name="quality_fermented_from">From %1$s.</string>
+    <string name="quality_fermented_trial">In a small Stanford trial, yogurt, kefir, kimchi or sauerkraut every day made gut bacteria more varied and lowered markers of inflammation.</string>
+
+    <!-- This week's food on Today. What's under each number, and what a screen reader says for the row: "Ultra-processed, 22% of calories, aim
+         under 20%", "Fermented foods on 3 of 7 days, aim most days" and "Fiber, 31 g a day of 38 g". -->
+    <string name="week_food_title">This week\'s food</string>
+    <string name="week_food_percent">%%</string>
+    <string name="week_food_ultra_spoken">Ultra-processed, %1$d%% of calories, aim under %2$d%%</string>
+    <plurals name="week_food_of_days">
+        <item quantity="one">of %1$d day</item>
+        <item quantity="other">of %1$d days</item>
+    </plurals>
+    <plurals name="week_food_fermented_spoken">
+        <item quantity="one">Fermented foods on %1$d of %2$d day, aim most days</item>
+        <item quantity="other">Fermented foods on %1$d of %2$d days, aim most days</item>
+    </plurals>
+    <string name="week_food_a_day_of">a day, of %1$s</string>
+    <string name="week_food_a_day_spoken">%1$s, %2$s a day of %3$s</string>
+    <!-- The one fix: what it's about, and the line under it. %1$s is a nutrient or a food. -->
+    <string name="week_food_low">Low on %1$s</string>
+    <string name="week_food_high">%1$s has run high</string>
+    <string name="week_food_high_from">Most came from %1$s; a swap there does the most.</string>
+    <string name="week_food_swap">A swap for %1$s</string>
+    <string name="week_food_less_ultra">Less ultra-processed</string>
+    <string name="week_food_less_ultra_aim">The aim is under %1$d%% of calories.</string>
+    <string name="week_food_fermented_today">Something fermented today</string>
+    <string name="week_food_fermented">Something fermented</string>
+    <string name="week_food_fermented_any">Yogurt, kefir, kimchi or sauerkraut, most days.</string>
+    <!-- A food, "Pumpkin seeds" or "Your Pumpkin seeds", its portion, "1 oz", and what that has of the nutrient. -->
+    <string name="week_food_yours">Your %1$s</string>
+    <string name="week_food_adds">%1$s, %2$s, adds %3$s.</string>
+    <string name="week_food_counts">%1$s, %2$s, counts for today.</string>
+    <string name="week_food_log">Log</string>
+    <string name="week_food_log_spoken">Log %1$s of %2$s</string>
+    <string name="week_food_not_now">Not now</string>
+</resources>

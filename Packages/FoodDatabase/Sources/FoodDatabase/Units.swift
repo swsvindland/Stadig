@@ -36,7 +36,7 @@ public enum FoodUnits {
     /// or label make them convertible, its own portions ("slice", "serving", "cup, sliced"), and kcal.
     public static func units(for food: Food) -> [PortionUnit] { UnitTable(food).units }
 
-    /// The unit and count to offer first: the last one used, else the food's own portion, else 100 g.
+    /// The unit and count to offer first: the last one used, else the food's own portion (the first that says how much it is), else 100 g.
     /// With `lastAmount` (the basis units last logged), the last unit is offered only while it
     /// still holds that amount; see `logged`.
     public static func suggested(
@@ -49,13 +49,14 @@ public enum FoodUnits {
         {
             return (unit, lastCount)
         }
+        let first = food.portions.firstIndex { $0.amount > 0 }
         // "1 oz (28 g)" is 1 oz, though an ounce is 28.35 g.
-        if let first = food.portions.first, let key = table.placed[0], let unit = table.units.first(where: { $0.id == key }),
-            let parsed = parsePortion(first)
+        if let first, let key = table.placed[first], let unit = table.units.first(where: { $0.id == key }),
+            let parsed = parsePortion(food.portions[first])
         {
             return (unit, parsed.count)
         }
-        let count = food.portions.first?.amount ?? (food.basis == .serving ? 1 : 100)
+        let count = first.map { food.portions[$0].amount } ?? (food.basis == .serving ? 1 : 100)
         let unit =
             table.units.first { $0.id == food.basis.rawValue }
             ?? PortionUnit(
@@ -456,7 +457,8 @@ struct UnitTable {
         {
             units.insert(PortionUnit(id: "serving", label: "serving", kind: .serving, amount: serving.amount), at: measured)
         }
-        if food.nutrients.kcal > 0 { add("kcal", (food.basis == .serving ? 1 : 100) / food.nutrients.kcal, .energy) }
+        // Under a thousandth of a calorie is none, as for an amount (`Nutrients.heldAmount`): one calorie of it would be over 100 kg.
+        if food.nutrients.kcal >= 0.001 { add("kcal", (food.basis == .serving ? 1 : 100) / food.nutrients.kcal, .energy) }
         self.units = units
     }
 }

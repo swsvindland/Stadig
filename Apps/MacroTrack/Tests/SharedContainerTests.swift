@@ -349,4 +349,33 @@ struct SharedContainerTests {
         #expect(snapshot.badge?.hasPrefix("Day 1 of") == true)
         #expect(MacroSnapshot.load(from: nil) == .empty)
     }
+
+    /// All of it: each macro with its target, food for later through tomorrow and no further, today's own weigh-in, and meal timing only
+    /// while it's on.
+    @Test func theWidgetSnapshotHasAllOfTheDay() throws {
+        let environment = TestEnvironment()
+        let yesterday = Day(Date()).adding(days: -1).at(hour: 7, minute: 0)
+        environment.store.save(WeighIn(date: yesterday, kg: 82, updatedAt: yesterday))
+        let model = environment.model()
+        model.onboard(weightKg: nil)
+        model.setOwnTargets(MacroTargets.grams(protein: 180, carbs: 210, fat: 60))
+        var snapshot: MacroSnapshot { MacroSnapshot.load(from: environment.widgetURL) }
+        let banana = try model.entry(foodID: Foods.bananaID, grams: 200)
+        model.log([banana])
+        let written = snapshot
+        #expect(written.kcalTarget == 2_100 && written.proteinTarget == 180 && written.carbsTarget == 210 && written.fatTarget == 60)
+        #expect(written.protein == banana.nutrients.protein && written.carbs == banana.nutrients.carbs && written.fat == banana.nutrients.fat)
+        #expect(written.later == nil && !written.weighedToday, "yesterday's isn't today's")
+        #expect(written.tracksMealTiming == nil && written.fastStart == nil && written.fastGoalHours == nil && written.lastMealEnd == nil)
+
+        model.weighIn(kg: 81.5)
+        #expect(snapshot.weighedToday)
+        model.setTracksMealTiming(true)
+        #expect(snapshot.tracksMealTiming == true && same(snapshot.lastMealEnd, banana.date))
+        #expect(snapshot.fastStart == nil && snapshot.fastGoalHours == nil, "no fast was started")
+        let lunches = [1, 2].map { model.today.adding(days: $0).at(hour: 12, minute: 0) }
+        model.log(try lunches.map { try model.entry(foodID: Foods.bananaID, grams: 300, date: $0) })
+        #expect(snapshot.later?.map(\.date) == [lunches[0]] && snapshot.later?.first?.isMeal == true)
+        #expect(snapshot.carbs == banana.nutrients.carbs, "apart from what's been eaten")
+    }
 }

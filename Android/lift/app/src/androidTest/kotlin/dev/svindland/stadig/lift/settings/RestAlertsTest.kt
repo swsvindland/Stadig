@@ -3,8 +3,6 @@ package dev.svindland.stadig.lift.settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.alerts.HeldBack
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.lift.SheetHost
 import dev.svindland.stadig.lift.assertTextsUncut
 import dev.svindland.stadig.lift.drawn
@@ -77,7 +76,7 @@ class RestAlertsTest {
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides screen) {
                 StadigTheme(accent = Ink.lift) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).testTag(PAGE)) {
+                    Column(Modifier.pageScroll().testTag(PAGE)) {
                         RestAlertsSection({ held }, open = { opens.also { _ -> opened += it } })
                     }
                 }

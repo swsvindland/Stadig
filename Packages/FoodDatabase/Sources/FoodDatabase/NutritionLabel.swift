@@ -179,7 +179,12 @@ public enum NutritionLabel {
     /// Each nutrient's value, where the boxes give one.
     static func scan(_ ordered: [LabelTextBox]) -> Values {
         var values = Values()
-        for field in fields { if let value = readField(field, ordered) { values.amounts[field.key] = value } }
+        // Each box's text once, not once for every nutrient; nil for one that gives no amount.
+        let texts = ordered.map { box -> String? in
+            let text = LabelNumber.withLeadingZeros(box.text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+            return own(text)
+        }
+        for field in fields { if let value = readField(field, ordered, texts) { values.amounts[field.key] = value } }
         if let added = readAddedSugar(ordered) { values.amounts["addedSugar"] = added }
         return values
     }
@@ -242,25 +247,66 @@ public enum NutritionLabel {
         Field("potassium", #"\bpotas(?:sium|\.)?"#, "mg", 10000),
     ]
 
+    /// "Less than" as labels say it: in three languages, and with its first letter misread or lost ("Iess than", "ess than").
+    private static let less = #"less\s*than|\b[li1|]?es{1,2}\s*than|menos\s*de|moins\s*de"#
+    /// Any words for "at most", also two together ("Less than/Menos de").
+    private static let bound = #"(?:(?:\#(less)|not\s*more\s*than|\bmax(?:imum|\.|\b))[\s/:]*)+"#
+    private static let halves = Pattern(#"<|\#(less)"#, ignoringCase: true)
+    /// What an amount after such words counts as: half of it when it's less than that ("<1g" is 0.5 g), and all of a maximum.
+    private static func counted(_ amount: Double, after words: String?) -> Double { words.map(halves.test) == true ? amount / 2 : amount }
+
+    /// A box that ends in one, or in its first digit: the number is in the next one.
+    private static let boundAtEnd = Pattern(bound + #"\d?$"#, ignoringCase: true)
+    /// With two digits after it, or the comma of a thousand, it's a day's limit; with one digit an amount of the food's own.
+    private static let limit = bound + #"(?:\d\d|\d,(?!\d{1,3}\s*(?:mg|g|mcg|µg)\b))"#
+    private static let limits = Pattern(limit, ignoringCase: true)
+    /// A row with a limit in it, also when what follows "less" was misread ("Less then 2,400mg"): a word no longer than "than", and a limit's
+    /// digits. "Boneless 4 oz" and "less 25%" are no limits.
+    private static let withLimit = Pattern(
+        limit + #"|(?<![a-z])less(?!\s*than)\s*(?:[a-z]\s?){0,4}(?:\d\d|\d,)\#(LabelNumber.noPercentage)"#, ignoringCase: true)
+
+    /// A name with its one amount and % Daily Value, whatever marks stand after them: "Sodium 160mg* (7%), ".
+    private static let oneAmount = Pattern(
+        #"^\D*\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\W*(?:\d+\s*%\W*)?$"#, ignoringCase: true)
+
+    /// What a row says of the food before a day's limit: "Dietary Fiber 3g" of "Dietary Fiber 3g Less than 25g", and all of a row without one.
+    /// Nil where there isn't just an amount before it: "Sodium Less than 2,400mg", or a footer's rows run together, are only about the day.
+    public static func beforeLimit(_ row: String) -> String? { beforeLimit(row, digits(row)) }
+
+    private static func beforeLimit(_ row: String, _ plain: String) -> String? {
+        guard let limit = limits.first(in: plain) else { return row }
+        let own = String(plain[..<limit.range.lowerBound])
+        return oneAmount.test(own) ? own : nil
+    }
+
     /// Lines that mention a nutrient without giving its amount for this food.
     private static let noise = Pattern(
-        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|less\s*than\s*\d[\d,]+|%\s*dv"#,
+        #"per\s*gram|calorie\s*diet|calories\s*a\s*day|from\s*fat|fat\s*cal\b|daily\s*value|lowered|%\s*dv"#,
         ignoringCase: true)
-    private static let zeroAsO = Pattern(#"(?<=\d|^|\s|<)[Oo](?=\s*(?:m?g|\d|\*|%|$))"#)
+    /// A piece of text without what isn't the food's own. "Less than 2,400mg" is a day's limit, however it was misread ("2,40Omg", "2, 400mg",
+    /// "2,4"), and "less than 0,5 g" an amount.
+    private static func own(_ text: String) -> String? {
+        let plain = digits(text)
+        return noise.test(plain) ? nil : beforeLimit(text, plain)
+    }
+
+    private static let zeroAsO = Pattern(#"(?<=\d|^|[\s<(])[Oo](?=\s*(?:m?g|\d|[.,]\d|\*|%|$))"#)
     private static let oneAsL = Pattern(#"(?<=\s|^|<)[lI|](?=\s*m?g\b)"#)
-    private static let thousands = Pattern(#"(\d+),(\d{3})(?!\d)"#)
-    private static let amountPattern = Pattern(#"^\s*(<|less\s*than\s*)?(\d+(?:[.,]\d+)?)\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
-    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo]\s*m?g\b|less)"#, ignoringCase: true)
-    private static let amountOnly = Pattern(#"^\s*(?:<|less\s*than\s*)?\d+(?:[.,]\d+)?\s*(?:mg|g|kcal|mcg|µg)?\s*\*?\s*$"#, ignoringCase: true)
+    private static let amountPattern = Pattern(
+        #"^\s*(<|\#(bound))?(\#(LabelNumber.form))\#(LabelNumber.noPercentage)\s*(mg|g|kcal|mcg|µg)?\b"#, ignoringCase: true)
+    /// Up to an amount or such words, and to any "less": misread any other way ("Less then"), it's still no way to an amount.
+    private static let leadIn = Pattern(#"^[^\d<]{0,20}?(?=<|\d|[Oo](?:\s*m?g\b|[.,]\d)|less|\#(bound))"#, ignoringCase: true)
+    private static let amountOnly = Pattern(
+        #"^\s*(?:<|\#(bound))?\#(LabelNumber.form)\s*(?:mg|g|kcal|mcg|µg)?\s*\*?\s*$"#, ignoringCase: true)
 
     private static func isAmountOnly(_ line: String) -> Bool { amountOnly.test(digits(line)) }
 
-    /// OCR reads a label's 0 as O and 1 as l or I, and a trailing "g" as 9.
+    /// OCR reads a label's 0 as O and 1 as l or I, and a trailing "g" as 9. Thousands lose their commas too ("1,160mg"), and ".5 g" gets its
+    /// zero.
     static func digits(_ text: String) -> String {
         let zeros = zeroAsO.replacing(in: text, with: "0")
         let ones = oneAsL.replacing(in: zeros, with: "1")
-        // "1,160mg" has a thousands comma even with the unit attached; "0,125 g" is a decimal.
-        return thousands.replacing(in: ones) { match in match[1] == "0" ? match.whole : (match[1] ?? "") + (match[2] ?? "") }
+        return LabelNumber.withoutThousands(LabelNumber.withLeadingZeros(ones))
     }
 
     private struct Amount {
@@ -272,9 +318,7 @@ public enum NutritionLabel {
     /// The first amount at the start of some text: "8g", "<1 g", "160mg", "230".
     private static func leadingAmount(_ text: String) -> Amount? {
         guard let match = amountPattern.first(in: digits(text)), let raw = match[2] else { return nil }
-        var value = Double(raw.replacingOccurrences(of: ",", with: ".")) ?? 0
-        // A "less than" amount is logged as half its bound: "<1g" is 0.5 g.
-        if match[1] != nil { value /= 2 }
+        let value = counted(LabelNumber.value(raw) ?? 0, after: match[1])
         let unit = (match[3] ?? "").lowercased()
         return Amount(value: value, unit: unit == "µg" ? "mcg" : unit, raw: raw)
     }
@@ -315,11 +359,9 @@ public enum NutritionLabel {
         .map { boxes[$0] }
     }
 
-    private static func readField(_ field: Field, _ boxes: [LabelTextBox]) -> Double? {
+    private static func readField(_ field: Field, _ boxes: [LabelTextBox], _ texts: [String?]) -> Double? {
         for index in boxes.indices {
-            let text = boxes[index].text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if noise.test(text) { continue }
-            guard let match = field.label.first(in: text) else { continue }
+            guard let text = texts[index], let match = field.label.first(in: text) else { continue }
             let rest = String(text[match.range.upperBound...])
             // "PROTEIN, g" gives the unit once for a column of bare numbers.
             let implied = field.implied.test(rest)
@@ -330,10 +372,13 @@ public enum NutritionLabel {
             {
                 return value
             }
+            // To the right of a day's limit stands the footer's next column.
+            if withLimit.test(digits(boxes[index].text)) { continue }
             guard let next = rightOf(index, boxes) else { continue }
-            // A footer split as "Sodium" | "Less than 2,400mg" gives a limit, not this food's amount.
-            if noise.test(next.text) { continue }
-            if let amount = leadingAmount(next.text),
+            // A footer split as "Sodium" | "Less than 2,400mg" gives a limit, not this food's amount, and so does one split after those words.
+            let words = boundAtEnd.first(in: text)?[0] ?? ""
+            let number = words.last?.isNumber == true ? words + next.text : "\(words) \(next.text)"
+            if let own = own(number), let amount = leadingAmount(own),
                 let value = convert(field, amount, implied: implied || field.unit == "kcal" || !amount.unit.isEmpty),
                 value <= field.plausible
             {
@@ -344,12 +389,13 @@ public enum NutritionLabel {
     }
 
     private static let servingHeading = Pattern(#"erv(?:ing)?\.?\s*s[i1l]z?e\b|tama[ñn]o\s*de\s*porci"#, ignoringCase: true)
-    private static let servingLead = Pattern(#".*?(?:s[i1l]z?e|porci[oó]n)\b\s*[:.]?"#, ignoringCase: true)
+    /// The point after the heading, not the one of "Serving Size .5 oz".
+    private static let servingLead = Pattern(#".*?(?:s[i1l]z?e|porci[oó]n)\b(?:\s*:|\.|\s*\.(?!\d))?"#, ignoringCase: true)
     private static let perContainer = Pattern(#"per\s*cont|servings?\s*per"#, ignoringCase: true)
-    private static let servingWeights = Pattern(#"(\d+(?:\.\d+)?)\s*(g|gm|grams?|ml)\b"#, ignoringCase: true)
-    private static let servingOunces = Pattern(#"(\d+(?:\.\d+)?)\s*(fl\.?\s*)?oz"#, ignoringCase: true)
-    private static let measureTail = Pattern(#"\d+(?:\.\d+)?\s*(?:g|gm|grams?|ml)\b.*$"#, ignoringCase: true)
-    private static let edges = Pattern(#"^[\s,;:/]+|[\s,;:/]+$"#)
+    private static let servingWeights = Pattern(#"(\#(LabelNumber.spaced))\s*(g|gm|grams?|ml)\b"#, ignoringCase: true)
+    private static let servingOunces = Pattern(#"(\#(LabelNumber.form))\s*(fl\.?\s*)?oz"#, ignoringCase: true)
+    private static let measureTail = Pattern(#"[.,]?\#(LabelNumber.spaced)\s*(?:g|gm|grams?|ml)\b.*$"#, ignoringCase: true)
+    private static let edges = Pattern(#"^(?:[\s;:/]|,(?!\d))+|[\s,;:/]+$"#)
 
     private static func readServing(_ boxes: [LabelTextBox], _ values: inout Values) {
         // Tolerates cut-off and misread headings: "erving Size", "Serv. sie".
@@ -368,21 +414,21 @@ public enum NutritionLabel {
         let plain = digits(parts.joined(separator: " "))
         let amounts = values.amounts
         let macros = (amounts["fat"] ?? 0) + (amounts["carbs"] ?? 0) + (amounts["protein"] ?? 0)
-        // A serving can't weigh less than its own fat, carbohydrate and protein.
+        // A serving can't weigh less than its own fat, carbohydrate and protein, and one of nothing is none.
         let fits = { (grams: Double) in grams > 0 && grams <= 2000 && grams >= macros * 0.8 }
         for match in servingWeights.all(in: plain) {
-            guard let amount = Double(match[1] ?? "") else { continue }
+            guard let amount = LabelNumber.value(match[1] ?? "") else { continue }
             let unit = match[2]?.lowercased() == "ml" ? "ml" : "g"
-            if unit == "ml" || fits(amount) {
+            if unit == "ml" ? amount > 0 : fits(amount) {
                 values.servingAmount = amount
                 values.servingUnit = unit
                 break
             }
         }
-        if values.servingAmount == nil, let ounces = servingOunces.first(in: plain), let count = Double(ounces[1] ?? "") {
+        if values.servingAmount == nil, let ounces = servingOunces.first(in: plain), let count = LabelNumber.value(ounces[1] ?? "") {
             let fluid = ounces[2] != nil
             let amount = count * (fluid ? 29.57 : 28.35)
-            if fluid || fits(amount) {
+            if fluid ? amount > 0 : fits(amount) {
                 values.servingAmount = (amount * 10).rounded() / 10
                 values.servingUnit = fluid ? "ml" : "g"
             }
@@ -398,16 +444,14 @@ public enum NutritionLabel {
     }
 
     private static let addedSugar = Pattern(
-        #"incl(?:udes|\.)?\s*(<|less\s*than\s*)?(\d+(?:[.,]\d+)?)\s*g\s*(?:of\s*)?added"#,
+        #"incl(?:udes|\.)?\s*(<|\#(bound))?(\#(LabelNumber.form))\s*g\s*(?:of\s*)?added"#,
         ignoringCase: true)
 
     /// "Includes 10g Added Sugars" gives the amount before the nutrient's name.
     private static func readAddedSugar(_ boxes: [LabelTextBox]) -> Double? {
         for box in boxes {
-            guard let match = addedSugar.first(in: digits(box.text)), let raw = match[2],
-                let number = Double(raw.replacingOccurrences(of: ",", with: "."))
-            else { continue }
-            let value = number / (match[1] != nil ? 2 : 1)
+            guard let match = addedSugar.first(in: digits(box.text)), let raw = match[2], let number = LabelNumber.value(raw) else { continue }
+            let value = counted(number, after: match[1])
             if value <= 300 { return value }
         }
         return nil

@@ -1,4 +1,6 @@
 import BridgeSupport
+import FoodDatabase
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -14,13 +16,14 @@ extension MacroApp {
     /// - `sample`: three and a half weeks of the sample person, up to yesterday. Without it the rest have nobody to be for, and
     ///   nothing is saved;
     /// - `plan`, `ownTargets`, and the others that put them on a plan (`seedPlans`);
-    /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`);
+    /// - `ownFoods`: with `sample`, foods of their own, stars and a correction (`seedOwnFoods`);
+    /// - `longHistoryYears`: without `sample`, the person with years of log the timings are measured with (`LongHistory`), and with
+    ///   `ownFoods` two foods they've corrected on each day of it (`seedDailyFoods`);
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got.
     ///
-    /// A store with a profile or any food in it is somebody's, and is left as it is. The days of scores iOS's launch adds aren't
-    /// saved: they come with the screen that shows them. A phase that isn't one is refused before anything is saved, or the launch
-    /// after, with the slip put right, would find somebody's store.
+    /// A store with a profile or any food in it is somebody's, and is left as it is. A phase that isn't one is refused before anything
+    /// is saved, or the launch after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
@@ -29,13 +32,34 @@ extension MacroApp {
             if arguments.sample {
                 try saveSample(arguments, moment)
                 try seedPlans(arguments, moment)
+                if arguments.ownFoods { try seedOwnFoods(moment) }
             } else if let years = arguments.longHistoryYears {
                 try saveLongHistory(years, moment)
+                if arguments.ownFoods { try seedDailyFoods(years, moment) }
             }
             if arguments.upcoming { try logAhead(moment) }
             if arguments.sample, arguments.today { try eatToday(moment) }
         }
         try analysed(at: moment, settling: true)
+        return BridgeJSON.string(status(moment))
+    }
+
+    /// Debug builds' "Erase everything", as `BridgeJSON` of the `MacroAppStatus` after it: nobody is set up. Once it's all gone it's no
+    /// failure any more, also when what's left can't be read.
+    public func debugErase(nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
+        let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
+        do {
+            try database.eraseAll()
+        } catch {
+            throw MacroCoreError(error)
+        }
+        revision += 1
+        for held in Held.allCases { letGo(of: held, after: .erase) }
+        do throws(MacroCoreError) {
+            try analysed(at: moment)
+        } catch {
+            Self.dataLog.error("Couldn't read again after an erase: \(String(describing: error), privacy: .public)")
+        }
         return BridgeJSON.string(status(moment))
     }
 
@@ -90,6 +114,17 @@ extension MacroApp {
         try fill(sample.weighIns, moment)
         try fill(sample.statuses, moment)
         try fill(sample.savedMeals, moment)
+        // The scores day by day since they began, arriving at today's.
+        let (records, analysed) = try analysed(at: moment)
+        let lines = board(records, analysed.analysis, moment)
+        let start = sample.settings.assessmentStart ?? moment.today
+        // To the database itself, as the day's own are (`saveScores`): it's no write that a screen hears of, and the analysis stands.
+        do {
+            _ = try database.save(SampleEater.scores(arrivingAt: lines, since: start, today: moment.today, timeZone: moment.zone))
+        } catch {
+            throw MacroCoreError(error)
+        }
+        scores.days = nil
     }
 
     /// `-seedOwnTargets`: a coach's 180 g protein, 210 g carbs and 60 g fat, which is 2,100 kcal, as the person's own: from today over
@@ -99,13 +134,8 @@ extension MacroApp {
         guard let analysis = analysed.analysis else { return }
         let coach = MacroTargets.grams(protein: 180, carbs: 210, fat: 60)
         if read.plan != nil {
-            var own = OwnTargets.record(coach, analysis, today: moment.today)
-            own.updatedAt = moment.now
-            _ = try save(CheckInSaves.own(own, stored: try all(CheckIn.self)), moment)
-            var settings = read.settings
-            settings.checkInPutAway = CheckInSaves.weekCheckInDay(try all(CheckIn.self), today: moment.today)
-            settings.updatedAt = PlanEdits.stamp(moment.now, after: settings.updatedAt)
-            try fill([settings], moment)
+            let save = BridgeJSON.string(MacroTargetsSave(action: UUID().uuidString, numbers: MacroTargetNumbers(coach)))
+            _ = try saveTargetsJSON(requestJSON: save, nowMillis: moment.now.wholeMilliseconds, zoneID: moment.zone.identifier)
         } else if let start = read.settings.assessmentStart {
             // As if set at onboarding, so the assessment ran under them.
             var own = OwnTargets.record(coach, on: start, expenditure: analysis.maintenance.formula, plan: nil)
@@ -138,6 +168,25 @@ extension MacroApp {
         #endif
     }
 
+    /// `-seedOwnFoods` with `-seedLongHistory`: a banana and a coffee on each day of those years, by the ten grams, both at a package's numbers
+    /// since. What offers food again reads all of it at those.
+    private func seedDailyFoods(_ years: Int, _ moment: Moment) throws(MacroCoreError) {
+        for (minute, id) in ["usda:173944", "usda:171890"].enumerated() {
+            guard let food = search.food(id, own: OwnFoods()), let unit = FoodUnits.units(for: food).first(where: { $0.id == food.basis.rawValue }),
+                let corrected = food.correcting(kcal: 120, protein: 2, carbs: 25, fat: 0.5, count: 100, unit: unit)
+            else { continue }
+            let eaten = (1...years * 365).map { ago in
+                let day = moment.today.adding(days: -ago)
+                let date = day.at(hour: 10, minute: minute, calendar: moment.calendar)
+                var entry = FoodEntries.entry(for: food, count: Double(100 + ago % 8 * 10), unit: unit, source: .search, date: date)
+                (entry.day, entry.updatedAt) = (day, date)
+                return entry
+            }
+            try fill(eaten, moment)
+            try fill([FoodCorrection(food: corrected, updatedAt: moment.now)], moment)
+        }
+    }
+
     /// `-seedUpcoming`: food logged for later.
     private func logAhead(_ moment: Moment) throws(MacroCoreError) {
         func food(_ name: String, kcal: Double, on day: Day, at hour: Int, _ minute: Int) -> FoodEntry {
@@ -153,6 +202,27 @@ extension MacroApp {
             foods.append(food("Pasta bake", kcal: 720, on: day, at: 19, 0))
         }
         try fill(foods, moment)
+    }
+
+    /// `-seedOwnFoods`: granola from its label and a stew by the serving, which nobody can make on Android yet, with a star on the stew and on a
+    /// banana, and the banana at what its package says for 100 g.
+    private func seedOwnFoods(_ moment: Moment) throws(MacroCoreError) {
+        let granola = Food(
+            id: "", name: "Granola", barcode: "00012345678905", basis: .g, nutrients: Nutrients(kcal: 450, protein: 10, carbs: 60, fat: 18),
+            source: .label)
+        let stew = CustomFoodRecord(
+            food: Food(
+                id: "", name: "Beef stew", basis: .serving, nutrients: Nutrients(kcal: 300, protein: 25, carbs: 20, fat: 13), source: .custom),
+            // The one made last is listed first.
+            updatedAt: moment.now.addingTimeInterval(-60))
+        try fill([CustomFoodRecord(food: granola, updatedAt: moment.now), stew], moment)
+        try fill([FavoriteRecord(foodID: stew.food.id, updatedAt: moment.now)], moment)
+        // There's none to correct without the catalog.
+        guard let banana = search.food("usda:173944", own: OwnFoods()), let grams = FoodUnits.units(for: banana).first(where: { $0.id == "g" }),
+            let corrected = banana.correcting(kcal: 120, protein: 2, carbs: 25, fat: 0.5, count: 100, unit: grams)
+        else { return }
+        try fill([FavoriteRecord(foodID: banana.id, updatedAt: moment.now)], moment)
+        try fill([FoodCorrection(food: corrected, updatedAt: moment.now)], moment)
     }
 
     /// `-seedToday`: breakfast, lunch and the afternoon's snacks as yesterday's were, so an evening has dinner left to fit.

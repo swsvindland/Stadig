@@ -130,7 +130,7 @@ public struct TrainingPriority: Hashable, Codable, Sendable, Identifiable {
 
     /// `hub` was the hub app's recommendations, which nothing sends now; it stays so a block saved
     /// with one still decodes.
-    public enum Source: String, Codable, Sendable { case strength, physique, agility, endurance, hub, person }
+    public enum Source: String, Codable, Sendable, CaseIterable { case strength, physique, agility, endurance, hub, person }
 
     public var id: String { "\(target)-\(source.rawValue)" }
 

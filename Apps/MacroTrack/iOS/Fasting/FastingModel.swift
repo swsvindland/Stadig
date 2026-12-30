@@ -15,7 +15,7 @@ extension AppModel {
     }
 
     /// Notifications at each phase of a fast and its goal.
-    var fastAlerts: Bool { settings.fastAlerts ?? true }
+    var fastAlerts: Bool { settings.remindsOfFasts }
 
     func setFastAlerts(_ on: Bool) {
         updateSettings { $0.fastAlerts = on }

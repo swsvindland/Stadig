@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -67,6 +65,7 @@ import dev.svindland.stadig.design.Ruler
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.dayNumber
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -159,7 +158,7 @@ fun TodayPage(
     val answered = state.screen != null || state.problem != null
     // Android counts the app as open then, not at the empty page before it: it's what `android-start-times` reads.
     ReportDrawnWhen { answered }
-    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val scrolls = if (answered) Modifier.pageScroll() else Modifier
     PulledPage(onPull, modifier.fillMaxSize().background(Ink.ground.resolve())) {
         Column(
             Modifier

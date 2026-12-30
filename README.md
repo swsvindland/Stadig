@@ -95,6 +95,7 @@ flowchart TB
   LiftEngine --> SystemRecords
   NutritionEngine --> SystemRecords
   FoodLogging --> SystemRecords
+  MealPlanner --> SystemRecords
   Lift --> training
   Lift --> shared
   Macro --> nutrition

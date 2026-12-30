@@ -1,3 +1,5 @@
+import FoodDatabase
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -115,6 +117,111 @@ extension MacroCoreSuites {
                 try app.delete(SavedMeal.self, ids: [meals[1].id], moment)
                 #expect(app.records?.savedMeals.map(\.name) == ["Porridge", "Bowl"])
                 #expect(try app.records == fresh(HandLog.now))
+            }
+        }
+
+        @Test func theirOwnFoodsAreKeptInStepToo() throws {
+            func food(_ id: String, _ kcal: Double) -> Food {
+                Food(id: id, name: "Bar", basis: .g, nutrients: Nutrients(kcal: kcal, protein: 1.0 / 3, carbs: 0, fat: 0), source: .usda)
+            }
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                /// One write a little later, which is compared with a fresh read, and that has nothing to analyse.
+                func step(_ what: String, _ write: (MacroApp.Moment) throws -> Void) throws {
+                    now += 61_000
+                    try write(try HandLog.moment(now))
+                    #expect(try app.records?.ownRecords == fresh(now).ownRecords, "\(what)")
+                }
+                _ = try app.analysed(at: try HandLog.moment(), settling: true)
+                app.beforeRead = { .storage("read again") }
+                let analyses = app.analyses
+                let oats = HandLog.granola(at: HandLog.at(8))
+                try step("a food of their own") { try app.put([oats, HandLog.granola(300, at: HandLog.at(8, 30))], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [300, 450])
+                try step("one changed") { try app.put([HandLog.granola(460, id: oats.id, at: $0.now.wholeMilliseconds)], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [460, 300])
+                try step("one deleted") { try app.delete(CustomFoodRecord.self, ids: [oats.id], $0) }
+                #expect(app.records?.own.foods.map(\.nutrients.kcal) == [300])
+
+                try step("two corrections") { moment in
+                    try app.put([1, 2].map { FoodCorrection(food: food("usda:\($0)", 100), updatedAt: moment.now) }, moment)
+                }
+                try step("one of them again") { try app.put([FoodCorrection(food: food("usda:1", 110), updatedAt: $0.now)], $0) }
+                #expect(app.records?.own.corrections.mapValues(\.nutrients.kcal) == ["usda:1": 110, "usda:2": 100])
+                #expect(app.records?.ownRecords.corrections.map(\.food.id) == ["usda:1", "usda:2"])
+                try step("one taken away") { try app.delete(FoodCorrection.self, ids: [FoodCorrection.id(for: "usda:1")], $0) }
+                #expect(app.records?.own.corrections.count == 1)
+
+                try step("two stars") { moment in
+                    try app.put(["usda:1", "off:2"].map { FavoriteRecord(foodID: $0, updatedAt: moment.now) }, moment)
+                }
+                #expect(app.records?.own.favorites == ["usda:1", "off:2"])
+                try step("one taken off") { try app.delete(FavoriteRecord.self, ids: [FavoriteRecord.id(for: "off:2")], $0) }
+                #expect(app.records?.own.favorites == ["usda:1"])
+                _ = try app.analysed(at: try HandLog.moment(now), settling: true)
+                #expect(app.analyses == analyses)
+            }
+        }
+
+        /// What's due after each is as much as it changes: what's shown nothing, what's tracked can wait for a settling, and the rest can't.
+        @Test func theSettingsAreKeptInStepToo() throws {
+            try onDisk([]) { app, fresh in
+                var now = HandLog.now
+                /// `analyses` is how many a page makes after it, and how many a settling after that.
+                func step(_ what: String, analyses: [Int], _ change: (inout MacroSettings) -> Void) throws {
+                    _ = try app.analysed(at: try HandLog.moment(now), settling: true)
+                    let before = app.analyses
+                    app.beforeRead = { .storage("read again") }
+                    now += 61_000
+                    let moment = try HandLog.moment(now)
+                    var settings = try #require(app.records?.settings)
+                    change(&settings)
+                    // A clock's fraction of a millisecond isn't in the store's copy.
+                    settings.updatedAt = moment.now.addingTimeInterval(0.000_4)
+                    try app.put([settings], moment)
+                    #expect(try !app.stale && app.records?.settings == fresh(now).settings, "\(what)")
+                    let made = try [false, true].map { settling in
+                        _ = try app.analysed(at: moment, settling: settling)
+                        return app.analyses - before
+                    }
+                    #expect(made == analyses, "\(what)")
+                    app.beforeRead = nil
+                }
+                try step("carbs and fat", analyses: [0, 0]) { $0.showAllMacros = false }
+                try step("Log's hours", analyses: [0, 0]) { ($0.logFirstHour, $0.logLastHour) = (5, 22) }
+                try step("a bedtime", analyses: [0, 1]) { $0.doseTimes = [.bedtime: 23 * 60] }
+                try step("Lately", analyses: [1, 1]) { $0.dietHistory = .longCut }
+                try step("the finish line", analyses: [1, 1]) { $0.finishWaistCm = 80 }
+                try step("the check-in put away", analyses: [1, 1]) { $0.checkInPutAway = HandPlan.day(0) }
+            }
+        }
+
+        /// A record beside the one in force, or a change of which that is, or a deletion: all of it is read again.
+        @Test func anotherRecordOfTheSettingsIsReadAgain() throws {
+            for what in ["older", "later setup", "the same setup, changed before", "deleted"] {
+                try onDisk([]) { app, fresh in
+                    let moment = try HandLog.moment()
+                    let mine = try app.records(at: moment).settings
+                    var other = mine
+                    other.id = UUID()
+                    let apart: TimeInterval = what == "older" ? -60 : what.hasPrefix("the same") ? 0 : 60
+                    other.onboardedAt = try #require(mine.onboardedAt).addingTimeInterval(apart)
+                    other.logFirstHour = 5
+                    other.updatedAt = what.hasPrefix("the same") ? mine.updatedAt.addingTimeInterval(-1) : moment.now
+                    try app.put([other], moment)
+                    #expect(try app.records(at: moment).settings.id == (what == "older" ? other.id : mine.id), "\(what)")
+                    if what == "later setup" {
+                        var moved = mine
+                        moved.onboardedAt = other.onboardedAt?.addingTimeInterval(60)
+                        moved.updatedAt = moment.now
+                        try app.put([moved], moment)
+                        #expect(try app.records(at: moment).settings.id == other.id)
+                    } else if what == "deleted" {
+                        try app.delete(MacroSettings.self, ids: [mine.id], moment)
+                        #expect(try app.records(at: moment).settings.id == other.id)
+                    }
+                    #expect(try app.records(at: moment).settings == fresh(HandLog.now).settings, "\(what)")
+                }
             }
         }
 

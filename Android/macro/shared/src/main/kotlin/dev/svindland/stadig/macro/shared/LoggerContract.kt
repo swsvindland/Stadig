@@ -107,7 +107,7 @@ object MacroLoggerGroups {
     /** "Log again for 12:30 PM", which is the screen's [MacroLoggerScreen.time]. */
     const val LOG_AGAIN_FOR = "logAgainFor"
 
-    /** The person's favourites and own foods. Nothing on Android writes either yet, so no answer has them. */
+    /** The foods the person has starred, and their own. */
     const val FAVORITES = "favorites"
     const val MY_FOODS = "myFoods"
 
@@ -154,6 +154,8 @@ data class MacroLoggerRow(
     val meal: String?,
     /** Whether Return logs this one. */
     val best: Boolean,
+    /** Whether it's a food the person has starred, which its row has a star for. Never for one from the log, as on iOS. */
+    val starred: Boolean,
 )
 
 /** What a [MacroLoggerRow] is. */

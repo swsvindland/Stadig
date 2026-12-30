@@ -1,5 +1,6 @@
 package dev.svindland.stadig.macro.log
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.RowsFocus
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
@@ -50,14 +53,15 @@ private val DASH_WIDTH = 1.5.dp
 
 /**
  * A meal that isn't logged yet, in dashes where it would go: what's usual at this time, and a + that logs it. A tap on the rest logs
- * something else at the time instead ([onAdd]).
+ * something else at the time instead ([onElse]), which is what it says, also while foods are picked out.
  */
 @Composable
 internal fun UsualMealCard(
     usual: MacroUsualMeal,
     format: LogFormat,
+    focus: RowsFocus,
     onLog: () -> Unit,
-    onAdd: (Long) -> Unit,
+    onElse: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val time = remember(usual.timeMillis, format) { format.time(usual.timeMillis) }
@@ -71,7 +75,8 @@ internal fun UsualMealCard(
             Modifier
                 .weight(1f)
                 .testTag("catchUp.time")
-                .clickable(role = Role.Button) { onAdd(usual.timeMillis) }
+                .followedBy(focus, timePlace(usual.timeMillis))
+                .clickable(role = Role.Button) { onElse(usual.timeMillis) }
                 .spokenAs(other)
                 .padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -127,13 +132,14 @@ private fun Modifier.dashes(): Modifier {
     }
 }
 
-/** A + in a filled circle, 32 dp across in a fingertip to hit: the main way to log from where it sits. */
+/** A +, or another [mark], in a filled circle, 32 dp across in a fingertip to hit: the main way to log from where it sits. */
 @Composable
 internal fun PlusButton(
     description: String,
     tag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @DrawableRes mark: Int = DesignR.drawable.ic_plus,
 ) {
     Box(
         modifier
@@ -145,7 +151,7 @@ internal fun PlusButton(
     ) {
         Box(Modifier.size(32.dp).background(LocalAccent.current.resolve(), CircleShape), Alignment.Center) {
             Image(
-                painterResource(DesignR.drawable.ic_plus),
+                painterResource(mark),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.size(18.dp),

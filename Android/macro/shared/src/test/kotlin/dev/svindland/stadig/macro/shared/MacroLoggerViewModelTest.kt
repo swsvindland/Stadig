@@ -184,6 +184,22 @@ class MacroLoggerViewModelTest {
             assertEquals(LoggerFixtures.AN_HOUR_AGO.millis, asked.last().pickedMillis)
         }
 
+    /** The list goes to its foot for what's new to be said, and a second tap is held back by it. */
+    @Test
+    fun theSameTimeThatFailsAgainIsNew() =
+        runTest {
+            val viewModel = logger()
+            val _ = show(viewModel)
+            viewModel.open()
+            fake.loggerTimeAnswers += lost
+            viewModel.pickAgo(30)
+            val first = viewModel.state.value
+            fake.loggerTimeAnswers += lost
+            viewModel.pickAgo(30)
+            assertEquals(first.unpicked, viewModel.state.value.unpicked)
+            assertNotEquals(first, viewModel.state.value)
+        }
+
     /** By another time, by the person's word, and at midnight, which takes it to another day. */
     @Test
     fun aTimeThatCouldntBeWorkedOutIsOver() =

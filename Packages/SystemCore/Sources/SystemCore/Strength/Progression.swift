@@ -70,22 +70,23 @@ extension SetPrescription {
         case storedKind = "kind"
     }
 
-    // Older and newer builds read each other's synced plans; see ``LoggedSet``.
+    // Older and newer builds read each other's synced plans; see ``LoggedSet``. Its numbers are held to what a set could be as well, and
+    // its seconds to a day: a session in progress is read from its file at every launch, and one no set has stopped the app each time.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         storedKind = try c.decode(SetKind.self, forKey: .storedKind)
         fast = try c.decodeIfPresent(Bool.self, forKey: .fast)
-        loadKg = try c.decodeIfPresent(Double.self, forKey: .loadKg)
-        targetReps = try c.decode(Int.self, forKey: .targetReps)
-        targetRIR = try c.decode(Double.self, forKey: .targetRIR)
+        loadKg = try c.decodeIfPresent(Double.self, forKey: .loadKg).map(SetPart.heldLoad)
+        targetReps = SetPart.heldReps(try c.decode(Int.self, forKey: .targetReps))
+        targetRIR = clamp(try c.decode(Double.self, forKey: .targetRIR), 0, 100)
         stopAtFormBreakdown = try c.decode(Bool.self, forKey: .stopAtFormBreakdown)
-        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds).map { clamp($0, 0, 86_400) }
         style = try c.decodeIfPresent(String.self, forKey: .style).flatMap(SetStyle.init(rawValue:))
         parts = try c.decodeIfPresent([SetPart].self, forKey: .parts)
     }
 }
 
-public enum ProgressionMode: String, Codable, Sendable {
+public enum ProgressionMode: String, Codable, Sendable, CaseIterable {
     /// Week one: the person picks, rates, and the app adjusts until the weight is right.
     case findingWeight
     /// Fine increments: load rises, reps hold.
@@ -215,7 +216,7 @@ enum LoadMath {
 
 // MARK: - Set to set
 
-public enum AdjustmentKind: String, Codable, Sendable {
+public enum AdjustmentKind: String, Codable, Sendable, CaseIterable {
     case bump, verify, hold, drop, found
 }
 
@@ -611,7 +612,7 @@ extension Double {
 // MARK: - Stalls
 
 public struct StallReport: Hashable, Codable, Sendable, Identifiable {
-    public enum Reading: String, Codable, Sendable {
+    public enum Reading: String, Codable, Sendable, CaseIterable {
         /// During a cut: expected, not a plateau.
         case expectedInDeficit
         /// Beat up and stalled: a recovery problem before a programming one.

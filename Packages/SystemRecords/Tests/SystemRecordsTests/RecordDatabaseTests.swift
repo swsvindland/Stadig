@@ -672,6 +672,32 @@ struct RecordDatabaseTests {
         #expect(try copy.deletedIDs(Lift.self) == [b.id])
     }
 
+    /// A statement kept for many rows starts anew for each: nothing of the last one's is bound any more, and one that fails doesn't
+    /// stop the next. While it's prepared a transaction can end.
+    @Test func aStatementRunsForOneRowAfterAnother() throws {
+        let database = try RecordDatabase.inMemory()
+        let connection = database.connection
+        try connection.exec("CREATE TABLE one (a TEXT NOT NULL, b INTEGER); BEGIN")
+        try connection.prepared("INSERT INTO one (a, b) VALUES (?1, ?2)") { insert throws(SystemStoreError) in
+            try insert.query([.text("first"), .integer(1)]) { _ in }
+            #expect(throws: SystemStoreError.self) { try insert.query([]) { _ in } }
+            try insert.query([.text("second")]) { _ in }
+            try connection.exec("COMMIT")
+        }
+        var rows: [String] = []
+        try connection.prepared("SELECT a, b FROM one WHERE a = ?1") { select throws(SystemStoreError) in
+            for name in ["second", "none", "first"] {
+                try select.query([.text(name)]) { row in rows.append("\(row.text(0)) \(row.int(1))") }
+            }
+            // One that stops at its first row lets go of the others.
+            #expect(throws: SystemStoreError.notABackup) {
+                try select.query([.text("first")]) { _ throws(SystemStoreError) in throw .notABackup }
+            }
+            try connection.exec("DROP TABLE one")
+        }
+        #expect(rows == ["second 0", "first 1"])
+    }
+
     // MARK: A backup straight to a file
 
     /// The file `exportBackup(app:created:to:)` writes, and its receipt.

@@ -1,3 +1,4 @@
+import BridgeSupport
 import Foundation
 import LiftEngine
 import SystemCore
@@ -332,9 +333,6 @@ extension LiftScoreView {
 }
 
 extension ShapeScreen {
-    /// Clockwise from the top, as iOS's `ScoreShape.order` draws them.
-    static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
-
     init(_ state: LiftApp.ReadState, range: ProgressRange) {
         self.init(range: range.rawValue, waiting: false, known: nil, rows: [], earlier: nil)
         guard let analysis = state.analysis, let standings = state.standings else { return }
@@ -346,7 +344,7 @@ extension ShapeScreen {
         case .whole: known = nil
         case .some(let count), .waiting(let count): known = count
         }
-        rows = Self.order.compactMap { stat in
+        rows = ShapeFacts.corners.compactMap { stat in
             lines.first { $0.stat == stat }.map { line in
                 ShapeRowView(
                     line: StatLineView(line, change: changes[stat]),
@@ -387,7 +385,7 @@ extension EarlierView {
     fileprivate init(_ earlier: EarlierShape) {
         let (period, since, withYear) = ScoreChangeView.said(earlier.period)
         self.init(
-            scores: ShapeScreen.order.compactMap { stat in earlier.scores[stat].map { EarlierScoreView(stat: stat.rawValue, score: $0) } },
+            scores: ShapeFacts.corners.compactMap { stat in earlier.scores[stat].map { EarlierScoreView(stat: stat.rawValue, score: $0) } },
             period: period, since: since, withYear: withYear)
     }
 }
@@ -417,10 +415,6 @@ extension ScoreScreen {
         case .discipline: discipline = DisciplineView(analysis.discipline)
         }
     }
-
-    /// A share as a whole percent, a half going to the even one, as iOS's `Format.percent` writes it. The product of a share and 100 can
-    /// fall just short of the half it is (0.575), so what's past the ninth decimal is taken for noise first.
-    static func percent(_ share: Double) -> Int { Int(((share * 1e9).rounded() / 1e7).rounded(.toNearestOrEven)) }
 }
 
 extension EnduranceView {
@@ -441,7 +435,7 @@ extension BenchmarkView {
             case .distanceMeters: "metres"
             case .floors: "floors"
             }
-        self.init(label: result.benchmark.label, measure: measure, value: result.value, changePercent: change.map(ScoreScreen.percent))
+        self.init(label: result.benchmark.label, measure: measure, value: result.value, changePercent: change.map { Int(percent: $0) })
     }
 }
 
@@ -472,8 +466,8 @@ extension AgilityView {
 extension DisciplineView {
     fileprivate init(_ score: DisciplineScore) {
         self.init(
-            percent: score.rate.map(ScoreScreen.percent), fraction: score.rate, zoneFrom: ScoreScreen.percent(Discipline.band.lowerBound),
-            zoneTo: ScoreScreen.percent(Discipline.band.upperBound), below: score.band == .below, band: score.band?.label,
+            percent: score.rate.map { Int(percent: $0) }, fraction: score.rate, zoneFrom: Int(percent: Discipline.band.lowerBound),
+            zoneTo: Int(percent: Discipline.band.upperBound), below: score.band == .below, band: score.band?.label,
             completed: score.completed, planned: score.planned, exemptDays: score.exemptDays, note: score.note)
     }
 }

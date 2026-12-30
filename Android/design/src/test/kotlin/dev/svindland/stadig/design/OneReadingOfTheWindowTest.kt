@@ -44,7 +44,7 @@ class OneReadingOfTheWindowTest {
             "WindowShape.kt: WindowInfoTracker",
             "WindowShape.kt: WindowMetrics",
             // For its focus.
-            "RowsFocus.kt: LocalWindowInfo",
+            "ReadersFocus.kt: LocalWindowInfo",
             "UndoPlace.kt: LocalWindowInfo",
             "LoggerSheet.kt: LocalWindowInfo",
         )

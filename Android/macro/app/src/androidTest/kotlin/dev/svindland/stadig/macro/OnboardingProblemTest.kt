@@ -69,7 +69,12 @@ class OnboardingProblemTest {
             )
         model = built
         rule.setContent {
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, null) { "en-US" } }) }
+            MacroTheme {
+                OnboardingFlow(
+                    remember { MacroOnboardingViewModel(built, null) { "en-US" } },
+                    onSetTargets = {},
+                )
+            }
         }
     }
 

@@ -1,7 +1,6 @@
 package dev.svindland.stadig.lift.session
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -42,6 +42,7 @@ import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.Said
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
@@ -202,14 +203,15 @@ fun SessionContent(
                     onExercise = openExercise,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                 )
-                val scroll = rememberScrollState()
-                ShownExercise(live, scroll, asked)
+                val top = remember { BringIntoViewRequester() }
+                ShownExercise(live, top, asked)
                 FootFirst(
                     body = {
                         Column(
                             Modifier
                                 .fillMaxSize()
-                                .verticalScroll(scroll)
+                                .pageScroll()
+                                .bringIntoViewRequester(top)
                                 .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -319,7 +321,7 @@ private class Asked(
 @Composable
 private fun ShownExercise(
     live: LiveView,
-    scroll: ScrollState,
+    top: BringIntoViewRequester,
     asked: Asked?,
 ) {
     val focus = live.focus
@@ -339,7 +341,7 @@ private fun ShownExercise(
         }
         val moved = last != focus?.itemID
         last = focus?.itemID
-        if (arrived || moved) scroll.animateScrollTo(0)
+        if (arrived || moved) top.bringIntoView(Rect.Zero)
     }
     Said(announcement, tag = "session.showing")
 }

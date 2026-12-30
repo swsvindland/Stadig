@@ -370,6 +370,12 @@ def served_quantity(raw, basis):
     return (entered.pop(), "servingFromNutrition") if len(entered) == 1 else (None, None)
 
 
+def is_serving(amount):
+    """Whether anything is served by so many grams or ml. The app takes one outside these for none
+    (Portion in Food.swift): a barcode's digits in grams, or a supplement's "3mg", which reads as 0 g."""
+    return amount is not None and 0.005 <= rounded(amount) <= 1_000_000
+
+
 def serving_portion(raw, basis):
     """
     The serving the label prints, in the basis: "8 fl oz (240 ml)" is 240 ml. And how its amount
@@ -378,11 +384,13 @@ def serving_portion(raw, basis):
     label = (raw.get("serving_size") or "").strip()
     found = label_amounts(label)
     amount = amount_in(found, basis)
-    if amount:
+    if is_serving(amount):
         return [{"label": label, "amount": amount}], None
     # OFF's own reading only for a label that prints no amount it could contradict ("1 bar"), and
     # a label that is only a number ("28") only where that's OFF's amount.
     served, source = (None, None) if found else served_quantity(raw, basis)
+    if not is_serving(served):
+        served = None
     if served and re.fullmatch(r"\d+(?:[.,]\d+)?", label):
         if abs(float(label.replace(",", ".")) - served) <= max(0.5, served * 0.01):
             return [{"label": f"{label} {basis}", "amount": served}], source
@@ -394,7 +402,7 @@ def serving_portion(raw, basis):
     # 8 oz) and isn't the basis' own 100 ("100 g (100 g)").
     imported = (raw.get("serving_size_imported") or "").strip()
     kind, amount = serving_basis(imported)
-    if kind == basis and amount and amount != 100:
+    if kind == basis and is_serving(amount) and amount != 100:
         return [{"label": imported, "amount": amount}], "servingFromImport"
     return [], None
 
@@ -428,6 +436,14 @@ SERVING_SAMPLES = [
     ({"serving_size": "0.5 tsp (0.5 tsp)", **per_serving(100, "g")}, "g", []),
     ({"serving_size": "1.0 cracker", "serving_size_imported": "100 g (100 g)"}, "g", []),
     ({"serving_size": "1", "serving_size_imported": "5 DROPS PER 8 oz. OF LIQUID (0.208 ml)"}, "g", []),
+    # Nor what nobody is served: digits typed into the wrong field (Froot Loops), and next to nothing.
+    ({"serving_size": "54575576461643245458484875725451g"}, "g", []),
+    ({"serving_size": "120µg", "serving_quantity": "0.00012", "serving_quantity_unit": "g"}, "g", []),
+    ({"serving_size": "1 bar", "serving_quantity": "3760275860057", "serving_quantity_unit": "g"}, "g", []),
+    ({"serving_size": "3mg", "serving_quantity": "0.003", "serving_quantity_unit": "g"}, "g", []),
+    ({"serving_size": "1 tablet", "serving_quantity": "0.015", "serving_quantity_unit": "g"}, "g", [("1 tablet", 0.015)]),
+    ({"serving_size": "860922797g", "serving_size_imported": "1 bar (40 g)"}, "g", [("1 bar (40 g)", 40)]),
+    ({"serving_size": "1 bar", "serving_size_imported": "3760275860057 g"}, "g", []),
 ]
 
 

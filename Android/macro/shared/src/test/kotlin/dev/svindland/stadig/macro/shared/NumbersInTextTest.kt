@@ -61,6 +61,8 @@ class NumbersInTextTest {
             "LogText.spokenMeal" to listOf(LogText.spokenMeal(meal, "8:00 AM", strings, locale)),
             "LogText.grams" to listOf(LogText.grams(MacroKinds.CARBS, 1040, strings, locale)),
             "LogText.spokenRow" to listOf(LogText.spokenRow(food, strings, locale)),
+            "LogText.spokenMealFood" to listOf(LogText.spokenMealFood(food, strings, locale)),
+            "LogText.lead" to listOf(LogText.lead(food, strings, locale)),
             "LogText.foodCalories" to listOf(LogText.foodCalories(food, strings, locale)),
             "LogText.spokenCalories" to listOf(LogText.spokenCalories(food, strings, locale)),
             "ReceiptText.line" to
@@ -75,6 +77,7 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.COPIED, toDays = 12, kcal = 1410),
                     deleted.copy(kind = MacroReceipts.MEAL_SAVED, name = "Lunch"),
                 ).map { ReceiptText.line(it, strings, locale, moments) },
+            "ReceiptText.undoDeleting" to listOf(ReceiptText.undoDeleting(deleted, strings)),
             "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),
             "MacroTodayText.eyebrow" to
                 listOf(MacroTodayPlaces.PHASE, MacroTodayPlaces.ASSESSMENT).map {
@@ -91,13 +94,19 @@ class NumbersInTextTest {
             "MacroTodayText.proteinNote" to listOf(MacroTodayText.proteinNote(1180, strings)),
             "MacroOnboardingText.daysAWeek" to listOf(MacroOnboardingText.daysAWeek(4, strings)),
             "MacroOnboardingText.heightRefused" to listOf(MacroOnboardingText.heightRefused("cm", 50, 300, strings)),
-            "MacroOnboardingText.split" to listOf(MacroOnboardingText.split(OnboardingFixtures.START, strings, locale)),
+            "MacroOnboardingText.split" to
+                listOf(
+                    MacroOnboardingText.split(OnboardingFixtures.START, strings, locale),
+                    MacroOnboardingText.split(31, 41, 28, strings, locale),
+                ),
             "MacroOnboardingText.estimate" to listOf(MacroOnboardingText.estimate(21, strings).second),
             "MacroOnboardingText.percent" to listOf(MacroOnboardingText.percent(22, locale)),
             "MacroNumbers.whole" to listOf(MacroNumbers.whole(2670, locale)),
+            "MacroNumbers.amount" to listOf(2150.0, 3.2, 0.45).map { MacroNumbers.amount(it, locale) },
             "MacroNumbers.marked" to
                 listOf(MacroNumbers.marked("1200.5", locale), MacroNumbers.marked("1200", locale, grouped = true)),
-        ) + plansWords() + todaysWords() + composersWords() + loggersWords()
+        ) + plansWords() + todaysWords() + composersWords() + loggersWords() + mealsWords() + targetsWords() +
+            lifeWords() + progressWords() + nutrientsWords()
     }
 
     /** Plan's, by the same rule: its days and months are in the text's language, and so are their digits. */
@@ -202,17 +211,152 @@ class NumbersInTextTest {
         )
     }
 
+    /** What's said of foods picked out and of saved meals: a count is written as the phone's numbers are, and a plural by its text. */
+    private fun mealsWords(): Map<String, List<Any?>> {
+        val clock = LoggerClock(time = { "9:00" }, date = { "$it" }, weekday = { "Sat" })
+        val picked = MacroSelection((1..12).map { "$it" }.toSet())
+        val soFar = checkNotNull(MealFixtures.SO_FAR.meal).copy(name = null)
+        val saved = checkNotNull(MealFixtures.SAVED.meal).copy(kcal = 1280)
+        val whole = saved.copy(kept = saved.foods.size, time = LoggerFixtures.SUGGESTED.time)
+        return mapOf(
+            "SelectionText.spokenClear" to listOf(SelectionText.spokenClear(picked, strings, locale)),
+            "SelectionText.datesEyebrow" to listOf(SelectionText.datesEyebrow(picked, strings, locale)),
+            "SelectionText.datesDone" to listOf(SelectionText.datesDone(12, strings)),
+            "MealText.title" to listOf(MealText.title(soFar, strings, locale, clock)),
+            "MealText.log" to listOf(saved, whole).map { MealText.log(it, strings, locale, clock) },
+            "MealText.nameNote" to listOf(MealText.nameNote(12, strings)),
+        )
+    }
+
     /** What waits on Today, the weight and the day's mark. A weight comes as Swift wrote it. */
     private fun todaysWords(): Map<String, List<Any?>> {
         val more = WeightFixtures.MORE
         val fits = more.upNext[1].copy(kcal = 1225, leaves = 1035, onTarget = false)
+        val iodine = MacroOverLimit("iodine", "Iodine", source = null, upper = MacroQuantity(1100.5, "µg"))
+        val past = WeightFixtures.OVER_LIMIT.upNext[0].copy(overLimit = iodine)
         val tile = more.weight!!
         return mapOf(
             "TodayMoreText.words" to
-                listOf(fits, more.upNext[3]).map { TodayMoreText.words(it, strings, locale, textLocale("en", phone)) },
+                listOf(
+                    fits,
+                    more.upNext[3],
+                    past,
+                ).map { TodayMoreText.words(it, strings, locale, textLocale("en", phone)) },
             "TodayMoreText.last" to listOf(TodayMoreText.last(tile, strings, locale) { "yesterday" }),
             "TodayMoreText.pace" to listOf(TodayMoreText.pace(tile, strings, locale)),
             "TodayMoreText.weight" to listOf(TodayMoreText.weight(tile.weight!!, strings, locale)),
+        )
+    }
+
+    /** The finish line's: a waist by the phone's mark. */
+    private fun lifeWords(): Map<String, List<Any?>> {
+        val line = MacroFinishLine(waist = "33.25", unit = MacroLengths.INCHES, isDefault = false, standard = "32.75")
+        return mapOf(
+            "LifeText.finishLine" to listOf(LifeText.finishLine(line, strings, locale)),
+            "LifeText.note" to listOf(LifeText.note(line, strings, locale)),
+            "LifeText.useDefault" to listOf(LifeText.useDefault(line, strings, locale)),
+        )
+    }
+
+    /** Progress's and Your shape's. */
+    private fun progressWords(): Map<String, List<Any?>> {
+        val words = textLocale("en", phone)
+        val days = DayPatterns("d MMM", "EEE d MMM")
+        val cut = ProgressFixtures.CUT
+        val weight = cut.weight!!
+        val calories = cut.calories!!
+        val discipline = cut.discipline!!
+        val shape = ProgressFixtures.SHAPE
+        val up = shape.rows[0].change!!
+        return mapOf(
+            "ProgressText.eyebrow" to
+                listOf(cut, ProgressFixtures.ASSESSMENT).map { ProgressText.eyebrow(it.place, strings) },
+            "ProgressText.weekly" to listOf(ProgressText.weekly(weight.weekly!!, strings, locale)),
+            "PlanText.weekly" to listOf(PlanText.weekly(weight.weekly, locale)),
+            "ProgressText.sentence" to
+                listOf(cut, ProgressFixtures.OWN)
+                    .map { ProgressText.sentence(it.weight!!.sentence!!, strings, days, words, locale) },
+            "ProgressText.misreads" to listOf(1, 12).map { ProgressText.misreads(it, strings) },
+            "ProgressText.range" to MacroRange.entries.map { ProgressText.range(it, strings) },
+            "ProgressText.chart" to listOf(ProgressText.chart(cut, strings, locale)),
+            "ProgressText.calories" to
+                listOf(cut, ProgressFixtures.ASSESSMENT)
+                    .map { ProgressText.calories(it.calories!!, strings, days, words) },
+            "ProgressText.bars" to listOf(ProgressText.bars(calories, strings)),
+            "ProgressText.maintenance" to listOf(ProgressText.maintenance(calories, strings, locale)),
+            "ProgressText.target" to listOf(ProgressText.target(calories, strings, locale)),
+            "ProgressText.discipline" to listOf(ProgressText.discipline(discipline, strings, locale)),
+            "ProgressText.logged" to listOf(ProgressText.logged(discipline, strings)),
+            "ShapeText.line" to listOf(ShapeText.line(cut.shape, strings)),
+            "ShapeText.rowSpoken" to listOf(ShapeText.rowSpoken(cut.shape, strings)),
+            "ShapeText.summary" to listOf(ShapeText.summary(shape, strings)),
+            "ShapeText.score" to listOf(ShapeText.score(92, strings)),
+            "ShapeText.change" to listOf(ShapeText.change(up, strings)),
+            "ShapeText.changeSpoken" to listOf(ShapeText.changeSpoken(up, strings, words)),
+            "ShapeText.month" to listOf(ShapeText.month(up.since!!, strings, words)),
+        )
+    }
+
+    /** Progress's nutrients and food quality, and the week's food. */
+    private fun nutrientsWords(): Map<String, List<Any?>> {
+        val row =
+            NutrientFixtures.PAST_LIMIT.copy(
+                amount = MacroQuantity(2150.5, "mg"),
+                target = MacroQuantity(1300.0, "mg"),
+                listed = 72,
+            )
+        val quality = NutrientFixtures.QUALITY
+        val numbers = NutrientFixtures.LOW.numbers!!
+        val seeds = NutrientFixtures.SEEDS.copy(portion = MacroPortion("1.5", "oz"), adds = MacroQuantity(1560.0, "mg"))
+        val low = NutrientFixtures.LOW.copy(fix = NutrientFixtures.LOW.fix!!.copy(food = seeds))
+        return mapOf(
+            "NutrientText.share" to
+                listOf(
+                    NutrientText.share(
+                        MacroPortionNutrient("b12", "B12", MacroQuantity(60.0, "µg"), 2500),
+                        strings,
+                        locale,
+                    ),
+                ),
+            "NutrientText.quantity" to listOf(NutrientText.quantity(MacroQuantity(2150.5, "mg"), strings, locale)),
+            "NutrientText.amount" to listOf(NutrientText.amount(row, strings, locale)),
+            "NutrientText.target" to listOf(NutrientText.target(row, strings, locale)),
+            "NutrientText.spoken" to listOf(NutrientText.spoken(row, strings, locale)),
+            "NutrientText.pastLimit" to listOf(NutrientText.pastLimit(row, strings, locale)),
+            "NutrientText.notes" to listOf(NutrientText.notes(row, strings, locale)),
+            "NutrientText.all" to listOf(NutrientText.all(NutrientFixtures.READY, strings)),
+            "NutrientText.allSpoken" to listOf(NutrientText.allSpoken(NutrientFixtures.READY, strings)),
+            "NutrientText.daily" to listOf(NutrientText.daily(NutrientFixtures.READY, strings)),
+            "NutrientText.summary" to listOf(NutrientText.summary(NutrientFixtures.ALL, strings)),
+            "NutrientText.band" to listOf(NutrientText.band(MacroNutrientStatuses.LOW, strings).detail),
+            "NutrientText.lastDays" to listOf(NutrientText.lastDays(7, strings)),
+            "NutrientText.percent" to listOf(NutrientText.percent(22, strings)),
+            "NutrientText.group" to listOf(NutrientText.group(quality.groups[0], strings)),
+            "NutrientText.groups" to listOf(NutrientText.groups(quality, strings)),
+            "NutrientText.aim" to listOf(NutrientText.aim(20, strings)),
+            "NutrientText.mostFrom" to listOf(NutrientText.mostFrom(quality, strings)),
+            "NutrientText.known" to listOf(NutrientText.known(quality, strings)),
+            "NutrientText.fermentedDays" to listOf(NutrientText.fermentedDays(quality, strings)),
+            "WeekFoodText.detail" to listOf(WeekFoodText.detail(low, strings)),
+            "WeekFoodText.ultra" to
+                WeekFoodText.ultra(numbers.ultra!!, strings, locale).let { listOf(it.aim, it.value, it.spoken) },
+            "WeekFoodText.fermented" to
+                WeekFoodText.fermented(numbers, strings, locale).let { listOf(it.value, it.unit, it.spoken) },
+            "WeekFoodText.fiber" to
+                WeekFoodText.fiber(numbers.fiber!!, strings, locale).let { listOf(it.aim, it.value, it.spoken) },
+            "WeekFoodText.fix" to listOf(WeekFoodText.fix(low, strings, locale)?.caption),
+            "WeekFoodText.log" to listOf(WeekFoodText.log(seeds, strings, locale)),
+        )
+    }
+
+    /** The targets sheet's: calories by the phone's marks. */
+    private fun targetsWords(): Map<String, List<Any?>> {
+        val sheet = TargetsFixtures.OPENED
+        return mapOf(
+            "TargetsText.note" to listOf(TargetsText.note(sheet, strings, locale)),
+            "TargetsText.difference" to listOf(-1150, 1150).map { TargetsText.difference(it, strings, locale) },
+            "TargetsText.spoken" to sheet.fields.drop(1).map { TargetsText.spoken(it, strings, locale) },
+            "TargetsText.now" to sheet.fields.map { TargetsText.now(it, strings, locale) },
         )
     }
 
@@ -240,12 +384,36 @@ class NumbersInTextTest {
             "ChooserText.detail",
             "TodayMoreText.dayStateTitle",
             "TodayMoreText.failed",
+            "TodayMoreText.refused",
             "ComposerText.tiles",
             "LoggerText.eatenAt",
             "LoggerText.whichDay",
             "LoggerText.addTo",
             "LoggerText.title",
             "LoggerText.mealsFoods",
+            "SelectionText.intent",
+            "SelectionText.here",
+            "SelectionText.datesTitle",
+            "TargetsText.reference",
+            "TargetsText.about",
+            "TargetsText.back",
+            "TargetsText.step",
+            "TargetsText.inASentence",
+            "TargetsText.label",
+            "LifeText.whose",
+            "LifeText.field",
+            "LifeText.until",
+            "LifeText.eyebrow",
+            "LifeText.purpose",
+            "ProgressText.aWeek",
+            "ProgressText.rangeSpoken",
+            "ProgressText.rangeName",
+            "ProgressText.stillShows",
+            "ProgressText.band",
+            "ShapeText.app",
+            "ShapeText.appSpoken",
+            "ShapeText.says",
+            "NutrientText.fermentedFrom",
         )
 
     private fun refused(): MacroProblem {
@@ -298,6 +466,9 @@ class NumbersInTextTest {
                 NextWeekWords::class.java,
                 TrendWords::class.java,
                 UpNextWords::class.java,
+                NutrientBandWords::class.java,
+                WeekNumberWords::class.java,
+                WeekFixWords::class.java,
             )
         val functions =
             listOf(
@@ -312,6 +483,14 @@ class NumbersInTextTest {
                 TodayMoreText,
                 ComposerText,
                 LoggerText,
+                SelectionText,
+                MealText,
+                TargetsText,
+                LifeText,
+                ProgressText,
+                ShapeText,
+                NutrientText,
+                WeekFoodText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods

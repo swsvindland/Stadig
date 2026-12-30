@@ -114,8 +114,16 @@ struct LogHoursTests {
         #expect(LogHours.window(bed: 22 * 60) == 7...21)
     }
 
+    /// It's stored as minutes after midnight, so half past twelve at night is 30. Before noon is past midnight, as for caffeine and meals.
     @Test func aBedtimeAfterMidnightRunsToTheEndOfTheDay() {
-        #expect(LogHours.window(bed: 25 * 60) == 7...23)
+        for bed in [0, 1, 30, 2 * 60, 12 * 60 - 1, 25 * 60] {
+            #expect(LogHours.window(bed: bed) == 7...23, "\(bed)")
+            #expect(LogHours.window(first: 9, bed: bed) == 9...23, "\(bed)")
+            #expect(LogHours.window(last: 19, bed: bed) == 7...19, "\(bed)")
+        }
+        #expect(LogHours.window(bed: 12 * 60) == 7...11)
+        #expect(LogHours.window(first: 9, bed: 12 * 60) == 9...11)
+        #expect(LogHours.window(bed: 24 * 60 - 1) == 7...23)
     }
 
     @Test func thePersonsOwnHoursWinOverBedtime() {

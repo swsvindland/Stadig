@@ -17,7 +17,9 @@ let package = Package(
             linkerSettings: [.linkedLibrary("sqlite3", .when(platforms: [.macOS, .iOS, .watchOS, .visionOS]))]),
         .testTarget(
             name: "FoodDatabaseTests",
-            dependencies: ["FoodDatabase", .product(name: "CSQLite", package: "SystemRecords", condition: .when(platforms: [.android, .linux]))]),
+            dependencies: ["FoodDatabase", .product(name: "CSQLite", package: "SystemRecords", condition: .when(platforms: [.android, .linux]))],
+            // The made-up labels the scan's tests read, and that Android draws for its own reader.
+            resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
 )

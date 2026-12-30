@@ -31,9 +31,13 @@ data class MacroPlanScreen(
     val targets: MacroTargetsCard?,
     val year: MacroYear?,
     val nextCheckIn: MacroNextCheckIn?,
+    /** The waist cuts run to, with Leaner among the goals and a tape to tell how far it is. */
+    val finishLine: MacroFinishLine?,
     val assessment: MacroAssessment?,
     val maintenance: MacroMaintenance?,
     val recommendation: MacroOffer?,
+    /** The life modes that run or are ahead, with a plan and without. Null before setup. */
+    val life: List<MacroLifeRow>?,
 )
 
 /** What the line over the page's title says. */

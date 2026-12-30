@@ -175,7 +175,7 @@ extension MacroCoreSuites {
             app.beforeSave = { saved.append("\($0)") }
             // The first thing asked of a new handle: a sheet Android restored, whose offer nobody knows.
             #expect(try HandPlan.start(app, UUID().uuidString, "maintenance").result == "saved")
-            #expect(saved == ["CheckIn", "PhasePlan", "CheckIn", "MacroSettings"])
+            #expect(saved == ["CheckIn", "ScoreDayRecord", "PhasePlan", "CheckIn", "MacroSettings"], "the day's scores with the first analysis")
             let stored = try PlanStored(app)
             #expect(stored.plans.count == 1 && stored.plans.first?.id != finished.id)
             #expect(stored.checkIns(on: Self.monday).map(\.madeFor) == [stored.plans.first?.phases.first.map(PhaseStamp.init)])

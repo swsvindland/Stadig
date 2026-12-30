@@ -80,6 +80,19 @@ class MacroContractTest {
     }
 
     @Test
+    fun aFoodsNumbersAndItsStarMatch() {
+        assertMatches("macro-food-editor-request.json", OwnFoodsFixtures.REQUEST)
+        assertMatches("macro-food-editor.json", OwnFoodsFixtures.TYPED)
+        assertMatches("macro-food-editor-own.json", OwnFoodsFixtures.OWN)
+        assertMatches("macro-food-editor-gone.json", MacroFoodEditorScreen(null))
+        assertMatches("macro-food-save.json", OwnFoodsFixtures.SAVE)
+        assertMatches("macro-food-saved.json", OwnFoodsFixtures.SAVED)
+        assertMatches("macro-food-saved-late.json", OwnFoodsFixtures.LATE)
+        assertMatches("macro-favorite-change.json", OwnFoodsFixtures.STAR)
+        assertMatches("macro-favorite.json", OwnFoodsFixtures.STARRED)
+    }
+
+    @Test
     fun aQuickAddMatches() {
         assertMatches("macro-quick-add.json", AmountFixtures.LUNCH)
         assertMatches("macro-quick-add-screen.json", AmountFixtures.LUNCH_READ)
@@ -128,11 +141,16 @@ class MacroContractTest {
     fun todaysRestMatches() {
         assertMatches("macro-today-more-request.json", WeightFixtures.PUT_AWAY)
         assertMatches("macro-today-more.json", WeightFixtures.MORE)
+        assertMatches("macro-today-more-over-limit.json", WeightFixtures.OVER_LIMIT)
         assertMatches("macro-fits-request.json", WeightFixtures.FITS)
         assertMatches("macro-day-state-request.json", WeightFixtures.PARTIAL)
         // Away, on a day with nothing in it.
-        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null)
-        assertEquals(nothing, BridgeJson.decodeFromString("""{"revision":1,"upNext":[]}"""))
+        val nobody = MacroShapeRow(axes = emptyList(), known = emptyList())
+        val nothing = MacroTodayMore(revision = 1, upNext = emptyList(), weight = null, dayState = null, shape = nobody)
+        assertEquals(
+            nothing,
+            BridgeJson.decodeFromString("""{"revision":1,"shape":{"axes":[],"known":[]},"upNext":[]}"""),
+        )
     }
 
     @Test
@@ -140,6 +158,35 @@ class MacroContractTest {
         assertMatches("macro-weigh-in-request.json", WeightFixtures.STEP)
         assertMatches("macro-weigh-in-screen.json", WeightFixtures.SHEET)
         assertMatches("macro-weigh-in-save.json", WeightFixtures.SAVE)
+    }
+
+    @Test
+    fun theTargetsMatch() {
+        assertMatches("macro-targets-request.json", TargetsFixtures.TYPING)
+        assertMatches("macro-targets.json", TargetsFixtures.TYPED)
+        assertMatches("macro-targets-refused.json", TargetsFixtures.REFUSED)
+        assertMatches("macro-targets-setup.json", TargetsFixtures.SETUP)
+        assertMatches("macro-targets-save.json", TargetsFixtures.SAVE)
+        assertMatches(
+            "macro-onboarding-finish.json",
+            MacroOnboardingFinish(OnboardingFixtures.ANSWERS, TargetsFixtures.COACH),
+        )
+    }
+
+    @Test
+    fun theFinishLineMatches() {
+        assertMatches("macro-finish-line.json", LifeFixtures.LINE)
+        assertMatches("macro-finish-line-refused.json", LifeFixtures.REFUSED)
+        assertMatches("macro-finish-line-request.json", LifeFixtures.TYPED)
+        assertMatches("macro-finish-line-save.json", LifeFixtures.SET)
+    }
+
+    @Test
+    fun theLifeModesMatch() {
+        assertMatches("macro-life-new.json", MacroLifeAnswer(LifeFixtures.VACATION))
+        assertMatches("macro-life-ill.json", MacroLifeAnswer(LifeFixtures.ILL))
+        assertMatches("macro-life-request.json", LifeFixtures.MOVED)
+        assertMatches("macro-life-save.json", LifeFixtures.ENDED)
     }
 
     /**
@@ -183,6 +230,28 @@ class MacroContractTest {
         assertEquals(tiles.toSet(), names(MacroWeightTiles::class.java))
         val weighIns = BridgeJson.decodeFromString<List<String>>(resource("macro-weigh-in-kinds.json"))
         assertEquals(weighIns.toSet(), names(MacroWeighIns::class.java))
+        val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
+        assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
+        val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
+        assertEquals(foodFields.toSet(), names(MacroFoodFields::class.java))
+        val settings = BridgeJson.decodeFromString<List<String>>(resource("macro-setting-names.json"))
+        assertEquals(settings.toSet(), names(MacroSettingNames::class.java))
+        val edits = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-edits.json"))
+        assertEquals(edits.toSet(), names(MacroTargetsEdits::class.java))
+        val fields = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-fields.json"))
+        assertEquals(fields.toSet(), names(MacroTargetFields::class.java))
+        val sources = BridgeJson.decodeFromString<List<String>>(resource("macro-targets-sources.json"))
+        assertEquals(sources.toSet(), names(MacroTargetSources::class.java))
+        val lengths = BridgeJson.decodeFromString<List<String>>(resource("macro-length-units.json"))
+        assertEquals(lengths.toSet(), names(MacroLengths::class.java))
+        val choices = BridgeJson.decodeFromString<List<String>>(resource("macro-life-choices.json"))
+        assertEquals(choices.toSet(), names(MacroLifeChoices::class.java))
+        val lives = BridgeJson.decodeFromString<List<String>>(resource("macro-life-kinds.json"))
+        assertEquals(lives.toSet(), names(MacroLifeKinds::class.java))
+        val saves = BridgeJson.decodeFromString<List<String>>(resource("macro-life-saves.json"))
+        assertEquals(saves.toSet(), names(MacroLifeSaves::class.java))
+        val dates = BridgeJson.decodeFromString<List<String>>(resource("macro-life-dates.json"))
+        assertEquals(dates.toSet(), names(MacroLifeDates::class.java))
     }
 
     /** The values of an object's string constants. */
@@ -227,6 +296,129 @@ class MacroContractTest {
 
     @Test
     fun theCheckInsMatch() = assertMatches("macro-check-ins.json", PlanFixtures.CHECK_INS)
+
+    @Test
+    fun progressMatches() {
+        assertMatches("macro-progress-request.json", MacroProgressRequest(MacroRange.HALF.days))
+        assertMatches("macro-progress.json", ProgressFixtures.CUT)
+        assertMatches("macro-progress-assessment.json", ProgressFixtures.ASSESSMENT)
+        assertMatches("macro-progress-first-day.json", ProgressFixtures.FIRST_DAY)
+        assertMatches("macro-progress-own.json", ProgressFixtures.OWN)
+    }
+
+    @Test
+    fun yourShapeMatches() {
+        assertMatches("macro-shape.json", ProgressFixtures.SHAPE)
+        assertMatches("macro-shape-first-day.json", ProgressFixtures.SHAPE_FIRST_DAY)
+        assertMatches("macro-shape-whole.json", ProgressFixtures.SHAPE_WHOLE)
+    }
+
+    @Test
+    fun theSourcesMatch() = assertMatches("macro-sources.json", ProgressFixtures.SOURCES)
+
+    @Test
+    fun theSettingsMatch() {
+        assertMatches("macro-settings-screen.json", SettingsFixtures.CHANGED)
+        assertMatches("macro-setting-change.json", SettingsFixtures.CHANGE)
+    }
+
+    @Test
+    fun theFoodDataMatches() {
+        assertMatches("macro-food-data.json", SettingsFixtures.FOOD_DATA)
+        assertMatches("macro-food-data-none.json", MacroFoodData(sources = emptyList(), packagedFoods = false))
+    }
+
+    @Test
+    fun theBackupsMatch() {
+        assertMatches("macro-backup-made.json", DataFixtures.MADE)
+        assertMatches("macro-restore-answer.json", DataFixtures.RESTORED)
+        assertMatches("macro-restore-refused.json", DataFixtures.REFUSED)
+        assertMatches("macro-restore-unread.json", DataFixtures.UNREAD)
+        assertMatches("macro-csv-made.json", DataFixtures.CSV)
+    }
+
+    @Test
+    fun nutrientsMatch() = assertMatches("macro-nutrients.json", NutrientFixtures.ALL)
+
+    @Test
+    fun theWeeksFoodMatches() {
+        val away = NutrientFixtures.AWAY
+        assertMatches("macro-week-food-request.json", MacroWeekFoodRequest(away, search = true))
+        assertMatches("macro-week-food.json", NutrientFixtures.LOW)
+        assertMatches("macro-week-food-finding.json", NutrientFixtures.FINDING)
+        assertMatches("macro-week-food-swap.json", NutrientFixtures.SWAP)
+        assertMatches(
+            "macro-fix-request.json",
+            MacroFixRequest("0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21", NutrientFixtures.SEEDS.id),
+        )
+        assertMatches("macro-put-away-request.json", MacroPutAwayRequest("magnesium", away))
+        assertMatches("macro-put-away.json", MacroPutAwayList(away + MacroPutAway("magnesium", 1_797_512_400_000)))
+    }
+
+    /** Every name Swift can send in Progress's and Your shape's, by the constants words are picked by. */
+    @Test
+    fun progressNamesMatch() =
+        assertMatches(
+            "macro-progress-names.json",
+            mapOf(
+                "apps" to listOf(MacroStatApps.MACRO, MacroStatApps.LIFT),
+                "began" to listOf(MacroBegan.TODAY, MacroBegan.YESTERDAY, MacroBegan.WEEKDAY, MacroBegan.DATE),
+                "periods" to listOf(MacroPeriods.THIS_MONTH, MacroPeriods.SINCE),
+                "places" to
+                    listOf(MacroProgressPlaces.PHASE, MacroProgressPlaces.ASSESSMENT, MacroProgressPlaces.TREND),
+                "ranges" to MacroRange.entries.map { it.days.toString() },
+                "sentences" to
+                    listOf(
+                        MacroPaceSentences.OWN_HOLDING_SO_FAR,
+                        MacroPaceSentences.OWN_HOLDING,
+                        MacroPaceSentences.OWN_DRIFTING,
+                        MacroPaceSentences.OWN_SO_FAR,
+                        MacroPaceSentences.OWN_ON_PACE,
+                        MacroPaceSentences.OWN_FASTER,
+                        MacroPaceSentences.OWN_SLOWER,
+                        MacroPaceSentences.OWN_OFF_COURSE,
+                        MacroPaceSentences.SWINGS,
+                        MacroPaceSentences.HOLDING,
+                        MacroPaceSentences.DRIFTING,
+                        MacroPaceSentences.ON_PACE,
+                        MacroPaceSentences.FASTER,
+                        MacroPaceSentences.SLOWER,
+                        MacroPaceSentences.OFF_COURSE,
+                    ),
+                "stats" to ProgressFixtures.SHAPE.axes.map { it.stat },
+                "standings" to
+                    listOf(
+                        MacroStandings.LOW,
+                        MacroStandings.OVER_LIMIT,
+                        MacroStandings.OVER,
+                        MacroStandings.FINE,
+                        MacroStandings.UNKNOWN,
+                    ),
+                "nutrients" to
+                    listOf(
+                        MacroNutrientStatuses.LOW,
+                        MacroNutrientStatuses.HIGH,
+                        MacroNutrientStatuses.OK,
+                        MacroNutrientStatuses.UNKNOWN,
+                    ),
+                "qualities" to
+                    listOf(
+                        MacroQualityStatuses.GOOD,
+                        MacroQualityStatuses.FAIR,
+                        MacroQualityStatuses.OFF,
+                        MacroQualityStatuses.UNKNOWN,
+                    ),
+                "groups" to
+                    listOf(
+                        MacroFoodGroups.WHOLE,
+                        MacroFoodGroups.CULINARY,
+                        MacroFoodGroups.PROCESSED,
+                        MacroFoodGroups.ULTRA_PROCESSED,
+                    ),
+                "fixes" to
+                    listOf(MacroWeekFixes.LOW, MacroWeekFixes.HIGH, MacroWeekFixes.ULTRA, MacroWeekFixes.FERMENTED),
+            ),
+        )
 
     /** Every name Swift can send in Plan's answers, by the constants words and colours are picked by. */
     @Test
@@ -305,6 +497,7 @@ class MacroContractTest {
                 emptyYesterday = false,
                 noMeals = true,
                 upcoming = true,
+                ownFoods = true,
                 checkIn = false,
                 managedCut = false,
                 cutDecision = false,
@@ -485,6 +678,15 @@ class MacroContractTest {
                 "macro-amount-screen.json" to typeOf<MacroAmountScreen>(),
                 "macro-amount-screen-times.json" to typeOf<MacroAmountScreen>(),
                 "macro-amount-save.json" to typeOf<MacroAmountSave>(),
+                "macro-food-editor-request.json" to typeOf<MacroFoodEditorRequest>(),
+                "macro-food-editor.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-editor-own.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-editor-gone.json" to typeOf<MacroFoodEditorScreen>(),
+                "macro-food-save.json" to typeOf<MacroFoodSave>(),
+                "macro-food-saved.json" to typeOf<MacroFoodSaved>(),
+                "macro-food-saved-late.json" to typeOf<MacroFoodSaved>(),
+                "macro-favorite-change.json" to typeOf<MacroFavoriteChange>(),
+                "macro-favorite.json" to typeOf<MacroFavorite>(),
                 "macro-quick-add.json" to typeOf<MacroQuickAdd>(),
                 "macro-quick-add-screen.json" to typeOf<MacroQuickAddScreen>(),
                 "macro-quick-add-save.json" to typeOf<MacroQuickAddSave>(),
@@ -502,11 +704,47 @@ class MacroContractTest {
                 "macro-meal-change.json" to typeOf<MacroMealChange>(),
                 "macro-today-more-request.json" to typeOf<MacroTodayMoreRequest>(),
                 "macro-today-more.json" to typeOf<MacroTodayMore>(),
+                "macro-today-more-over-limit.json" to typeOf<MacroTodayMore>(),
                 "macro-fits-request.json" to typeOf<MacroFitsRequest>(),
                 "macro-day-state-request.json" to typeOf<MacroDayStateRequest>(),
                 "macro-weigh-in-request.json" to typeOf<MacroWeighInRequest>(),
                 "macro-weigh-in-screen.json" to typeOf<MacroWeighInScreen>(),
                 "macro-weigh-in-save.json" to typeOf<MacroWeighInSave>(),
+                "macro-targets-request.json" to typeOf<MacroTargetsRequest>(),
+                "macro-targets.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-refused.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-setup.json" to typeOf<MacroTargetsScreen>(),
+                "macro-targets-save.json" to typeOf<MacroTargetsSave>(),
+                "macro-finish-line.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-refused.json" to typeOf<MacroFinishLineScreen>(),
+                "macro-finish-line-request.json" to typeOf<MacroFinishLineRequest>(),
+                "macro-finish-line-save.json" to typeOf<MacroFinishLineSave>(),
+                "macro-life-new.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-ill.json" to typeOf<MacroLifeAnswer>(),
+                "macro-life-request.json" to typeOf<MacroLifeRequest>(),
+                "macro-life-save.json" to typeOf<MacroLifeSave>(),
+                "macro-onboarding-finish.json" to typeOf<MacroOnboardingFinish>(),
+                "macro-progress-request.json" to typeOf<MacroProgressRequest>(),
+                "macro-progress.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-assessment.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-first-day.json" to typeOf<MacroProgressScreen>(),
+                "macro-progress-own.json" to typeOf<MacroProgressScreen>(),
+                "macro-shape.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-first-day.json" to typeOf<MacroShapeScreen>(),
+                "macro-shape-whole.json" to typeOf<MacroShapeScreen>(),
+                "macro-nutrients.json" to typeOf<MacroNutrientsScreen>(),
+                "macro-week-food-request.json" to typeOf<MacroWeekFoodRequest>(),
+                "macro-week-food.json" to typeOf<MacroWeekFood>(),
+                "macro-week-food-finding.json" to typeOf<MacroWeekFood>(),
+                "macro-week-food-swap.json" to typeOf<MacroWeekFood>(),
+                "macro-fix-request.json" to typeOf<MacroFixRequest>(),
+                "macro-put-away-request.json" to typeOf<MacroPutAwayRequest>(),
+                "macro-put-away.json" to typeOf<MacroPutAwayList>(),
+                "macro-sources.json" to typeOf<SourcesView>(),
+                "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
+                "macro-setting-change.json" to typeOf<MacroSettingChange>(),
+                "macro-food-data.json" to typeOf<MacroFoodData>(),
+                "macro-food-data-none.json" to typeOf<MacroFoodData>(),
             )
     }
 }

@@ -217,6 +217,12 @@ internal class MacroStarts {
         checks -= request.action
     }
 
+    /** There's nobody left to start any of them. */
+    fun forget() {
+        actions.clear()
+        checks.clear()
+    }
+
     /** What the start under [action] is of, for as long as it has no answer. */
     fun of(action: String): MacroStartOf? = actions.entries.find { it.value == action }?.key
 
@@ -318,5 +324,5 @@ internal val BridgeResult<MacroPlanResult>.isIn: Boolean
         return result == MacroPlanResults.SAVED || result == MacroPlanResults.NOTHING
     }
 
-private fun MacroPlanResult.refusal(): MacroPlanResult? =
+internal fun MacroPlanResult.refusal(): MacroPlanResult? =
     takeIf { result == MacroPlanResults.CHANGED || result == MacroPlanResults.NOT_SAVED }

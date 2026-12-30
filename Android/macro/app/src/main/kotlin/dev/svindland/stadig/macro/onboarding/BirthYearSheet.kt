@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.SheetContent
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
@@ -69,7 +69,7 @@ internal fun BirthYearSheet(
                 modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp).semantics { heading() },
                 style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.text.resolve()),
             )
-            LazyColumn(
+            PageList(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)

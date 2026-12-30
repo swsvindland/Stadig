@@ -72,6 +72,8 @@ struct LabelTests {
         // A footer limit on the next line is not this food's sodium.
         let footer = try #require(NutritionLabel.parse(lines: ["Calories 250", "Total Fat 12g", "Protein 5g", "Sodium", "Less than 2,400mg"]))
         #expect(footer.missing.contains("sodium"))
+        let own = try #require(NutritionLabel.parse(lines: ["Calories 250", "Total Fat 12g", "Protein 5g", "Sodium", "Menos de 5mg"]))
+        #expect(own.nutrients.sodium == 2.5)
         #expect(NutritionLabel.parse(lines: ["SANDWICH BREAD", "Ingredients: Wheat Flour, Water, Sugar"]) == nil)
     }
 
@@ -209,6 +211,225 @@ struct LabelTests {
         let small = NutritionLabel.read(boxes([("Sodium less than 5mg", 0.03, 0.1), ("Protein 0,125g", 0.03, 0.2)]))
         #expect(small.amounts["sodium"] == 2.5, "a real small amount is still read")
         #expect(small.amounts["protein"] == 0.125, "a leading zero means a decimal comma")
+    }
+
+    /// "37,5 g" was a serving of 5 g, which made 150 kcal a bar into 3,000 for 100 g.
+    @Test("a label with decimal commas reads as the one with points does")
+    func decimalCommas() throws {
+        let label = { (mark: String) in
+            [
+                "Nutrition Facts", "Serving Size 1 bar (37\(mark)5 g)", "Calories 150", "Total Fat 5\(mark)5 g",
+                "Saturated Fat less than 0\(mark)5 g",
+                "Sodium 0\(mark)125 g", "Total Carbohydrate 19\(mark)25 g", "Includes 2\(mark)5 g Added Sugars", "Protein", "6\(mark)75g",
+            ]
+        }
+        let reading = try #require(NutritionLabel.parse(lines: label(",")))
+        #expect(reading == NutritionLabel.parse(lines: label(".")))
+        #expect(reading.servingLabel == "1 bar" && reading.servingGrams == 37.5 && reading.warnings.isEmpty)
+        #expect(reading.nutrients == Nutrients(kcal: 150, protein: 6.75, carbs: 19.25, fat: 5.5, saturatedFat: 0.25, sodium: 125))
+        #expect(reading.food(name: "Bar", brand: nil, barcode: nil).nutrients.kcal == 400)
+    }
+
+    struct Serving: Sendable, CustomTestStringConvertible {
+        var printed: String
+        var amount: Double
+        var unit: String
+        var label: String
+        var testDescription: String { printed }
+    }
+
+    static let servings = [
+        Serving(printed: "1 bar 37,5 g", amount: 37.5, unit: "g", label: "1 bar"),
+        Serving(printed: "2,5g", amount: 2.5, unit: "g", label: ""),
+        Serving(printed: "0,125 g", amount: 0.125, unit: "g", label: ""),
+        Serving(printed: "1,5 cups (37,5 g)", amount: 37.5, unit: "g", label: "1,5 cups"),
+        Serving(printed: "0,5 oz", amount: 14.2, unit: "g", label: "0,5 oz"),
+        Serving(printed: "2,5 fl oz", amount: 73.9, unit: "ml", label: "2,5 fl oz"),
+        // Three digits after the comma are thousands. The last of these could be a gram and a quarter, which nothing on it says.
+        Serving(printed: "1 bottle 1,000 ml", amount: 1000, unit: "ml", label: "1 bottle"),
+        Serving(printed: "1,000 crackers (30 g)", amount: 30, unit: "g", label: "1,000 crackers"),
+        Serving(printed: "1 tub 1,250 g", amount: 1250, unit: "g", label: "1 tub"),
+        // A comma between two numbers, its space lost.
+        Serving(printed: "2/3 cup,55g", amount: 55, unit: "g", label: "2/3 cup"),
+        Serving(printed: "Pack of 3,1000 ml", amount: 1000, unit: "ml", label: "Pack of 3"),
+        Serving(printed: "Pack of 10,1000 ml", amount: 1000, unit: "ml", label: "Pack of 10"),
+        // Nothing before the mark is a zero.
+        Serving(printed: ".5 oz", amount: 14.2, unit: "g", label: ".5 oz"),
+        Serving(printed: ",5 cup (55 g)", amount: 55, unit: "g", label: ",5 cup"),
+        Serving(printed: "1 packet .5 g", amount: 0.5, unit: "g", label: "1 packet"),
+        // Most small servings are printed after a bracket, and the camera can take the zero there for an O.
+        Serving(printed: "1 packet (O.5g)", amount: 0.5, unit: "g", label: "1 packet"),
+        Serving(printed: "1/4 second spray (O,25 g)", amount: 0.25, unit: "g", label: "1/4 second spray"),
+        Serving(printed: "1 stick (O.5 oz)", amount: 14.2, unit: "g", label: "1 stick"),
+        // A space between thousands, where the three digits after it begin with a zero. Any others are two numbers.
+        Serving(printed: "1 bottle 1 000 ml", amount: 1000, unit: "ml", label: "1 bottle"),
+        Serving(printed: "1 tub 1 050 g", amount: 1050, unit: "g", label: "1 tub"),
+        Serving(printed: "5 10 or 20 g", amount: 20, unit: "g", label: "5 10 or"),
+        Serving(printed: "2 500 ml", amount: 500, unit: "ml", label: "2"),
+        Serving(printed: "2.5 050 ml", amount: 50, unit: "ml", label: "2.5"),
+    ]
+
+    @Test("what the commas, points and spaces of a serving mean", arguments: servings)
+    func servingCommas(_ serving: Serving) {
+        let read = NutritionLabel.read(boxes([("Serving Size \(serving.printed)", 0.03, 0.1)]))
+        #expect(read.servingAmount == serving.amount && read.servingUnit == serving.unit && read.servingLabel == serving.label)
+    }
+
+    /// A day's limit has two digits or a thousand after "less than"; an amount can have a comma there.
+    @Test func lessThanAnAmountWithAComma() {
+        let fat = { (text: String) in NutritionLabel.read(boxes([("Total Fat less than \(text)", 0.03, 0.1)])).amounts["fat"] }
+        #expect([fat("0,5 g"), fat("0.5 g"), fat("0,125 g"), fat("65g"), fat("65,5 g"), fat("1,000 g")] == [0.25, 0.25, 0.0625, nil, nil, nil])
+        // Only the words that end a box go with the next one's number.
+        for (fiber, grams) in [("1g", 0.5), ("0,5 g", 0.25)] {
+            let row = boxes([("Dietary Fiber less than \(fiber) Sodium", 0.03, 0.1), ("160mg", 0.6, 0.1)])
+            #expect(NutritionLabel.read(row).amounts == ["fiber": grams, "sodium": 160], "\(fiber)")
+        }
+    }
+
+    /// ".5 g" was 5 g. The dots up to an amount aren't its point, nor is the one that ends the name.
+    @Test(
+        arguments: [
+            (["Total Fat .5 g"], 0.5), (["Total Fat ,5 g"], 0.5), (["Total Fat <.5g"], 0.25), (["Total Fat less than .5 g"], 0.25),
+            (["Total Fat (.5 g)"], 0.5), (["Total Fat ,25 g"], 0.25), (["Total Fat .125 g"], 0.125), (["Total Fat", ".5 g"], 0.5),
+            (["Total Fat", ",5 g"], 0.5), (["Total Fat", "<.5g"], 0.25),
+            (["Total Fat ....5 g"], 5), (["Total Fat . . .5 g"], 5), (["Total Fat. 5 g"], 5),
+        ] as [([String], Double)])
+    func nothingBeforeThePointIsAZero(row: [String], fat: Double) {
+        let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
+        #expect(read.amounts["fat"] == fat)
+    }
+
+    /// Three digits after a bare comma are a thousand's whose number was lost: "1,160mg", not 0.16 mg.
+    @Test func threeDigitsAfterABareCommaAreAThousands() {
+        #expect(NutritionLabel.read(boxes([("Sodium ,160mg", 0.03, 0.1)])).amounts["sodium"] == 160)
+        #expect(NutritionLabel.read(boxes([("Sodium", 0.03, 0.1), (",160mg", 0.6, 0.1)])).amounts["sodium"] == nil)
+        #expect(NutritionLabel.read(boxes([("Protein ,1255 g", 0.03, 0.1)])).amounts["protein"] == 0.1255, "only a decimal has four")
+    }
+
+    @Test func theHeadingsPointIsntTheMeasures() {
+        for row in ["Serving Size: .5 oz", "Serving Size .5 oz", "Serving Size. .5 oz", "Serving Size . .5 oz"] {
+            let read = NutritionLabel.read(boxes([(row, 0.03, 0.1)]))
+            #expect(read.servingAmount == 14.2 && read.servingLabel == ".5 oz", "\(row)")
+        }
+        for row in ["Serving Size.2/3 cup (55g)", "Serving Size . 2/3 cup (55g)"] {
+            #expect(NutritionLabel.read(boxes([(row, 0.03, 0.1)])).servingLabel == "2/3 cup", "\(row)")
+        }
+    }
+
+    @Test func aServingOfNothingIsNone() {
+        for nothing in ["1 spray 0 ml", "1 spray 0 g", "0 fl oz", "1 spray 0.0 ml"] {
+            let read = NutritionLabel.read(boxes([("Serving Size \(nothing)", 0.03, 0.1)]))
+            #expect(read.servingAmount == nil && read.servingUnit == nil, "\(nothing)")
+        }
+    }
+
+    /// A zero taken for an O, a space after the comma or a number cut short: it's still a day's limit, and not the food's own sodium.
+    @Test(arguments: [
+        ["Sodium Less than 2,40Omg"], ["Sodium Less than 2,4O0mg"], ["Sodium Less than 2, 400mg", "2,400mg"],
+        ["Sodium Less than 2,4OOmg", "2,400mg"], ["Sodium Less than 2,4", "2,400mg"], ["Sodium Less than 2,", "400mg"],
+        ["Sodium Less than 2", ",400mg"],
+        ["Saturated Fat Less than 2Og", "25g"],
+    ])
+    func aDaysLimitThatWasMisread(row: [String]) {
+        let read = NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) }))
+        #expect(read.amounts.isEmpty)
+    }
+
+    /// The footer's row for sodium, cut or worded in every way it's been seen, on a label whose own sodium wasn't read.
+    @Test(arguments: [
+        ["Sodium Less than", "2,400mg"], ["Sodium Less than", "2,400mg 2,400mg"], ["Sodium Less than 2", "400mg"], ["Total Fat Less than", "65g"],
+        ["Sodium Less than/Menos de", "2,400mg"], ["Sodium Max.", "2,400mg"], ["Sodium Less than/Menos de 2,400mg"],
+        ["Sodium / Sodio", "Less than / Menos de 2,400mg"], ["Sodium Menos de 2,400mg 2,400mg"], ["Sodium Moins de 2 400 mg"],
+        ["Sodium Moins de", "2 400 mg"], ["Sodium Not more than 2,400mg"], ["Sodium", "Max. 2,400mg"], ["Sodium Max: 2,400mg"],
+        ["Sodium Maximum 2,400mg"], ["Sodium Iess than 2,400mg"], ["Sodium Les than 2,400mg"], ["Sodium", "ess than 2,400mg"],
+        ["Sodium ess than", "2,400mg"], ["SodiumLess than", "2,400mg"], ["Total Fat Max", "12g"], ["Sodium Less than 2", ",400mg 2,400mg"],
+        // "Than" misread.
+        ["Sodium Less then 2,400mg"], ["Sodium Less thar 2,400mg"], ["Sodium Less tha 2,400mg"], ["Sodium Less tban 2,400mg"],
+        ["Total Fat Less han 65g"],
+        // A whole footer in one piece, whose other rows have no such words.
+        ["Calories: 2,000 2,500 Total Fat Less than 65g 80g"], ["Total Fat Less than 65g 80g Total Carbohydrate 300g 375g"],
+        ["Dietary Fiber 25g 30g Sodium Less than 2,400mg 2,400mg"], ["Dietary Fiber 25g Sodium Less than 2,400mg"],
+        ["Calories: 2,000 2,500 Less than 65g 80g"], ["Total Fat Less than 65g, Total Carbohydrate 300g (Sodium Less than 2,400mg)"],
+        // The limit's second column to the right, after a number or a % that gives no amount.
+        ["Sodium 160 Less than 2,400mg", "2,400mg"], ["Total Fat 12% Less than 65g", "80g"], ["Calories 1.5% max 2,000"],
+        ["Cholesterol 160 17% Max. 300mg", "300mg"], ["Sodium Less then 2,400mg", "2,400mg"], ["Sodium 17% Less han 2,400mg", "2,400mg"],
+        // A % is no amount, also where its 9 could be a "g".
+        ["Total Fat 19% Less than 65g"], ["Sodium", "19 % Less than 2,400mg"], ["Calories 17% Less than 2,000", "2,500"],
+    ])
+    func aDaysLimitHoweverItsCutOrWorded(row: [String]) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
+    }
+
+    /// Those words before an amount of the food's own: half of it after "less than", all of it after "max.", and an amount before the limit.
+    @Test(
+        arguments: [
+            (["Dietary Fiber Less than", "1g"], "fiber", 0.5), (["Dietary Fiber Less than 1", "g"], "fiber", 0.5),
+            (["Dietary Fiber Less than 1g"], "fiber", 0.5), (["Dietary Fiber", "Les than 1 g"], "fiber", 0.5),
+            (["Dietary Fiber Menos de 1 g"], "fiber", 0.5), (["Dietary Fiber Moins de", "1 g"], "fiber", 0.5),
+            (["Dietary Fiber Less than/Menos de 1 g"], "fiber", 0.5), (["Sodium", "Not more than 5mg"], "sodium", 5),
+            (["Sodium Max: 5mg"], "sodium", 5), (["Total Fat max 9g"], "fat", 9), (["Total Fat Max", ".5g"], "fat", 0.5),
+            (["Sodium <5mg"], "sodium", 2.5), (["Sodium 160mg"], "sodium", 160), (["Sodium", "160mg", "Less than 2,400mg"], "sodium", 160),
+            (["Includes less than/menos de 1g Added Sugars"], "addedSugar", 0.5), (["Includes max. 1g Added Sugars"], "addedSugar", 1),
+            (["Dietary Fiber Less than", "lg"], "fiber", 0.5), (["Dietary Fiber Less than", "O.5g"], "fiber", 0.25),
+            (["Dietary Fiber Less than", ".5g"], "fiber", 0.25), (["Dietary Fiber Less than", ",5 g"], "fiber", 0.25),
+            (["Dietary Fiber Less than 0", ".5g"], "fiber", 0.25),
+            (["Dietary Fiber 3g Less than 25g"], "fiber", 3), (["Dietary Fiber 3g 11% Menos de 25g 30g"], "fiber", 3),
+            (["Calories 140 max 12 fl oz"], "kcal", 140), (["Sodium", "160mg Less than 2,400mg"], "sodium", 160),
+            (["Total Fat 8g (10%) Menos de 65g"], "fat", 8), (["Total Fat 8g 10%* Menos de 65g", "80g"], "fat", 8),
+            (["Total Fat 8g <1% Menos de 65g"], "fat", 8), (["Sodium 160mg, max 2,400mg"], "sodium", 160),
+            (["Sodium 160mg (max 2,400mg)"], "sodium", 160), (["Calories 140 (max 12 fl oz)"], "kcal", 140),
+            (["Sodium", "160mg* (7%) – Max. 2,400mg", "2,400mg"], "sodium", 160),
+            // A "less" that is no limit.
+            (["Protein, boneless 4 oz", "20g"], "protein", 20), (["Flavorless 30g Protein", "24g"], "protein", 24),
+            (["Sodium (less 25%)", "140mg"], "sodium", 140), (["Reduced sodium, less salt 5", "140mg"], "sodium", 140),
+            (["Reduced sodium, less sugar 10", "140mg"], "sodium", 140),
+        ] as [([String], String, Double)])
+    func anAmountBesideThoseWords(row: [String], key: String, amount: Double) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.3 * Double($0), 0.1) })).amounts == [key: amount])
+    }
+
+    /// "Iron 29%" was 2 mg, its 9 taken for a "g", and "Calories 17%" 17. Older labels print vitamins and minerals that way.
+    @Test(arguments: [
+        ["Iron 29%"], ["Calcium 19%"], ["Total Fat 19%"], ["Calories 17%"], ["Calories 9%"], ["Calcium 109%"], ["Iron 29 %"], ["Iron 29%*"],
+        ["Calories 1.5%"], ["Calories 1,9 %"], ["Calcium 19% • Iron 29%"], ["Iron", "29%"], ["Calories", "17 %"], ["PROTEIN, g", "20%"],
+    ])
+    func aPercentageIsNoAmount(row: [String]) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts.isEmpty)
+    }
+
+    /// The amount beside one is read, and a 9 without one is still a "g".
+    @Test(
+        arguments: [
+            (["Total Fat 09"], "fat", 0), (["Total Fat 09 10%"], "fat", 0), (["Total Fat 89 19%"], "fat", 8), (["Total Fat 8g 10%"], "fat", 8),
+            (["Iron 8mg 45%"], "iron", 8), (["Iron 8mg", "29%"], "iron", 8), (["Iron", "8mg 29 %"], "iron", 8),
+            (["Calories 230 12%"], "kcal", 230), (["Calories 33% less", "90"], "kcal", 90), (["PROTEIN, g", "20"], "protein", 20),
+            // A % that was misread isn't known for one.
+            (["Iron 8mg 29 °/o"], "iron", 8), (["Iron 29 °/o"], "iron", 2),
+        ] as [([String], String, Double)])
+    func anAmountBesideAPercentage(row: [String], key: String, amount: Double) {
+        #expect(NutritionLabel.read(boxes(row.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts == [key: amount])
+    }
+
+    @Test func whatARowSaysBeforeALimit() {
+        #expect(NutritionLabel.beforeLimit("Dietary Fiber 3g Less than 25g") == "Dietary Fiber 3g ", "nothing of the limit")
+        #expect(NutritionLabel.beforeLimit("Sodium 160mg") == "Sodium 160mg" && NutritionLabel.beforeLimit("Sodium Less than 2,400mg") == nil)
+    }
+
+    @Test(arguments: [
+        "Calories from Fat 70", "Calories (Fat Cal 70)", "Calories per gram: Fat 9", "Total Fat lowered from 12g", "Protein % DV 10g",
+        "Protein Daily Value 50g", "Total Fat 65g on a 2,000 calorie diet", "Total Fat 65g for 2,000 calories a day",
+    ])
+    func aFootnoteIsNoAmount(row: String) {
+        #expect(NutritionLabel.read(boxes([(row, 0.03, 0.1)])).amounts.isEmpty)
+    }
+
+    /// Only a zero can have more than three digits after its comma, and the camera may have read that zero as an O.
+    @Test func aCommaAfterAZeroIsADecimalOne() {
+        func fat(_ text: String...) -> Double? {
+            NutritionLabel.read(boxes(text.enumerated().map { ($1, 0.03 + 0.5 * Double($0), 0.1) })).amounts["fat"]
+        }
+        #expect([fat("Total Fat 0,1255 g"), fat("Total Fat 0,0250 g"), fat("Total Fat 10,0250 g")] == [0.1255, 0.025, nil])
+        #expect([fat("Total Fat O,5 g"), fat("Total Fat O.5 g"), fat("Total Fat", "O,5 g"), fat("Total Fat 1O.5 g")] == [0.5, 0.5, 0.5, 10.5])
     }
 
     @Test("inconsistent values are flagged and a photo without a label is rejected")

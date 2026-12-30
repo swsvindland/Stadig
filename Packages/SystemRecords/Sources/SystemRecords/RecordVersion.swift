@@ -36,7 +36,8 @@ public struct RecordVersion: Sendable, Equatable {
         if mine != theirs { return mine < theirs }
         if deleted != other.deleted { return !deleted }
         if schemaVersion != other.schemaVersion { return schemaVersion < other.schemaVersion }
-        return payload.lexicographicallyPrecedes(other.payload)
+        // Asked first of every record of a backup that's restored again, where going over the bytes one by one takes the longest.
+        return payload != other.payload && payload.lexicographicallyPrecedes(other.payload)
     }
 }
 
@@ -53,6 +54,7 @@ public enum RecordCoding {
             throw SystemStoreError.newerRecordSchema(kind: T.kind, stored: schemaVersion, known: T.schemaVersion)
         }
         guard schemaVersion < T.schemaVersion else { return stamped(try decoder.decode(T.self, from: payload)) }
+        try JSONValue.refuseNestedTooDeep(payload)
         guard var json = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
             throw SystemStoreError.payloadNotAnObject(kind: T.kind)
         }
@@ -99,11 +101,8 @@ public struct RecordOrder: Sendable {
     /// Whether this record is listed ahead of `other`. Neither is only when both are the same record at the same moment.
     public func comesBefore(_ other: RecordOrder) -> Bool {
         if updatedAt != other.updatedAt { return updatedAt > other.updatedAt }
-        // The order of their text, which is their bytes' order: foods logged together share a moment, so
-        // a launch compares a good many.
-        return withUnsafeBytes(of: uuid.uuid) { a in
-            withUnsafeBytes(of: other.uuid.uuid) { b in b.lexicographicallyPrecedes(a) }
-        }
+        // Foods logged together share a moment, so a launch compares a good many.
+        return other.uuid.comes(before: uuid)
     }
 }
 

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,6 +46,7 @@ import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.PageFrame
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.RoundButton
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.Ruler
@@ -138,7 +138,7 @@ internal fun BodyContent(
         UndoPlace(Modifier.weight(1f)) {
             // Without an answer there's nothing to draw, and a page made again has its place to keep until there is.
             if (screen == null && !problem) return@UndoPlace
-            LazyColumn(
+            PageList(
                 Modifier
                     .fillMaxSize()
                     // Another row is under the finger once one goes, comes back or is read at last.

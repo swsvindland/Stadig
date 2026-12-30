@@ -58,6 +58,8 @@ sealed interface MacroRefusal
  */
 class MacroNews(
     val receipt: MacroReceipt,
+    /** The food that was deleted, by its id, or the first of those that were as they were asked for: the page's row, which has gone. */
+    val row: String? = null,
 )
 
 /** What a tap asks to have written, in the words the page has for it: all there is to say it by when it wasn't, as a rule. */
@@ -71,6 +73,7 @@ data class MacroTap(
 
 /**
  * [START] is a plan's, [CHANGE] what a card's button does to the plan or the week's check-in ([MacroPlanChanges]), and [ANSWER] an
- * answer to the week. They have no name, and may have stopped half way. So may [MARK], a day marked or its mark taken back.
+ * answer to the week. They have no name, and may have stopped half way. So may [MARK], a day marked or its mark taken back. [PUT_AWAY] is
+ * "Not now", which writes nothing to the store.
  */
-enum class MacroDoing { SAVE, DELETE, UNDO, START, CHANGE, ANSWER, MARK }
+enum class MacroDoing { SAVE, DELETE, UNDO, START, CHANGE, ANSWER, MARK, PUT_AWAY }

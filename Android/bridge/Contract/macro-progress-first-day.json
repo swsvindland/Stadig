@@ -1,0 +1,100 @@
+{
+  "analysis" : 1,
+  "calories" : {
+    "days" : [
+      {
+        "full" : false
+      }
+    ],
+    "full" : 0,
+    "maintenance" : 2670,
+    "maintenanceY" : 1,
+    "partial" : 0
+  },
+  "discipline" : {
+    "below" : false,
+    "mark" : 0.8,
+    "note" : "Nothing planned yet.",
+    "share" : 0
+  },
+  "nutrients" : {
+    "count" : 27,
+    "days" : 2,
+    "ready" : false,
+    "rows" : [
+
+    ]
+  },
+  "place" : {
+    "kind" : "assessment",
+    "n" : 1,
+    "of" : 21
+  },
+  "quality" : {
+    "aim" : 20,
+    "days" : 0,
+    "fermentedDays" : 0,
+    "fermentedFoods" : [
+
+    ],
+    "fermentedStatus" : "unknown",
+    "groups" : [
+
+    ],
+    "known" : 0,
+    "mostFrom" : [
+
+    ],
+    "partly" : true,
+    "ready" : false,
+    "trial" : false,
+    "ultraStatus" : "unknown"
+  },
+  "range" : 60,
+  "revision" : 2,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "stat" : "vitality"
+      },
+      {
+        "app" : "lift",
+        "label" : "Discipline",
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+
+    ]
+  },
+  "today" : "2026-12-14",
+  "weight" : {
+    "latest" : {
+      "text" : "82",
+      "unit" : "kg"
+    },
+    "misreads" : 0
+  }
+}

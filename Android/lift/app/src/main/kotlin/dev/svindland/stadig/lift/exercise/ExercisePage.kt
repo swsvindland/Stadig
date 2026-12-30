@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -52,6 +51,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -93,7 +93,7 @@ internal fun ExercisePage(
     val places = listOf(screen != null, state.problem, screen?.standing, screen?.standingFirst)
     // As Plan's column, it has the place it was left at back with its first answer.
     val answered = state.screen != null || state.problem != null
-    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val scrolls = if (answered) Modifier.pageScroll() else Modifier
     val bar: @Composable () -> Unit = {
         BackBar(if (closes) "library.close" else "library.back", onBack, closes) {
             screen?.action?.let { action -> Aside(action, model::setAside) }

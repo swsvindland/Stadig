@@ -137,7 +137,7 @@ suspend fun MacroAppModel.deleteFoods(
 ): BridgeResult<MacroReceipt> {
     val foods = request.copy(action = "")
     val tap = MacroTap(MacroDoing.DELETE, name)
-    return receipt(foods, tap) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+    return receipt(foods, tap, row = request.row) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
 }
 
 /** The same for the one food an open sheet is of, which is what it's [about]. The sheet says what goes wrong. */
@@ -145,7 +145,10 @@ internal suspend fun MacroAppModel.deleteFood(
     request: MacroFoodsRequest,
     about: Any,
 ): BridgeResult<MacroReceipt> =
-    receipt(about, tap = null) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+    receipt(about, tap = null, row = request.row) { nowMillis, zoneId -> deleteFoods(request, nowMillis, zoneId) }
+
+/** What stands for all of them ([MacroNews.row]). */
+private val MacroFoodsRequest.row: String? get() = ids.firstOrNull()
 
 /**
  * Takes back the action whose receipt had [token], and that receipt has been said. A move's is two writes, its foods put back and then its
@@ -168,6 +171,7 @@ internal suspend fun MacroAppModel.receipt(
     tap: MacroTap?,
     action: String? = null,
     halfWay: Boolean = false,
+    row: String? = null,
     call: suspend MacroAppBridge.(nowMillis: Long, zoneId: String) -> BridgeResult<MacroReceipt>,
 ): BridgeResult<MacroReceipt> =
-    write(about, tap, MacroReceipt::status, { it }, call, action = action, halfWay = halfWay)
+    write(about, tap, MacroReceipt::status, { it }, call, action = action, halfWay = halfWay, row = row)

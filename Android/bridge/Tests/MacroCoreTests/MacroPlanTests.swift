@@ -366,19 +366,24 @@ extension MacroCoreSuites {
         }
 
         /// Without it there's no tape to ask for and no training to plan round, so nothing on these pages may send anyone there, or
-        /// speak of what only it has: the waist and body fat it measures, and how strength is going.
+        /// speak of what only it has: the waist and body fat it measures, and how strength is going. The finish line is a waist, so only
+        /// someone whose check-ins have a tape has one to set.
         @Test func nothingOnThePageNamesStadigLift() throws {
             let onlyLifts = ["stadig", "lift", "deload", "waist", "tape", "measure", "body fat", "strength"]
             let finished = try HandPlan.app(HandPlan.made([(.maintenance, 4)], from: -28))
             let untaped = try HandPlan.app(HandPlan.made([(.cut, 10)], from: -28, managed: true, goals: [.leaner]))
             #expect(try HandPlan.plan(untaped).phase?.progress == nil, "nobody is asked for a tape")
+            let taped = try HandPlan.deciding()
             let people = [
-                try MacroTodayTests.setUp(at: HandLog.at(9, daysAgo: 8)), try HandPlan.app(), finished, untaped, try HandPlan.deciding(),
+                try MacroTodayTests.setUp(at: HandLog.at(9, daysAgo: 8)), try HandPlan.app(), finished, untaped, taped,
                 try HandPlan.gainingFast(own: true),
             ]
             for app in people {
                 let request = BridgeJSON.string(MacroReplanRequest(held: nil))
-                var pages = try app.planJSON(nowMillis: Self.now, zoneID: HandLog.newYork)
+                var plan = try HandPlan.plan(app)
+                #expect((plan.finishLine != nil) == (app === taped))
+                plan.finishLine = nil
+                var pages = BridgeJSON.string(plan)
                 pages += try app.replanJSON(requestJSON: request, nowMillis: Self.now, zoneID: HandLog.newYork)
                 // An early look has no list of phases.
                 if app.offers.recommendation?.kind != .early { pages += BridgeJSON.string(try HandPlan.chooser(app, over: "")) }

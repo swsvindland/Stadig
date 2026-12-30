@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Your shape says of what Swift sends (ShapeText), in iOS's words (YourShape.swift and SystemCore's ScoreHistory.swift). -->
+<resources>
+    <!-- Where the figure is small: "Vitality 92 · Discipline 28". -->
+    <string name="shape_known">%1$s %2$d</string>
+    <string name="shape_beside">%1$s · %2$s</string>
+    <string name="shape_empty">Six scores, one figure</string>
+    <string name="shape_row_spoken">Your shape. %1$s</string>
+
+    <!-- Over the figure. -->
+    <string name="shape_whole">Six scores, one figure. It grows where you do the work.</string>
+    <string name="shape_one_score">One score from your food. Stadig Lift measures the rest.</string>
+    <plurals name="shape_scores">
+        <item quantity="one">%1$d score from your food. Stadig Lift measures the rest.</item>
+        <item quantity="other">%1$d scores from your food. Stadig Lift measures the rest.</item>
+    </plurals>
+
+    <!-- A score, and one that isn't measured. -->
+    <string name="shape_score">%1$d</string>
+    <string name="shape_none">–</string>
+
+    <!-- Which app measures it. -->
+    <string name="shape_macro">Macro</string>
+    <string name="shape_lift">Lift</string>
+    <string name="shape_macro_spoken">Measured by Stadig Macro</string>
+    <string name="shape_lift_spoken">Measured by Stadig Lift</string>
+    <string name="shape_lifts">Measured by Stadig Lift. Also free.</string>
+
+    <!-- How far a score has moved this month, beside it and for a screen reader. -->
+    <string name="shape_up">+%1$d</string>
+    <string name="shape_down">−%1$d</string>
+    <string name="shape_steady">steady</string>
+    <string name="shape_up_spoken">up %1$d %2$s</string>
+    <string name="shape_down_spoken">down %1$d %2$s</string>
+    <string name="shape_steady_spoken">steady %1$s</string>
+    <string name="shape_this_month">this month</string>
+    <!-- %1$s is a month: "since August", or "since August 2025" from a year back. -->
+    <string name="shape_since">since %1$s</string>
+    <string name="shape_month_and_year">%1$s %2$d</string>
+</resources>

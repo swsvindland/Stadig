@@ -261,7 +261,7 @@ object PlanText {
         }
 
     /** A weekly change with the locale's mark, and a minus as wide as the plus. Swift has written it, "-0.40". */
-    internal fun weekly(
+    fun weekly(
         weight: MacroWeight,
         locale: Locale,
     ): String {

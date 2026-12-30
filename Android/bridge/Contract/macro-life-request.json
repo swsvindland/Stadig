@@ -1,0 +1,12 @@
+{
+  "choice" : "vacation",
+  "draft" : {
+    "choice" : "vacation",
+    "end" : "2026-12-20",
+    "id" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "openEnded" : false,
+    "start" : "2026-12-14"
+  },
+  "id" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+  "moved" : "start"
+}

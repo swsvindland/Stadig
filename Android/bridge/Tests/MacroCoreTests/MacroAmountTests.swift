@@ -1,4 +1,6 @@
 import BridgeSupport
+import FoodDatabase
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -101,6 +103,69 @@ extension MacroCoreSuites {
     /// there, so these are about the state that crosses, the food it's of, and what's written when.
     @Suite("Macro's amounts")
     struct MacroAmountTests {
+        // MARK: Vitamins and minerals
+
+        /// Each of the food's, against the day's targets, for the amount as it stands.
+        @Test func aPortionsNutrientsFollowTheAmount() throws {
+            let yogurt = HandLog.yogurt(170, at: HandLog.at(8))
+            let app = try HandLog.app([yogurt], catalog: HandLog.usda)
+            var sheet = try AmountSheet(app, entry: yogurt)
+            let opened = try #require(sheet.amount.nutrients)
+            func calcium(_ nutrients: MacroPortionNutrients?) throws -> MacroPortionNutrient {
+                try #require(nutrients?.rows.first { $0.key == "calcium" })
+            }
+            let before = try calcium(opened)
+            #expect(before.label == "Calcium" && before.value.unit == "mg" && before.value.value > 0)
+            #expect(before.percent == Int((before.value.value / 10).rounded()), "of 1,000 mg")
+            let order = Micronutrients.all.map(\.key)
+            #expect(opened.rows.map(\.key) == order.filter(Set(opened.rows.map(\.key)).contains), "in the order they're followed")
+            #expect(opened.sugar?.unit == "g")
+
+            try sheet.type("340")
+            let twice = try calcium(sheet.amount.nutrients)
+            #expect(abs(twice.value.value - before.value.value * 2) <= 1 && abs((twice.percent ?? 0) - (before.percent ?? 0) * 2) <= 1)
+            // With the last digit gone the rows stay, or the list would close under the finger.
+            for _ in 0..<3 { try sheet.press(.delete) }
+            #expect(!sheet.amount.canSave && sheet.amount.nutrients?.rows.map(\.key) == opened.rows.map(\.key))
+            #expect(
+                try calcium(sheet.amount.nutrients)
+                    == MacroPortionNutrient(key: "calcium", label: "Calcium", value: MacroQuantity(value: 0, unit: "mg"), percent: 0))
+        }
+
+        /// Food typed in as calories lists nothing, and neither does one that's in no catalog any more.
+        @Test func aQuickAddHasNone() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            #expect(try HandLog.add(app, HandLog.typed("400", name: "Lunch out")).kind == "logged")
+            let lunch = try #require(try HandLog.stored(app).last)
+            #expect(try AmountSheet(app, entry: lunch).amount.nutrients == nil)
+            let rice = HandLog.cupOfRice(at: HandLog.at(8))
+            #expect(try AmountSheet(try HandLog.app([rice]), entry: rice).amount.nutrients == nil)
+            let plain = Food(
+                id: "own:plain", name: "Plain", basis: .g, nutrients: Nutrients(kcal: 100, protein: 1, carbs: 20, fat: 1, sugar: 5), source: .custom)
+            let portion = PortionNutrients(plain, count: 100, unit: FoodUnits.units(for: plain)[0], sex: .male, age: 36, kcal: 2_500)
+            #expect(portion.sugar != nil && MacroPortionNutrients(portion) == nil, "sugar alone is no list of vitamins and minerals")
+        }
+
+        /// Fiber's target is by the day's calories: the person's own, and a label's 2,000 while nothing is worked out.
+        @Test func aShareIsOfTheDaysOwnTarget() throws {
+            func fiber(_ app: MacroApp) throws -> MacroPortionNutrient {
+                var sheet = try AmountSheet(app, food: "usda:2708380")
+                try sheet.press(.unit, "g")
+                try sheet.type("500")
+                return try #require(sheet.amount.nutrients?.rows.first { $0.key == "fiber" })
+            }
+            func percent(_ row: MacroPortionNutrient, of kcal: Double) -> Int { Int((row.value.value / (kcal / 1_000 * 14) * 100).rounded()) }
+            let app = try HandLog.app(catalog: HandLog.usda)
+            _ = try HandLog.settle(app)
+            let kcal = try #require(app.analysed?.analysis.map { $0.targets.kcal ?? $0.maintenance.kcal })
+            let own = try fiber(app)
+            #expect(try abs(#require(own.percent) - percent(own, of: kcal)) <= 1)
+            app.analysed = nil
+            let labels = try fiber(app)
+            #expect(labels.value == own.value && labels.percent != own.percent)
+            #expect(try abs(#require(labels.percent) - percent(labels, of: 2_000)) <= 1)
+        }
+
         // MARK: The keys
 
         @Test func theFirstKeyReplacesTheAmount() throws {
@@ -485,9 +550,20 @@ extension MacroCoreSuites {
             #expect(try HandLog.stored(app).map(\.amountLabel) == ["150 g"])
         }
 
+        /// Whether `Locale.current` is the phone's. Off Apple's platforms it's `en_001` in every process with today's Swift, whatever the
+        /// phone is set to (`PhoneLocaleTests` in SystemCore).
+        static var localeIsThePhones: Bool {
+            #if canImport(Darwin)
+            true
+            #else
+            false
+            #endif
+        }
+
         /// What's stored goes to the person's other devices and into backups, so it's the same text everywhere. The locale of a phone is its
-        /// process's, so this runs in one of its own.
-        @Test func aStoredLabelHasAPointWhateverTheLocale() async {
+        /// process's, so this runs in one of its own, and only where there's another locale than `en_001` for a process to have.
+        @Test(.enabled(if: MacroAmountTests.localeIsThePhones, "Locale.current is en_001 here, whatever the phone's is"))
+        func aStoredLabelHasAPointWhateverTheLocale() async {
             await #expect(processExitsWith: .success) {
                 UserDefaults.standard.setVolatileDomain(["AppleLocale": "nb_NO"], forName: UserDefaults.argumentDomain)
                 try #require(Locale.current.decimalSeparator == ",")

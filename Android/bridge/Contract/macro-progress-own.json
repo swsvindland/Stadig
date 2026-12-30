@@ -1,0 +1,102 @@
+{
+  "analysis" : 20,
+  "calories" : {
+    "began" : {
+      "day" : "2026-12-13",
+      "kind" : "yesterday",
+      "phase" : "Lean bulk"
+    },
+    "days" : [
+      {
+        "full" : true,
+        "share" : 0.75
+      }
+    ],
+    "full" : 1,
+    "maintenance" : 2540,
+    "maintenanceY" : 1,
+    "partial" : 0,
+    "target" : 2100,
+    "targetY" : 0.875
+  },
+  "discipline" : {
+    "band" : "In the zone",
+    "below" : false,
+    "logged" : 100,
+    "mark" : 0.8,
+    "note" : "In the zone.",
+    "percent" : 80,
+    "share" : 0.8
+  },
+  "place" : {
+    "kind" : "trend"
+  },
+  "range" : 365,
+  "revision" : 31,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "score" : 92,
+        "stat" : "vitality"
+      },
+      {
+        "app" : "macro",
+        "label" : "Discipline",
+        "score" : 28,
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+      {
+        "label" : "Vitality",
+        "score" : 92
+      },
+      {
+        "label" : "Discipline",
+        "score" : 28
+      }
+    ]
+  },
+  "today" : "2026-12-14",
+  "weight" : {
+    "latest" : {
+      "text" : "82.3",
+      "unit" : "kg"
+    },
+    "misreads" : 1,
+    "sentence" : {
+      "kind" : "ownOnPace",
+      "rate" : {
+        "text" : "-0.40",
+        "unit" : "kg"
+      }
+    },
+    "verdict" : "onPace",
+    "weekly" : {
+      "text" : "-0.45",
+      "unit" : "kg"
+    }
+  }
+}

@@ -22,19 +22,31 @@ extension MacroApp {
     public func amountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountRequest = try Self.decode(requestJSON)
-        guard var open = try open(request, try records(at: moment), moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
+        let records = try records(at: moment)
+        guard var open = try open(request, records, moment) else { return BridgeJSON.string(MacroAmountScreen(letGo: false)) }
         // A key on an amount that's gone was for what isn't on screen any more.
         if let key = request.key, open.isAsSent { try open.draft.press(key) }
+        return BridgeJSON.string(MacroAmountScreen(amount: shown(open, request, records, moment), letGo: !open.isAsSent))
+    }
+
+    /// An amount as its sheet shows it, for a key and for new numbers of its food alike.
+    func shown(_ open: OpenAmount, _ request: MacroAmountRequest, _ records: MacroRecords, _ moment: Moment) -> MacroAmount {
         let copy = open.draft.entry.map { openedFoods.offer($0, as: Self.copyID($0, in: request.meal)) }
-        var amount = MacroAmount(open.draft, copy: copy, locale: Self.plain)
+        var amount = MacroAmount(
+            open.draft, copy: copy ?? Self.numbersID(open.draft.food, records.ownRecords), records.own, locale: Self.plain)
+        amount.nutrients = nutrients(of: open.draft, records.profile, moment)
         if copy != nil { amount.state.sheet = (open.isAsSent ? request.state?.sheet : nil) ?? UUID().uuidString }
-        if request.meal != nil { amount.timeMillis = nil }
-        return BridgeJSON.string(MacroAmountScreen(amount: amount, letGo: !open.isAsSent))
+        if request.meal != nil {
+            amount.timeMillis = nil
+            amount.canEdit = false
+        }
+        return amount
     }
 
     /// Saves an amount, a time or both, or logs the food (a `MacroAmountSave`), and says so as `BridgeJSON` of a `MacroReceipt`: "saved",
     /// which has nothing to say and no Undo, or "logged". It's "tooLate" when the food has gone, or when anything but this sheet has
-    /// changed it since the sheet opened, and "notSaved" without an amount.
+    /// changed it since the sheet opened, and "notSaved" without an amount. A food to log is "tooLate" at other numbers than the sheet
+    /// showed: asked for again it has them, at the amount that was set.
     public func saveAmountJSON(requestJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let request: MacroAmountSave = try Self.decode(requestJSON)
@@ -54,6 +66,7 @@ extension MacroApp {
             guard let record = request.record, let source = request.source.flatMap(EntrySource.init(rawValue:)) else {
                 throw .invalidRequest("A food to log needs its record's id and a source")
             }
+            if let state = request.request.state, state.copy != Self.numbersID(draft.food, records.ownRecords) { return tooLate(moment) }
             guard let food = draft.food, let unit = draft.amount.unit, let count = draft.amount.count else {
                 return notSaved(draft.food.map { [$0.name] } ?? [], moment)
             }
@@ -84,6 +97,16 @@ extension MacroApp {
         return BridgeJSON.string(receipt)
     }
 
+    /// What the amount has of vitamins and minerals, against the day's targets as they were last worked out. At no amount too, as on iOS:
+    /// the list stays as the last digit is deleted.
+    private func nutrients(of draft: AmountDraft, _ profile: SharedProfile?, _ moment: Moment) -> MacroPortionNutrients? {
+        guard let food = draft.food, let amount = draft.foldAmount else { return nil }
+        return MacroPortionNutrients(
+            PortionNutrients(
+                food, count: amount.count, unit: amount.unit, sex: profile?.sex, age: profile?.age(on: moment.today),
+                kcal: PortionNutrients.kcal(analysed?.analysis)))
+    }
+
     // MARK: - The amount a request is of
 
     struct OpenAmount {
@@ -100,31 +123,36 @@ extension MacroApp {
         case (let id?, nil):
             guard let stored = try food(id, in: request.meal, records) else { return nil }
             if let state = request.state, let copy = opened(stored, in: request.meal, as: state),
-                let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap(catalog.food(id:)))
+                let draft = AmountDraft(state, entry: copy, food: copy.foodID.flatMap { search.food($0, own: records.own) })
             {
                 return OpenAmount(draft: draft, isAsSent: true)
             }
-            let draft = AmountDraft(editing: stored, food: stored.foodID.flatMap(catalog.food(id:)))
+            let draft = AmountDraft(editing: stored, food: stored.foodID.flatMap { search.food($0, own: records.own) })
             return OpenAmount(draft: draft, isAsSent: request.state == nil)
         case (nil, let id?) where request.meal == nil:
-            guard let food = catalog.food(id: id) else { return nil }
+            guard let food = search.food(id, own: records.own) else { return nil }
             if let state = request.state, let draft = AmountDraft(state, entry: nil, food: food) { return OpenAmount(draft: draft, isAsSent: true) }
-            search.follow(records.foodLog.eaten, now: moment.now)
+            search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
             let draft = AmountDraft(adding: food, last: search.personal.first { $0.food.id == id })
             return OpenAmount(draft: draft, isAsSent: request.state == nil)
         default: throw .invalidRequest("An amount is of a food that's logged or of one to log")
         }
     }
 
-    /// A food that's logged, or one of a saved meal.
+    /// A food that's logged, or one of a saved meal, at the person's numbers as the meal's page has it.
     private func food(_ id: String, in meal: String?, _ records: MacroRecords) throws(MacroCoreError) -> FoodEntry? {
         let ids = try Self.ids([id])
         guard let meal else { return records.entries(ids).first }
-        return try storedMeal(meal)?.foods.first { ids.contains($0.id) }
+        return try storedMeal(meal).flatMap { records.own.asLogged($0).foods.first { ids.contains($0.id) } }
     }
 
     /// What names a food as it is now, in the log or in a saved meal, where a food keeps the id and the stamp it was logged with.
     static func copyID(_ food: FoodEntry, in meal: String?) -> String { MacroTile.id(food) + (meal.map { "/\($0)" } ?? "") }
+
+    /// What names the numbers that a food to log has now. Nil for the catalog's.
+    private static func numbersID(_ food: Food?, _ own: OwnRecords) -> String? {
+        food.flatMap { food in own.stamp(of: food.id).map { "\(food.id)-\($0.wholeMilliseconds)" } }
+    }
 
     /// The logged food as it was when its sheet opened, which is what the amount was set on: twice what was logged is twice that, also when
     /// it's saved again after an answer that was lost. On iOS the sheet holds the food itself. Nil when anything but this sheet has changed
@@ -145,14 +173,23 @@ extension MacroApp {
 
     // MARK: - Quick add
 
+    /// The phone's decimal mark, as it's sent beside what's typed.
+    static func decimalMark(_ text: String) throws(MacroCoreError) -> Character {
+        guard let mark = text.first, text.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
+        return mark
+    }
+
+    /// A number typed in a field, by the phone's own mark. Nil for what isn't one, and for more than anybody eats.
+    static func typedNumber(_ text: String, mark: Character) -> Double? {
+        // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
+        let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text)
+        return value.flatMap { $0 <= mostTyped ? $0 : nil }
+    }
+
     /// What the fields come to, on the day and at the time it would be logged at.
     private static func entry(_ typed: MacroQuickAdd, _ moment: Moment) throws(MacroCoreError) -> FoodEntry {
-        guard let mark = typed.mark.first, typed.mark.count == 1 else { throw .invalidRequest("A decimal mark is one character") }
-        func number(_ text: String) -> Double {
-            // What isn't in digits alone may be a fraction, "1½", which iOS reads in these fields too.
-            let value = TypedNumber.amount(text, decimalMark: mark) ?? FoodUnits.parseCount(text) ?? 0
-            return value <= mostTyped ? value : 0
-        }
+        let mark = try decimalMark(typed.mark)
+        func number(_ text: String) -> Double { typedNumber(text, mark: mark) ?? 0 }
         let nutrients = QuickAdd.nutrients(
             kcal: number(typed.kcal), protein: number(typed.protein), carbs: number(typed.carbs), fat: number(typed.fat))
         let date = LogTime.date(
@@ -211,7 +248,7 @@ extension AmountDraft {
 
 extension MacroAmount {
     /// `copy` is what names the logged food as it was when the sheet opened.
-    fileprivate init(_ draft: AmountDraft, copy: String?, locale: Locale) {
+    fileprivate init(_ draft: AmountDraft, copy: String?, _ own: OwnFoods, locale: Locale) {
         let amount = draft.amount
         let count = amount.count
         let name = draft.food?.name ?? draft.entry?.name ?? ""
@@ -230,7 +267,9 @@ extension MacroAmount {
                 text: amount.text, unit: amount.unit?.id, selected: amount.isSelected, typed: amount.isTyped, base: amount.base,
                 openedUnit: draft.original?.unitID, openedCount: draft.original?.count ?? 1, copy: copy),
             name: name, brand: draft.food == nil ? draft.entry?.brand : draft.food?.brandToShow, marker: FoodMarker.of(name),
-            source: draft.food?.source.rawValue, shown: amount.display(locale: locale), unitLabel: amount.unit?.label,
+            source: draft.food?.source.rawValue, corrected: draft.food.map { own.isCorrected($0.id) } ?? false,
+            favorite: draft.entry == nil ? draft.food.map { own.favorites.contains($0.id) } : nil, shown: amount.display(locale: locale),
+            unitLabel: amount.unit?.label,
             times: amount.unit == nil ? draft.entry?.amountLabel : nil,
             units: draft.units.count > 1 ? draft.units.map { MacroChoice(id: $0.id, label: $0.label) } : [], unit: amount.unit?.id,
             choices: values.map { choice in
@@ -245,7 +284,8 @@ extension MacroAmount {
                 }
             },
             kcal: Int(whole: nutrients.kcal), protein: Int(whole: nutrients.protein), carbs: Int(whole: nutrients.carbs),
-            fat: Int(whole: nutrients.fat), canSave: count != nil, fractions: draft.takesFractions, changed: draft.amountChanged,
+            fat: Int(whole: nutrients.fat), canSave: count != nil, canEdit: amount.unit != nil, fractions: draft.takesFractions,
+            changed: draft.amountChanged,
             timeMillis: draft.entry?.date.wholeMilliseconds)
     }
 }

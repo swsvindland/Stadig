@@ -57,6 +57,16 @@ public enum RecordRules {
 
     /// A backup's order: kind, then updatedAt, then the id's string.
     public static func backupOrder(_ a: RecordVersion, _ b: RecordVersion) -> Bool {
-        (a.kind, a.updatedAt, a.uuid.uuidString) < (b.kind, b.updatedAt, b.uuid.uuidString)
+        if a.kind != b.kind { return a.kind < b.kind }
+        if a.updatedAt != b.updatedAt { return a.updatedAt < b.updatedAt }
+        return a.uuid.comes(before: b.uuid)
+    }
+}
+
+extension UUID {
+    /// Whether this id's string sorts ahead of `other`'s, which is the order of their bytes. Making the strings took longer than the rest
+    /// of a sort.
+    func comes(before other: UUID) -> Bool {
+        withUnsafeBytes(of: uuid) { a in withUnsafeBytes(of: other.uuid) { b in a.lexicographicallyPrecedes(b) } }
     }
 }

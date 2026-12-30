@@ -24,6 +24,7 @@
           "key" : "usual.00000000-0000-0000-0000-000000000002",
           "kind" : "usual",
           "name" : "Oatmeal and apples",
+          "starred" : false,
           "timeMillis" : 1797084000000
         }
       ]
@@ -41,7 +42,8 @@
           "kind" : "meal",
           "meal" : "00000000-0000-0000-0000-000000000008",
           "name" : "Porridge",
-          "protein" : 14
+          "protein" : 14,
+          "starred" : false
         }
       ]
     },
@@ -58,7 +60,8 @@
           "kind" : "again",
           "marker" : "🥣",
           "name" : "Oatmeal",
-          "protein" : 13
+          "protein" : 13,
+          "starred" : false
         },
         {
           "amount" : "1 serving",
@@ -70,7 +73,8 @@
           "kind" : "again",
           "marker" : "🍎",
           "name" : "Apples",
-          "protein" : 4
+          "protein" : 4,
+          "starred" : false
         }
       ]
     }

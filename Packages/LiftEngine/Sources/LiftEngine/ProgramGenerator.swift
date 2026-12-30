@@ -213,7 +213,11 @@ public enum ProgramGenerator {
         let allowance = max(0, budget / Double(max(1, input.profile.schedule.daysPerWeek)) - cost)
         let fitted = builder.fitTime(lifting, minutes: SessionLength.aim(ceiling: minutes), ceiling: minutes, allowance: allowance)
         // Nothing has to keep its place: one day without a lift isn't a week without it.
-        return builder.keptToLength(fitted, minutes: minutes, kept: [])
+        let short = builder.keptToLength(fitted, minutes: minutes, kept: [])
+        // But some lift stays. The lifts' share of the time is in whole minutes, so a day's only lift can miss it
+        // by seconds, and a session with nothing in it can't be done: the program would stand still on it.
+        guard minutes > 0, short.strengthSlots.isEmpty, let first = lifting.strengthSlots.first else { return short }
+        return builder.keptToLength(builder.adding(first, to: short), minutes: minutes, kept: [first.id])
     }
 
     /// Cardio's minutes in a session this long: at least the bottom, and the top is its slice of the
@@ -732,6 +736,17 @@ struct Builder {
     }
 
     // MARK: Time
+
+    /// A day fitted down to no lift at all, with `lift` in it on its own.
+    func adding(_ lift: SlotPlan, to day: PlannedDay) -> PlannedDay {
+        var lift = lift
+        lift.supersetGroup = nil
+        lift.restFiller = nil
+        var day = day
+        let minutes = Int((Double(liftingSeconds([lift])) / 60).rounded())
+        day.blocks = (day.blocks + [SessionBlockPlan(kind: .accessory, minutes: minutes, slots: [lift])]).sorted { $0.kind < $1.kind }
+        return day
+    }
 
     struct BlockSpec {
         var kind: SessionBlockKind

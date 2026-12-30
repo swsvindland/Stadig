@@ -23,7 +23,7 @@ extension MacroApp {
         if let id = request.saved {
             let id = try Self.mealID(id)
             meal = records.savedMeals.first { $0.id == id }.map {
-                MacroMeal($0, skipping: skipping, time: MacroLoggerTime(picked: picked, day: day, moment))
+                MacroMeal(records.own.asLogged($0), skipping: skipping, time: MacroLoggerTime(picked: picked, day: day, moment))
             }
         } else {
             let time = LogTime.date(picked: picked, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
@@ -92,7 +92,7 @@ extension MacroApp {
                 picked: request.pickedMillis.map { Date(wholeMilliseconds: $0) }, day: day, today: moment.today, now: moment.now,
                 calendar: moment.calendar)
             let foods = meal.entries(at: time, skipping: skipping, calendar: moment.calendar)
-            return FoodTap(asked: .meal(request), foods: Self.newEntries(foods, moment), said: .meal(meal.name, of: meal.foods.count))
+            return FoodTap(asked: .meal(request), foods: try newEntries(foods, moment), said: .meal(meal.name, of: meal.foods.count))
         }?.receipt ?? tooLate(moment)
     }
 
@@ -104,11 +104,15 @@ extension MacroApp {
         guard let request, request.meal.flatMap(UUID.init(uuidString:)) == meal.id else {
             throw .invalidRequest("A meal's food is replaced by an amount of it")
         }
-        guard let open = try open(request, records, moment), open.isAsSent, let before = open.draft.entry else { return tooLate(moment) }
-        guard var food = open.draft.edited(at: before.date, now: moment.now, locale: Self.plain) else { return notSaved([before.name], moment) }
+        guard let open = try open(request, records, moment), open.isAsSent, let before = open.draft.entry,
+            let stored = meal.foods.first(where: { $0.id == before.id })
+        else { return tooLate(moment) }
+        // The sheet has the food at the person's numbers, as Log logs it. With the amount left alone the meal keeps the ones it was saved
+        // with, as on iOS, or they'd stay in it after the correction was taken away.
+        let draft = open.draft.amountChanged ? open.draft : AmountDraft(editing: stored, food: open.draft.food)
+        guard var food = draft.edited(at: before.date, now: moment.now, locale: Self.plain) else { return notSaved([before.name], moment) }
         // A change to a food that's logged stamps it, and it's by its stamp that a sheet knows the food it opened on.
-        let copy = meal.foods.first { $0.id == food.id }?.updatedAt ?? food.updatedAt
-        food.updatedAt = max(moment.now, copy.addingTimeInterval(0.001))
+        food.updatedAt = max(moment.now, stored.updatedAt.addingTimeInterval(0.001))
         let receipt = try apply(SavedMealEdits.replacing(food: food.id, in: meal, with: food), moment)
         if receipt.wrote, let sheet = request.state?.sheet { _ = sheetSaves.offer(sheet, as: Self.copyID(food, in: request.meal)) }
         return receipt
@@ -154,7 +158,7 @@ extension MacroMeal {
             name: save.name, startMillis: meal.start.wholeMilliseconds, meal.entries, skipping: [], later: records.foodLog.isUpcoming, save: save)
     }
 
-    /// A saved meal.
+    /// A saved meal, its foods as a tap on Log would log them.
     fileprivate init(_ meal: SavedMeal, skipping: Set<UUID>, time: MacroLoggerTime) {
         self.init(name: meal.name, meal.foods, skipping: skipping, later: { _ in false }, time: time)
     }

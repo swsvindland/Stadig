@@ -15,12 +15,16 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import dev.svindland.stadig.macro.plan.CheckInsContent
 import dev.svindland.stadig.macro.plan.PlanContent
+import dev.svindland.stadig.macro.progress.ProgressContent
+import dev.svindland.stadig.macro.progress.ProgressTaps
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroPageState
 import dev.svindland.stadig.macro.shared.MacroPlanState
+import dev.svindland.stadig.macro.shared.MacroRange
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.checkIns
 import dev.svindland.stadig.macro.shared.plan
+import dev.svindland.stadig.macro.shared.progress
 import dev.svindland.stadig.macro.today.TodayContent
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.runBlocking
@@ -93,6 +97,16 @@ class RestoredPageTest {
     fun planKeepsItsPlace() =
         assertKeepsItsPlace(read { plan() }, "plan.screen") {
             PlanContent(MacroPlanState(it, null), sent = null, held = emptySet(), taps())
+        }
+
+    @Test
+    fun progressKeepsItsPlace() =
+        assertKeepsItsPlace(read { progress(MacroRange.FIRST) }, "progress.screen") {
+            ProgressContent(
+                MacroPageState(it, null),
+                MacroRange.FIRST,
+                ProgressTaps(retry = {}, range = {}, weighIn = {}, sources = { error("Nobody asked") }),
+            )
         }
 
     @Test

@@ -28,6 +28,12 @@
         <item quantity="one">Deleted %1$d food</item>
         <item quantity="other">Deleted %1$d foods</item>
     </plurals>
+    <!-- Undo, by what it was that was deleted: a screen reader has it on any row of the page, where the line that says so isn't beside it. -->
+    <string name="receipt_undo_deleted">Undo deleting %1$s</string>
+    <plurals name="receipt_undo_deleted_foods">
+        <item quantity="one">Undo deleting %1$d food</item>
+        <item quantity="other">Undo deleting %1$d foods</item>
+    </plurals>
     <!-- Foods taken to %2$s: "today, 9:00", "tomorrow", "Sat, Dec 12", "3 days" or "now". %3$s is the calories of what was copied. -->
     <plurals name="receipt_moved">
         <item quantity="one">Moved %1$d food to %2$s</item>
@@ -50,7 +56,7 @@
     <string name="receipt_meal_updated">Updated %1$s</string>
     <!-- %1$s is the weight, "82.3 kg". -->
     <string name="receipt_weighed_in">Weighed in · %1$s</string>
-    <!-- The write itself failed, and nothing was done. %1$s is the food or the meal that was tapped; the others have no name to say. -->
+    <!-- The write itself failed, and nothing was done. %1$s is the food, the meal or the weigh-in that was tapped; the others have no name to say. -->
     <string name="receipt_not_saved_any">Couldn\'t save that</string>
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>
     <string name="receipt_not_deleted_any">Couldn\'t delete that</string>
@@ -66,6 +72,8 @@
     <string name="receipt_answer_not_finished">Couldn\'t finish saving your answer</string>
     <!-- Android's own too, for "Complete", "Fasting" and "Partly logged" under a day, or one of them taken back. -->
     <string name="receipt_day_not_marked">Couldn\'t mark the day</string>
+    <!-- And for "Not now", which can't fail on iOS. -->
+    <string name="receipt_not_put_away">Couldn\'t put that away</string>
     <string name="receipt_change_changed">That has changed since you opened it, so your choice wasn\'t saved.</string>
     <string name="receipt_answer_changed">That check-in can\'t be answered now, so your answer wasn\'t saved.</string>
     <string name="receipt_change_not_saved">Couldn\'t save that. A newer version of Stadig Macro has changed it.</string>
@@ -111,6 +119,8 @@
 
     <!-- What a screen reader says of them. A meal is its name, its time, its calories and "26 g protein". -->
     <string name="log_grams_protein">%1$d g protein</string>
+    <!-- %2$s is the macro a food is most of, "Protein". -->
+    <string name="log_grams_spoken">%1$s g %2$s</string>
     <string name="log_calories_spoken">%1$s calories</string>
     <string name="log_calories_about_spoken">about %1$s calories</string>
     <!-- %1$s is a meal, "Lunch". -->

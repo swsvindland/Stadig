@@ -1,0 +1,37 @@
+{
+  "draft" : {
+    "base" : {
+      "carbs" : 210,
+      "fat" : 60,
+      "kcal" : 2100,
+      "protein" : 180
+    },
+    "field" : "kcal",
+    "numbers" : {
+      "carbs" : 285,
+      "fat" : 67,
+      "kcal" : 2460,
+      "protein" : 180
+    },
+    "text" : "2460"
+  },
+  "edit" : {
+    "direction" : -1,
+    "field" : "protein",
+    "kind" : "nudge",
+    "text" : "178"
+  },
+  "setup" : {
+    "birthYear" : 1990,
+    "daysPerWeek" : 4,
+    "experience" : "intermediate",
+    "goals" : [
+      "leaner",
+      "stronger"
+    ],
+    "heightText" : "180",
+    "sex" : "male",
+    "weightText" : "82,0",
+    "weightUnit" : "kg"
+  }
+}

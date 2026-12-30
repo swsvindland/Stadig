@@ -16,6 +16,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import kotlinx.serialization.Serializable
+import dev.svindland.stadig.design.R as DesignR
 
 /** Today's own page. */
 @Serializable
@@ -29,13 +30,17 @@ data object LogKey : NavKey
 @Serializable
 data object PlanKey : NavKey
 
+/** The Progress tab's own page. */
+@Serializable
+data object ProgressKey : NavKey
+
 /** The weekly check-ins, over the Plan tab's own page. */
 @Serializable
 data object CheckInsKey : NavKey
 
 /**
- * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan, and Progress after it: each
- * comes here with its page, so that no tab leads nowhere.
+ * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan too: it comes here with its page,
+ * so that no tab leads nowhere.
  */
 enum class MacroTab(
     val root: NavKey,
@@ -46,6 +51,7 @@ enum class MacroTab(
     TODAY(TodayKey, R.string.tab_today, R.drawable.ic_tab_today, "tab.today"),
     LOG(LogKey, R.string.tab_log, R.drawable.ic_tab_log, "tab.log"),
     PLAN(PlanKey, R.string.tab_plan, R.drawable.ic_tab_plan, "tab.plan"),
+    PROGRESS(ProgressKey, R.string.tab_progress, DesignR.drawable.ic_tab_progress, "tab.progress"),
     ;
 
     companion object {
@@ -70,13 +76,23 @@ class MainTabs(
     var shown by shown
         private set
 
+    /**
+     * Whether Progress has still to go to its weight's card, which it does once that's there ([showWeight]). It isn't kept through a
+     * recreate, and is over with any other tap on a tab: the page never moves by itself later, when nobody has asked.
+     */
+    var goesToWeight by mutableStateOf(false)
+        private set
+
     /** Whether the page is a tab's first one, which is where the bar is. */
     val atRoot get() = pages(shown).size == 1
 
     fun pages(tab: MacroTab): NavBackStack<NavKey> = stacks.getValue(tab)
 
     /** A tap in the bar: [tab] as it was left, or the first page of the one that's shown already. */
-    fun choose(tab: MacroTab) = if (tab == shown) toRoot(tab) else show(tab)
+    fun choose(tab: MacroTab) {
+        goesToWeight = false
+        if (tab == shown) toRoot(tab) else show(tab)
+    }
 
     /** Back: the page before in this tab, or Today from another's first page. */
     fun back() {
@@ -110,6 +126,18 @@ class MainTabs(
         if (shown != MacroTab.LOG) show(MacroTab.LOG)
     }
 
+    /** The weight's card on Progress, however that tab was left. */
+    fun showWeight() {
+        toRoot(MacroTab.PROGRESS)
+        if (shown != MacroTab.PROGRESS) show(MacroTab.PROGRESS)
+        goesToWeight = true
+    }
+
+    /** It's there, or there's none to go to. */
+    fun wentToWeight() {
+        goesToWeight = false
+    }
+
     private fun toRoot(tab: MacroTab) {
         val pages = pages(tab)
         while (pages.size > 1) pages.removeAt(pages.lastIndex)
@@ -117,6 +145,7 @@ class MainTabs(
 
     private fun show(tab: MacroTab) {
         if (shown == MacroTab.LOG) log.leave()
+        goesToWeight = false
         shown = tab
         lastTab.keep(tab)
         if (tab == MacroTab.LOG) log.arrive()

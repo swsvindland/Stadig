@@ -1,23 +1,16 @@
 package dev.svindland.stadig.macro.onboarding
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -38,6 +31,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
+import dev.svindland.stadig.macro.plan.MacroSplitBar
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroOnboardingText
 import dev.svindland.stadig.macro.shared.MacroShare
@@ -85,7 +79,12 @@ fun StartStep(start: MacroStart) {
                     // Three words as large as these leave the number no room beside them at large text.
                     stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE,
                 )
-                SplitBar(parts, MacroOnboardingText.split(start, strings, locale))
+                MacroSplitBar(
+                    start.protein.share,
+                    start.carbs.share,
+                    start.fat.share,
+                    MacroOnboardingText.split(start, strings, locale),
+                )
             }
             val grams: @Composable (Part, Modifier) -> Unit = { part, modifier ->
                 Grams(
@@ -116,29 +115,6 @@ fun StartStep(start: MacroStart) {
             modifier = Modifier.padding(horizontal = 4.dp).padding(top = 14.dp),
             style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, color = Ink.text2.resolve()),
         )
-    }
-}
-
-/** The day's calories as one bar, each macro as wide as its part of them. A reader hears [spoken] for the whole of it. */
-@Composable
-private fun SplitBar(
-    parts: List<Part>,
-    spoken: String,
-) {
-    Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        // A row takes no weight of nothing: a macro with no part of the calories has no part of the bar.
-        for (part in parts.filter { it.share.share > 0 }) {
-            Box(
-                Modifier
-                    .weight(part.share.share.toFloat())
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(part.color.resolve()),
-            )
-        }
     }
 }
 

@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Changed
 
 - **Faster with years of training.** The app opens sooner, and saving a session, History, your records and exercise search all take a fraction of the work they did, however long you've been logging.
+- Making a backup takes a fraction of the time it did, and restoring one is quicker too, with years of training in it.
 - **Apple Health is each device's own.** Settings shows whether Stadig Lift is connected on the device you're holding, and you can disconnect it and connect it again. Turning it off no longer turns it off on your other devices, and it never affects Stadig Macro.
 
 #### Fixed
@@ -27,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Your shape counts the scores you have. It said "Five scores so far" to somebody with two.
 - If you've just set up Stadig Macro, Your shape no longer says it's waiting for it.
 - VoiceOver says once, not twice, that a score on Your shape isn't measured yet.
+- Swap a lift during a session and then swap back, and it no longer says it's instead of itself.
+- If you train with your body weight only, crunch mode and a head cold no longer leave some days with nothing to do. Those days keep their first two exercises, or the one they have, and your program moves on. It used to wait on the empty day until the crunch or the cold was over.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 - On the iPad, the Mac and Vision Pro, Program no longer shows another exercise's weight as a lift's own. When the next session has something else in a lift's place, because you set the lift aside, say, its row had the stand-in's sets and weight.
 - On the iPad, the Mac and Vision Pro, Program shows only the weeks a block has. After an early deload it still showed the weeks you skipped, with the wrong dates, and could call one of them done. What you trained after a block's last day is on it now too, under After.
@@ -46,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 #### Changed
 
 - **Faster with years of food.** The app opens sooner, and History, Log Again, your saved and usual meals and the CSV export take a fraction of the work they did, however much you've logged. Changing or deleting a food no longer searches your whole log to find it.
+- Making a backup takes a fraction of the time it did, and restoring one is quicker too, with years of food in it.
 - **Saving to Apple Health is each device's own choice.** Turning it off on one no longer turns it off on the others, and it never affects Stadig Lift.
 - If only protein, carbs or fat is turned off in the Health app, Settings says which.
 - When an update can save something new to Apple Health, opening the app asks you about it.
@@ -59,9 +63,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - A dose you ticked and then took off the plan keeps its place in the day's list. It could move each time the app opened.
 - Two supplements with the same name are in the same order everywhere. Editing one moved it.
 - A supplement's serving that's almost nothing, or isn't a number, is saved as 1. A dose could count for thousands of times what the label says, or the supplement wasn't saved at all.
+- A few packaged foods whose entry has an impossible serving, such as a barcode's digits in grams, start at 100 g instead of that. One of them could stop the app wherever it was listed, such as in your Favorites once you'd starred it.
+- Labels that use a decimal comma are read right, by the camera and from a photo. A serving of "37,5 g" was read as 5 g, so the food had over seven times its calories, and a supplement's "2,5 mg" could be saved as 5 mg. If you've saved one from such a label, check it or scan it again.
+- A label's ".5 g" is read as half a gram, not 5 g, and a serving of "1 000 ml" as a liter, not 0 ml. The camera also keeps small amounts as printed: a supplement's 0.04 mg was saved as 0 mg, and a spray's serving of 0.25 g as 0.3 g. And when you review a label, from a photo too, its numbers open as printed: fat, carbs and protein were rounded to a tenth, so 0.25 g became 0.3 g, and 112.5 calories to 112. If you've saved one with such numbers, check it or scan it again.
+- The day's limits at the foot of a label ("Less than 2,400mg") are no longer taken for the food's own numbers. They could be when the camera cut the line or misread its words, or when the label says it in Spanish or French, and a food was saved with 2,400 mg of sodium. "Menos de 1 g" and "Moins de 1 g" count as half a gram, as "Less than 1 g" does.
+- A label's % Daily Value is no longer read as an amount. Older labels give vitamins and minerals only that way, and "Iron 29%" was read as 2 mg of iron.
 - What you type on Today no longer goes into your device's own log. When it matched no food, up to 60 characters of it used to be written there.
 - A backup with a number far too big to be real no longer stops the app from opening once it's restored. A number like that is brought back to what could be, or left out.
 - A meal logged or copied to another day in the last seconds before midnight stays on that day. Its last foods could land on the day after.
+- If you go to bed at midnight or later, the Log tab offers hours from 7 AM to the end of the day. It offered midnight to 7 AM instead.
 
 ## Stadig Lift 1.2 and Stadig Macro 1.2 (2026-12-17)
 

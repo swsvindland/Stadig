@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
@@ -78,6 +77,7 @@ import dev.svindland.stadig.design.PressPlaces
 import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -246,7 +246,7 @@ private fun DockSlab(
             Modifier
                 .fillMaxWidth()
                 .scrollMark(scroll, inside = DOCK_PADDING)
-                .verticalScroll(scroll)
+                .pageScroll(scroll)
                 .padding(DOCK_PADDING),
             verticalArrangement = Arrangement.spacedBy(DOCK_GAP),
         ) {
@@ -380,7 +380,7 @@ internal fun AnsweredDock(
                 Modifier
                     .fillMaxWidth()
                     .scrollMark(scroll)
-                    .verticalScroll(scroll)
+                    .pageScroll(scroll)
                     .onPlaced { over.column = it },
                 verticalArrangement = Arrangement.spacedBy(DOCK_GAP),
                 content = numbers,

@@ -16,8 +16,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -358,11 +360,14 @@ class StartPlanTest {
         rule.letADoubleTapPass()
         rule.waitForIdle()
         assertTrue(exists("phaseChooser.maintenance") && !exists("phaseChooser.miniCut.start"))
+        val isCalled = { title: String -> SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title) }
+        rule.onNodeWithTag("phaseChooser.sheet").assert(isCalled("Choose a phase"))
         doubleTap("phaseChooser.miniCut")
         waitFor("phaseChooser.miniCut.start")
         rule.letADoubleTapPass()
         rule.waitForIdle()
         assertTrue(exists("phaseChooser.miniCut.start"))
+        rule.onNodeWithTag("phaseChooser.sheet").assert(isCalled("Mini-cut"))
         assertEquals(emptyList<MacroPlanStart>(), bridge.sent)
     }
 

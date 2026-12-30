@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Which of the app's fields a composer is: each keeps its own words, and is on a tab of its own. */
-enum class MacroComposerField { TODAY, LOG, PLAN }
+enum class MacroComposerField { TODAY, LOG, PLAN, PROGRESS }
 
 /** What a composer shows under and over its field. The words themselves are the field's, which tells the ViewModel of each change. */
 data class MacroComposerState(

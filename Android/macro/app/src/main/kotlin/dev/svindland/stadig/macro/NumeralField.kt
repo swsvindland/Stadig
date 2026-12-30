@@ -24,14 +24,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,6 +88,18 @@ internal class Typing {
 internal fun rememberTyping() = remember { Typing() }
 
 /**
+ * On a sheet's field: Enter on a keyboard with keys is its Save, as iOS's default button is. Null while there's nothing to save, and Enter
+ * does what it does in any field.
+ */
+internal fun Modifier.savesOnEnter(save: (() -> Unit)?) =
+    onPreviewKeyEvent { event ->
+        val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        // The release, as a button's: the press is over before the sheet goes.
+        if (isEnter && event.type == KeyEventType.KeyUp) save?.invoke()
+        isEnter && save != null
+    }
+
+/**
  * A number that's typed, in the [style] its page has for it, and [nothing] while it's empty. Not [enabled], nobody can be in it: a field
  * doesn't tell of the same text twice running, so a key that was refused does nothing when it's pressed again.
  */
@@ -98,11 +118,22 @@ internal fun NumberField(
     onFocus: (Boolean) -> Unit = {},
 ) {
     val shown = typing.text ?: value
+    // The field of plain text that Compose has begins with the caret before the number, where whoever comes to it without a tap would type.
+    // It's after it here, as on iOS.
+    var field by remember { mutableStateOf(TextFieldValue(shown, TextRange(shown.length))) }
+    var told by remember(shown) { mutableStateOf(shown) }
+    // The model can make the number longer or shorter, by a step. A caret at its end is at the end of the new one, and one inside it stays.
+    val end = field.text.length
+    val moved = { at: Int -> if (at == end) shown.length else at }
     BasicTextField(
-        shown,
+        field.copy(shown, TextRange(moved(field.selection.start), moved(field.selection.end))),
         onValueChange = {
-            typing.typed(it)
-            onType(it)
+            field = it
+            if (it.text != told) {
+                told = it.text
+                typing.typed(it.text)
+                onType(it.text)
+            }
         },
         modifier =
             modifier
@@ -117,13 +148,28 @@ internal fun NumberField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         cursorBrush = SolidColor(LocalAccent.current.resolve()),
         decorationBox = { inner ->
-            // Room for the caret after the last digit.
-            Box(Modifier.padding(end = 3.dp)) {
+            // Room for the caret after the last digit. In a field as tall as a finger needs, the number is in the middle.
+            Box(Modifier.padding(end = 3.dp), contentAlignment = Alignment.CenterStart) {
                 if (shown.isEmpty()) BasicText(nothing, style = style.copy(color = Ink.text3.resolve()))
                 inner()
             }
         },
     )
+}
+
+/**
+ * This style, smaller where [text] wouldn't fit in [room] pixels on a line. A field scrolls what doesn't, and of a number that's to end on
+ * its right nothing is left in sight.
+ */
+@Composable
+internal fun TextStyle.fitting(
+    text: String,
+    room: Int,
+): TextStyle {
+    val takes = rememberTextMeasurer().measure(text, this, softWrap = false, maxLines = 1).size.width
+    val share = (room.toFloat() / takes).coerceIn(SMALLEST, 1f)
+    // In pixels: at the larger text sizes half as many sp are drawn more than half as large.
+    return copy(fontSize = with(LocalDensity.current) { (fontSize.toPx() * share).toSp() })
 }
 
 /** A [NumberField] as large as a page's numeral: only as wide as the number, so that the [unit] is beside it, and smaller where that doesn't fit. */
@@ -148,21 +194,26 @@ internal fun NumeralField(
     val unitStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink.text2.resolve())
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val shown = (typing.text ?: value).ifEmpty { nothing }
-        val beside = measurer.measure(unit, unitStyle).size.width + with(LocalDensity.current) { 8.dp.roundToPx() }
-        val takes = measurer.measure(shown, whole, softWrap = false, maxLines = 1).size.width
-        val fits = ((constraints.maxWidth - beside).toFloat() / takes).coerceIn(SMALLEST, 1f)
+        // Between them are the gap, the caret's room and the caret.
+        val beside = measurer.measure(unit, unitStyle).size.width + with(LocalDensity.current) { 12.dp.roundToPx() }
+        val style = whole.fitting(shown, constraints.maxWidth - beside)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             NumberField(
                 value,
                 nothing,
                 label,
                 tag,
-                whole.copy(fontSize = whole.fontSize * fits),
+                style,
                 keyboard,
                 enabled,
                 typing,
                 onType,
-                field.width(IntrinsicSize.Max).alignByBaseline(),
+                // The unit has its room first, or a number a hair too wide would break it in two.
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(field)
+                    .width(IntrinsicSize.Max)
+                    .alignByBaseline(),
                 onFocus,
             )
             BasicText(unit, Modifier.alignByBaseline(), style = unitStyle)
@@ -170,11 +221,15 @@ internal fun NumeralField(
     }
 }
 
-/** A step down ([by] -1) or up (1) from a number, and on for as long as it's held. [size] is its disc's, in a finger's room at least. */
+/**
+ * A step down ([by] -1) or up (1) from a number, and on for as long as it's held. [size] is its disc's, in a finger's room at least. What
+ * the number is [now] is said with it, and again after each step.
+ */
 @Composable
 internal fun RoundStep(
     by: Int,
     spoken: String,
+    now: String,
     tag: String,
     size: Dp = LARGE_STEP,
     onStep: () -> Unit,
@@ -184,7 +239,10 @@ internal fun RoundStep(
         .clip(CircleShape)
         .testTag(tag)
         .repeatingClickable(onStep)
-        .clearAndSetSemantics { contentDescription = spoken },
+        .clearAndSetSemantics {
+            contentDescription = spoken
+            stateDescription = now
+        },
     contentAlignment = Alignment.Center,
 ) {
     Box(Modifier.size(size).background(Ink.raised.resolve(), CircleShape), contentAlignment = Alignment.Center) {

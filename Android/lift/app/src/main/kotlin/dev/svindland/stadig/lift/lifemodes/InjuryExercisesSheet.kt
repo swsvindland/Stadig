@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
@@ -32,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.svindland.stadig.design.CardLine
 import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.SheetHeading
 import dev.svindland.stadig.design.TightCard
@@ -78,14 +78,14 @@ internal fun InjuryExercisesSheet(
     val problem = form.problem
     val scroll = rememberLazyListState()
     val says = problem != null && !form.isEnding
-    LaunchedEffect(problem, says) { if (says) scroll.animateScrollToItem(SEARCH_ITEM) }
+    LaunchedEffect(problem, says) { if (says) scroll.scrollToItem(SEARCH_ITEM) }
     // At large text the heading and the field leave no room over the keyboard for what's found. A search that was there as the phone was
     // turned has nothing new to show, and the list stays where they left it.
     var scrolledFor by rememberSaveable { mutableStateOf(typed) }
     LaunchedEffect(typed) {
         val news = typed != scrolledFor
         scrolledFor = typed
-        if (news && typed.isNotEmpty()) scroll.animateScrollToItem(SEARCH_ITEM)
+        if (news && typed.isNotEmpty()) scroll.scrollToItem(SEARCH_ITEM)
     }
     SheetFrame(
         tag = "injury.sheet",
@@ -95,7 +95,7 @@ internal fun InjuryExercisesSheet(
         onDismiss = sheets::closeInjuryList,
         step = list.places to problem,
     ) {
-        LazyColumn(
+        PageList(
             // As tall whatever is found: a sheet that shrank would take the field from under the finger.
             Modifier.fillMaxHeight().testTag("injury.list"),
             scroll,

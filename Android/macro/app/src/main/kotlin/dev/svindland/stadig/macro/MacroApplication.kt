@@ -6,6 +6,8 @@ import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroModels
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
+import dev.svindland.stadig.macro.shared.PutAwayPreferences
+import dev.svindland.stadig.macro.shared.PutAwayStore
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.swift.MacroSwift
 import dev.svindland.stadig.macro.swift.macroStorePath
@@ -38,6 +40,12 @@ class MacroApplication : Application() {
                 zone = DeviceZone.zone,
                 checkZone = { DeviceZone.check().join() },
                 scope = scope,
+                putAwayStore =
+                    if (store == MacroStoreChoice.InMemory) {
+                        PutAwayStore.NONE
+                    } else {
+                        PutAwayPreferences(getSharedPreferences("main", MODE_PRIVATE))
+                    },
             )
         }
 

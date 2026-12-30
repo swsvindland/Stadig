@@ -3,6 +3,8 @@ package dev.svindland.stadig.design
 import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -57,8 +59,9 @@ private fun rememberIncreasedContrast(context: Context): Boolean {
 
 /**
  * Material 3 restyled from [Ink] with no dynamic colour: the ground and card fills, the accent for
- * primary, the word greys for text and the hairline for outlines.
+ * primary, the word greys for text and the hairline for outlines. Something is brought in sight as [InSight] has it.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StadigTheme(
     accent: InkColor,
@@ -103,7 +106,11 @@ fun StadigTheme(
                 error = Ink.bad.c(),
             )
         }
-    CompositionLocalProvider(LocalAccent provides accent, LocalIncreasedContrast provides increased) {
+    CompositionLocalProvider(
+        LocalAccent provides accent,
+        LocalIncreasedContrast provides increased,
+        LocalBringIntoViewSpec provides InSight,
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }
