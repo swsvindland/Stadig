@@ -16,7 +16,7 @@
 #   android_lint          Android Lint and the Kotlin formatter's check (the formatter's fix: android_gradle ktlintFormat)
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
-#   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
+#   android_connected [lift|macro|module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #                         (default :sharing :alerts :health :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
 #                         and the first line of why; fails when one failed, or a module ran none
@@ -25,6 +25,8 @@
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
 #                         conditions, and what they changed is put back after; WAIT=<seconds> (3) is how long the app gets
 #                         to show its page
+#   android_family [gradle-arg...]  both apps' debug builds together on that emulator: whether they read each other's shared files,
+#                         and nobody else does. Both are removed from it before and after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
@@ -143,6 +145,13 @@ emulator_port() {
   print $port
 }
 
+# Sets one line of an AVD's config.ini, whether it had it or not. The emulator reads it as it starts cold, as ours always do: none saves a
+# snapshot (-no-snapshot-save). Arguments: the AVD's name, the key, the value.
+avd_set() {
+  local config=$ANDROID_AVD_HOME/$1.avd/config.ini
+  { grep -v "^${2//./\\.} *=" $config; print -r -- "$2=$3"; } >$config.new && mv $config.new $config
+}
+
 # Prints this checkout's emulator serial for phone or wear, creating its AVD and booting it headless in
 # the background if needed, and returns once sys.boot_completed is 1. The emulator is left running for
 # the next call to reuse: stop it with `adb -s <serial> emu kill`. Every adb call names the serial.
@@ -179,14 +188,14 @@ android_serial() {
       print no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $name -k $image ${device:+-d} ${device:+$device} >&2 || return 1
       # ANDROID_AVD_RAM (megabytes) overrides the image's default RAM: on CI the x86_64 Android 17 image's init
       # was killed by the guest's own out-of-memory killer at boot, and the emulator rebooted in a loop.
-      if [[ -n ${ANDROID_AVD_RAM:-} ]]; then
-        local config=$ANDROID_AVD_HOME/$name.avd/config.ini
-        { grep -v '^hw.ramSize' $config; print hw.ramSize=$ANDROID_AVD_RAM; } >$config.new && mv $config.new $config
-      fi
+      [[ -z ${ANDROID_AVD_RAM:-} ]] || avd_set $name hw.ramSize $ANDROID_AVD_RAM
       $ANDROID_HOME/emulator/emulator -list-avds | grep -qx -- $name \
         || { print -u2 "avdmanager made no AVD $name in $ANDROID_AVD_HOME:"; ls -la $ANDROID_AVD_HOME >&2; return 1 }
     fi
     if $adb -s $serial get-state >/dev/null 2>&1; then :; else
+      # avdmanager gives an AVD with no device keys of its own for Back and Home, and Android then draws no navigation bar. Every phone people
+      # carry has one, and what's at the foot of a page has to keep clear of it. An AVD that was made before this gets it too.
+      [[ $role != phone ]] || avd_set $name hw.mainKeys no
       print -u2 "== booting $name on $serial (log: $log)"
       # On Linux CI there's no GPU: software rendering (swiftshader; swangle and guest rendering crash-looped
       # SurfaceFlinger on API 37's image too, see AVD_IMAGE_X86_CURRENT). -show-kernel puts the guest kernel's log in
@@ -198,7 +207,9 @@ android_serial() {
       [[ $OS == Linux ]] && flags+=(-gpu swiftshader_indirect -show-kernel)
       # A new emulator boots in this zone (CI uses a daylight-saving one); a running emulator keeps its own.
       [[ -n ${ANDROID_EMULATOR_TIMEZONE:-} ]] && flags+=(-timezone $ANDROID_EMULATOR_TIMEZONE)
-      nohup $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
+      # In a session of its own: Ctrl-C goes to all of the terminal's group, and the emulator would shut down with the command that booted it.
+      nohup python3 -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' \
+        $ANDROID_HOME/emulator/emulator -avd $name -port $port $flags >$log 2>&1 </dev/null &!
     fi
   fi
 
@@ -239,8 +250,10 @@ android_serial() {
     print -u2 "$serial ($name) runs $abi, but ANDROID_TEST_ABI is $(test_abi): stop it with $adb -s $serial emu kill, or set ANDROID_TEST_ABI=$abi"
     return 1
   fi
-  # What CI's log shows for the minimum level: the API the tests really ran on.
-  print -u2 "== $name: API $($adb -s $serial shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+  # What CI's log shows for the minimum level: the API the tests really ran on. And which navigation bar was at the pages' foot, since an
+  # image comes with its own: 48 dp of three buttons (mode 0) or 24 dp to swipe from (2).
+  print -u2 "== $name: API $($adb -s $serial shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')," \
+    "navigation mode $($adb -s $serial shell settings get secure navigation_mode 2>/dev/null | tr -d '\r')"
   print $serial
 }
 
@@ -647,21 +660,61 @@ for file in files:
 PYTHON
 }
 
-# The device tests of the modules named (default :sharing, :alerts, :health, :swift, :macro:swift, :lift:app and :macro:app) on this
-# checkout's phone emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it
-# alone, so another device or emulator on the machine never runs them. Each module's old results are removed first and counted after
-# (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
-# a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
+# An emulator that boots on a busy machine can say that its own System UI isn't responding, and that box has the focus until somebody
+# answers it: no app gets a keyboard under it, and each test that waits for one runs into its limit. So its Wait is pressed, once, and if
+# the box is there again nothing is run. A box about any other app is left: one of ours is what a test has to find.
+android_unboxed() { # <serial>
+  local adb=$ANDROID_HOME/platform-tools/adb at
+  android_boxed $1 || return 0
+  print -u2 "== $1 says its System UI isn't responding, as after a boot on a busy machine: pressing Wait"
+  at=$($adb -s $1 shell 'uiautomator dump /sdcard/stadig-box.xml >/dev/null && cat /sdcard/stadig-box.xml; rm -f /sdcard/stadig-box.xml' </dev/null 2>/dev/null \
+    | python3 -c '
+import re, sys
+wait = re.search(r"resource-id=\"android:id/aerr_wait\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", sys.stdin.read())
+if wait:
+    left, top, right, bottom = map(int, wait.groups())
+    print((left + right) // 2, (top + bottom) // 2)')
+  [[ -z $at ]] || $adb -s $1 shell input tap $at </dev/null
+  sleep 10
+  android_boxed $1 || return 0
+  print -u2 "$1's System UI still isn't responding, so no test was run: under its box no app gets a keyboard." \
+    "Stop the emulator ($adb -s $1 emu kill) and try again when the machine is less busy."
+  return 1
+}
+
+android_boxed() { # <serial>
+  [[ $($ANDROID_HOME/platform-tools/adb -s $1 shell 'dumpsys window | grep mCurrentFocus' </dev/null 2>/dev/null) \
+    == *"Application Not Responding: com.android.systemui"* ]]
+}
+
+# The device tests of the modules named, or of `lift` or `macro`, each app's part of them all, which CI runs in a job of its own
+# (without one of these it's both), on this checkout's phone emulator, which is booted if it isn't running and left running.
+# ANDROID_SERIAL points Gradle's connected tasks at it alone, so another device or emulator on the machine never runs them. Each
+# module's old results are removed first and counted after (android_connected_counts), so a run that ran nothing fails instead of
+# passing, and one with failures names them. With --continue a module's failures don't keep the next from running: without it, the
+# next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
-  serial=$(android_serial phone) || return 1
-  local -a modules=("$@")
-  (( ${#modules} )) || modules=(:sharing :alerts :health :swift :macro:swift :lift:app :macro:app)
-  local -a tasks=()
+  serial=$(android_serial phone) && android_unboxed $serial || return 1
+  local -a modules=() lift=(:sharing :alerts :health :swift :lift:app) macro=(:macro:swift :macro:app)
+  (( $# )) || set -- lift macro
+  for module in "$@"; do
+    case $module in
+      lift) modules+=($lift) ;;
+      macro) modules+=($macro) ;;
+      *) modules+=($module) ;;
+    esac
+  done
+  local -a tasks=() builds=()
   for module in $modules; do
+    builds+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
     tasks+=("${module}:connectedDebugAndroidTest")
     rm -rf "$(android_module_dir $module)/build/outputs/androidTest-results/connected"
   done
+  # What they install is built first, by itself. Gradle gives the phone two seconds to say which Android it is, and while Swift compiles
+  # on the same few cores that isn't enough: the phone is of no known version then, and none of the module's tests run on it.
+  gradle_run --continue $builds || code=$?
+  android_unboxed $serial || return 1
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \
     -Pandroid.testInstrumentationRunnerArguments.foldableSize=$FOLDABLE_SIZE \
@@ -792,6 +845,430 @@ android_shot() {
       fi
     fi
   }
+}
+
+# android_family [gradle-arg...]: both apps' debug builds together on this checkout's phone emulator, as on a person's phone: installed in
+# either order, signed with another key, ended and removed in the middle of a reading, with files no app should have written, and asked by a
+# stranger. Stadig Macro writes no shared files yet, so its own are made here of :sharing's fixtures and put in its folder by run-as, and its
+# part of the rest is AsStadigMacro's. Prints a line for each thing it looked at, and fails if one is wrong. Both apps on that emulator are
+# removed before and after, with what they held. Arguments: Gradle's.
+android_family() {
+  local serial adb=$ANDROID_HOME/platform-tools/adb tools
+  local lift=dev.svindland.stadig.lift macro=dev.svindland.stadig.macro acts=dev.svindland.stadig.macro.test
+  local -a apks=(Android/{lift/app,macro/app}/build/outputs/apk/debug/app-debug.apk
+    Android/macro/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk)
+  gradle_run :lift:app:assembleDebug :macro:app:assembleDebug :macro:app:assembleDebugAndroidTest "$@" || return 1
+  tools=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+  serial=$(android_serial phone) || return 1
+  local -a a=($adb -s $serial)
+  local api=$($a shell getprop ro.build.version.sdk | tr -d '\r')
+  local tmp failed=0 pid=0 again=0 installing=0 cleaned=0
+  zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
+  # `return` would leave only the function that's running, and the rest would go on without the case it was in. At once, too, and not when
+  # the command under way has ended: CI gives a run that's cancelled ten seconds.
+  # And what's ignored stays so in what the shell starts, from before its first line.
+  setopt localoptions localtraps trapsasync posixtraps
+  trap 'family_stopped 130' INT
+  trap 'family_stopped 143' TERM
+  trap 'family_stopped 129' HUP
+  # When whatever read these lines has gone, the next one would end the shell where it stands, with both apps on the phone.
+  trap '' PIPE
+  {
+    family_order Lift Macro
+    family_order Macro Lift
+    family_asked
+    family_in_front
+    family_odd_files
+    family_ended
+    family_strangers
+    family_settled
+    family_serves_without_swift
+    family_other_key
+  } always {
+    (( cleaned )) || family_is "both are off the phone, and it is as it was" family_clean
+  }
+  local slow=""
+  (( again == 0 )) || slow="; readings that took too long and were made again: $again"
+  (( failed == 0 )) && print "== the two apps together, API $api: all as it should be$slow" && return 0
+  print -u2 "== the two apps together, API $api: $failed wrong$slow"
+  return 1
+}
+
+# The phone as it was, with neither app on it, by its own word. A phone that's gone can leave adb waiting for ever, so it's given half a
+# minute.
+family_clean() {
+  trap '' INT TERM HUP PIPE
+  (( cleaned )) && return
+  cleaned=1
+  rm -rf $tmp
+  {
+    # Again: a second signal would end what's in the background, whatever the shell around it does.
+    trap '' INT TERM HUP PIPE
+    family_fresh
+    $a shell wm size reset
+    $a shell rm -f /data/local/tmp/stadig-family.json /sdcard/stadig-family.xml
+    # An install that was stopped after its last byte ends on the phone all the same, a little later.
+    (( installing )) && sleep 3
+    family_gone || { family_fresh; $a shell wm size reset; family_gone }
+  } &
+  local cleaning=$! n
+  for n in {1..150}; do
+    kill -0 $cleaning 2>/dev/null || { wait $cleaning && return 0; break }
+    sleep 0.2
+  done
+  family_end $cleaning
+  print -u2 "$serial doesn't answer as it should. The apps may still be on it, and its screen at twice its height:"
+  print -u2 "  adb -s $serial shell wm size reset"
+  return 1
+}
+
+# None of it is on the phone, and its screen has its own size. The phone has to say both: one that doesn't answer says nothing at all.
+family_gone() {
+  local -a on=(${(f)"$($a shell "pm list packages; wm size" 2>/dev/null | tr -d '\r')"})
+  [[ -n ${(M)on:#package:*} && -n ${(M)on:#Physical size:*} && -z ${(M)on:#(package:($lift|$macro|$acts)|Override size:*)} ]]
+}
+
+# Told to stop, by Ctrl-C, `kill` or a terminal that's closed: what's under way ends, and the command with it.
+family_stopped() { # <status>
+  trap '' INT TERM HUP PIPE
+  print -u2 "== the two apps together: stopped before the end; removing them"
+  family_end $$
+  family_clean
+  exit $1
+}
+
+# All that a process has started, and what those have: each before its own, or it would go on to its next command. None has anything to put
+# back, and what the clean-up started takes no other signal.
+family_end() { # <process>
+  local its
+  local -a started=($(pgrep -P $1))
+  [[ $1 == $$ ]] || kill -KILL $1 2>/dev/null
+  for its in $started; do family_end $its; done
+}
+
+# One line of android_family's: what was looked at, and whether the command after it says so.
+family_is() {
+  local what=$1; shift
+  if "$@"; then print "ok    $what"; else print "WRONG $what"; (( failed++ )); fi
+}
+
+# Waits until the command says so, up to that many seconds.
+family_within() {
+  local end=$(( SECONDS + $1 )); shift
+  until "$@"; do (( SECONDS < end )) || return 1; sleep 0.3; done
+}
+
+family_fresh() { local app; for app in $lift $macro $acts; do $a uninstall $app >/dev/null 2>&1; done; true }
+
+family_install() { # <apk>...
+  local apk
+  installing=1
+  for apk in "$@"; do $a install -r -t $apk >$tmp/install 2>&1 || { installing=0; cat $tmp/install; return 1 }; done
+  installing=0
+}
+
+# The fixture at a path, dated now, into $tmp/<name>. In place of it as it should be: `newer`, a schema of the future; `damaged`, cut off in
+# the middle; `odd`, an envelope whose payload is none of the app's; `big`, more than either app reads. The height is the profile's.
+family_make() { # <name> <path> [as] [height]
+  python3 - Android/sharing/src/androidTest/assets/macro/$2 "${3:-}" "${4:-}" >$tmp/$1 <<'PYTHON'
+import datetime, json, sys, time
+path, kind, height = sys.argv[1:4]
+file = json.load(open(path))
+now, made = int(time.time() * 1000), file["writtenAt"]
+payload = file["payload"]
+file["writtenAt"] = now
+if isinstance(payload, dict):
+    for key in payload:
+        if payload[key] == made:
+            payload[key] = now
+    if payload.get("phase"):
+        payload["phase"]["start"] = str(datetime.date.today() - datetime.timedelta(weeks=3))
+    if height:
+        payload["heightCm"] = int(height)
+if kind == "newer":
+    file["schemaVersion"] = 99
+if kind == "odd":
+    file["payload"] = {"heightCm": "tall"}
+if kind == "big":
+    file["more"] = "x" * (5 << 20)
+text = json.dumps(file)
+print(text[: len(text) // 2] if kind == "damaged" else text, end="")
+PYTHON
+}
+
+# Puts a file in an app's folder as the app does: whole, and renamed into place.
+family_put() { # <package> <path> <name in $tmp>
+  local at=no_backup/shared/$2
+  $a push $tmp/$3 /data/local/tmp/stadig-family.json >/dev/null 2>&1 \
+    && $a shell "run-as $1 sh -c 'mkdir -p ${at:h} && cat /data/local/tmp/stadig-family.json > $at.new && mv $at.new $at'"
+}
+
+family_has() { # <package> <path> <name in $tmp>
+  $a exec-out "run-as $1 cat no_backup/shared/$2 2>/dev/null" >$tmp/has && cmp -s $tmp/has $tmp/$3
+}
+
+# A file made and put in Macro's folder. Without it what's looked at next could be right for having nothing to look at.
+family_gives() { # <name> <path> [as] [height]
+  family_make "$@" && family_put $macro $2 $1 && family_has $macro $2 $1 || family_is "Macro has the $2 it's given (${3:-good})" false
+}
+
+family_holds() { $a shell "run-as $1 ls no_backup/shared/$2" >/dev/null 2>&1 } # <package> <path>
+
+# By its own words: an app that couldn't be asked lacks nothing.
+family_lacks() { [[ $($a shell "run-as $1 ls no_backup/shared/$2 2>&1") == *"No such file"* ]] } # <package> <path>
+
+family_pid() { $a shell pidof $1 | tr -d '\r' }
+
+family_open() { $a shell am start -W -n $lift/.MainActivity "$@" >/dev/null 2>&1; pid=$(family_pid $lift) }
+
+family_home() { $a shell input keyevent KEYCODE_HOME; sleep 1 }
+
+# Lift is the process it was when it was last opened, and in front.
+family_up() {
+  [[ -n $pid && $(family_pid $lift) == $pid ]] && $a shell dumpsys activity activities | grep -q "ResumedActivity.*$lift/"
+}
+
+# Lift leaves the front and comes back, and has read Stadig Macro: a summary dated now is the last file it takes but one, so when it's here,
+# whatever was put beside it has been looked at too. A reading that takes over five seconds is dropped, and the next is when Lift next comes
+# to the front, so on a slow machine it comes up to three times. Only for that, by Lift's own word, and only while it's the process it was:
+# a Lift that ended, or didn't read for any other reason, is what this is here to find.
+family_comes_back() {
+  local n since
+  family_make mark apps/macroTrack/summary.json && family_put $macro apps/macroTrack/summary.json mark || return 1
+  for n in 1 2 3; do
+    since=$($a shell date +%s.%N | tr -d '\r')
+    family_home
+    family_open
+    family_within 8 family_has $lift apps/macroTrack/summary.json mark && return 0
+    family_within 5 family_dropped $since && family_up || return 1
+    (( n < 3 )) || return 1
+    (( again++ ))
+    print "      a reading took too long and was dropped, so Lift comes to the front again"
+  done
+}
+
+# Lift has given up a reading since then, in SharedLink's own words.
+family_dropped() { # <when, by the phone's clock>
+  [[ $($a shell "logcat -d -T $1 --pid=$pid -s SharedFiles:W" 2>/dev/null) == *"The other app took too long"* ]]
+}
+
+# Stadig Macro's part, by AsStadigMacro in Macro's own process. Prints what it answers.
+family_act() { # <what to do> <the answer's name>
+  $a shell am instrument -w -r -e do $1 $acts/$macro.AsStadigMacro | tr -d '\r' | sed -n "s/^INSTRUMENTATION_RESULT: $2=//p"
+}
+
+family_granted() { $a shell dumpsys package $1 | grep -q "$2.permission.READ_SHARED: granted=true" } # <asks> <defines>
+
+# Every word on the screen, or nothing when it couldn't be read. It can't while something on it moves.
+family_words() {
+  local n words screen=/sdcard/stadig-family.xml
+  for n in 1 2 3; do
+    words=$($a shell "rm -f $screen; uiautomator dump $screen >/dev/null 2>&1; cat $screen 2>/dev/null" \
+      | tr '<' '\n' | sed -n 's/.* text="\([^"][^"]*\)".*/\1/p')
+    [[ -n $words ]] && { print -r -- "$words"; return }
+    sleep 1
+  done
+}
+
+# Macro has gone, and Lift stands as it stood, with nothing said of it.
+family_unmoved() { local now=$(family_words); family_up && [[ -n $1 && $now == "$1" ]] } # <the words before>
+
+# Neither app is installed again after the other: each asks for a permission only the other defines.
+family_order() { # <first> <second>
+  local -A apk=(Lift $apks[1] Macro $apks[2])
+  print -r -- "-- $1 first, then $2"
+  family_fresh
+  family_install $apk[$1] || { family_is "$1 installs" false; return }
+  if [[ $1 == Lift ]]; then family_open; sleep 3; family_home; fi
+  family_install $apk[$2] $apks[3] || { family_is "$2 installs after it" false; return }
+  family_is "Lift may read Macro" family_granted $lift $macro
+  family_is "Macro may read Lift" family_granted $macro $lift
+  family_gives profile core/profile.json "" 168
+  family_is "Lift comes to the front and reads" family_comes_back
+  family_is "and has Macro's profile as it came" family_has $lift core/profile.json profile
+  local came=$(family_act read read)
+  family_is "Macro reads Lift's (${came:-nothing})" test "$came" = core/profile.json
+}
+
+# What a force stop comes to is Android's to say, and differs by version: written down, not judged.
+family_asked() {
+  local was=$pid
+  print -r -- "-- Macro force-stopped"
+  family_home
+  family_gives stopped core/profile.json "" 169
+  $a shell am force-stop $macro
+  family_open
+  if family_within 10 family_has $lift core/profile.json stopped; then print "      API $api: it's read all the same"
+  else print "      API $api: it isn't read"; fi
+  family_is "Lift stays up" eval '[[ $pid == $was ]] && family_up'
+}
+
+# The welcome has a line of its own once there's a profile, the last on the page: on a short phone it's a scroll away, so the phone is twice
+# its height for this one. The pictures leave the status bar out, whose clock could change meanwhile.
+family_in_front() {
+  local line="already here" size width bar told shown words took="it never showed"
+  print -r -- "-- a file that changes with Lift in front"
+  $a shell pm clear $lift >/dev/null; $a shell pm clear $macro >/dev/null
+  size=$($a shell wm size | tr -d '\r' | sed -n 's/^Physical.*: *//p'); width=${size%x*}
+  $a shell wm size ${width}x$(( ${size#*x} * 2 ))
+  family_open; sleep 5
+  words=$(family_words)
+  family_is "the welcome says nothing of Macro yet" eval '[[ -n $words && $words != *$line* ]]'
+  family_gives late core/profile.json "" 170
+  bar=$(( ${size#*x} / 16 ))
+  local picture="screencap | tail -c +$(( 17 + width * bar * 4 )) | md5sum | cut -c1-32"
+  $a shell "n=0; while [ \$n -lt 30 ]; do p=\$($picture); echo \$(date +%s%N) \$p; sleep 0.2; n=\$((n + 1)); done" >$tmp/frames &
+  sleep 0.5
+  told=$(family_act tell told)
+  wait $!
+  # When the last change of the page had been drawn, in milliseconds; 0 for a page that never changed.
+  shown=$(tr -d '\r' <$tmp/frames | awk '
+    { at[NR] = $1; is[NR] = $2 }
+    END { n = NR; while (n > 1 && is[n - 1] == is[NR]) n--; print (n > 1 ? substr(at[n], 1, 13) : 0) }')
+  family_is "it's read" family_within 5 family_has $lift core/profile.json late
+  family_is "the welcome says so" eval '[[ $(family_words) == *$line* ]]'
+  (( told > 0 && shown > told )) && took="$(( shown - told )) ms"
+  family_is "within two seconds ($took)" eval '(( told > 0 && shown > told && shown - told <= 2000 ))'
+  $a shell wm size reset
+}
+
+# Section 1's table: what isn't as hoped leaves Lift what it had, and holds up nothing beside it.
+family_odd_files() {
+  local kind
+  print -r -- "-- files that aren't as they should be"
+  family_gives good core/profile.json "" 171
+  family_gives plan apps/macroTrack/nutrition.json
+  family_is "good ones first: Lift reads" family_comes_back
+  family_is "and has the profile" family_has $lift core/profile.json good
+  family_is "and the plan" family_has $lift apps/macroTrack/nutrition.json plan
+  for kind in newer damaged odd big; do
+    family_gives bad core/profile.json $kind 172
+    family_is "a profile that's $kind: the rest is read" family_comes_back
+    family_is "and Lift keeps the profile it had" family_has $lift core/profile.json good
+    family_is "and stays up" family_up
+  done
+  for kind in damaged odd big; do
+    family_gives bad apps/macroTrack/nutrition.json $kind
+    family_is "a plan that's $kind: the rest is read" family_comes_back
+    family_is "and Lift keeps the plan it had" family_has $lift apps/macroTrack/nutrition.json plan
+    family_is "and stays up" family_up
+  done
+  # Only Macro writes it, so there's nothing of Lift's own to keep.
+  family_gives newer apps/macroTrack/nutrition.json newer
+  family_is "a plan from a newer Macro: the rest is read" family_comes_back
+  family_is "and it's held as it came, for a Lift that can read it" family_has $lift apps/macroTrack/nutrition.json newer
+  family_is "and Lift stays up" family_up
+}
+
+# Stopped as a process, Macro answers nothing, so Lift is in the middle of a call when it's ended: for five seconds, and then it gives up.
+family_ended() {
+  local its words asked waited
+  print -r -- "-- Macro ended while it's read, and removed while Lift is open"
+  family_gives good core/profile.json "" 173
+  family_is "a good profile first" eval 'family_comes_back && family_has $lift core/profile.json good'
+  words=$(family_words)
+  family_home
+  its=$(family_pid $macro)
+  family_gives cut-off core/profile.json "" 174
+  family_is "Macro's process is stopped" eval '[[ -n $its ]] && $a shell run-as $macro kill -STOP $its'
+  asked=$EPOCHREALTIME
+  family_open; sleep 2
+  family_is "Lift waits for it" family_has $lift core/profile.json good
+  $a shell am force-stop $macro
+  waited=$(( EPOCHREALTIME - asked ))
+  family_is "it's ended before Lift gives up on it (${waited[1,3]} s at most, of 5)" test $(( waited < 5 )) = 1
+  sleep 2
+  family_is "and Lift stays up and says nothing of it" family_unmoved "$words"
+  family_is "the next time it's read" eval 'family_comes_back && family_has $lift core/profile.json cut-off'
+  words=$(family_words)
+  $a uninstall $macro >/dev/null; sleep 3
+  family_is "it's removed, and Lift stays up and says nothing of it" family_unmoved "$words"
+  family_home; family_open; sleep 3
+  family_is "and comes back to the front without it" family_up
+  family_is "with what it had" family_has $lift core/profile.json cut-off
+}
+
+# adb's shell is any other app here, with more rights than most.
+family_strangers() {
+  local app file said
+  print -r -- "-- a stranger asks"
+  family_install $apks[2] || { family_is "Macro installs again" false; return }
+  for file in core/{profile,life-modes}.json apps/macroTrack/{nutrition,summary,scores}.json; do family_gives any $file; done
+  # Set up, so that Lift has written its own.
+  family_home; $a shell pm clear $lift >/dev/null
+  family_open --esa args -skipOnboarding
+  family_is "Lift is set up and has written its summary" family_within 20 family_holds $lift apps/liftTrack/summary.json
+  for app file in $macro core/profile.json $macro core/life-modes.json $macro apps/macroTrack/nutrition.json $macro apps/macroTrack/summary.json \
+    $macro apps/macroTrack/scores.json $lift core/profile.json $lift core/life-modes.json $lift core/calendar.json \
+    $lift apps/liftTrack/summary.json $lift apps/liftTrack/scores.json; do
+    # One that isn't there would be refused to anybody. The system's own refusal, for want of the permission, comes before the app's.
+    if family_lacks $app $file; then family_make any core/life-modes.json && family_put $app $file any; fi
+    said=$($a shell content read --uri content://$app.shared/$file 2>&1)
+    family_is "${app:e} $file is refused" eval 'family_holds $app $file && [[ $said == *"Permission Denial"* && $said != *schemaVersion* ]]'
+  done
+}
+
+family_dates() { $a shell "run-as $lift sh -c 'cd no_backup/shared && find . -type f | sort | while read f; do stat -c \"%n %y\" \$f; done'" }
+
+family_settled() {
+  local before n
+  print -r -- "-- ten times to the front with nothing edited"
+  # Some of its files were made up above, and it writes over those that aren't as it has them.
+  for n in 1 2; do family_home; family_open; sleep 3; done
+  before=$(family_dates)
+  for n in {1..10}; do family_home; family_open; sleep 2; done
+  family_is "no file's date has moved ($(print -r -- $before | wc -l | tr -d ' ') files)" eval '[[ -n $before && $before == "$(family_dates)" ]]'
+}
+
+# How many of an app's own libraries its process has loaded. ART's compiled code isn't one.
+family_libraries() {
+  local its=$(family_pid $1)
+  [[ -n $its ]] || { print none; return }
+  $a shell "run-as $1 cat /proc/$its/maps" | grep ' r-xp ' | grep $1 | grep -vc '/oat/'
+}
+
+# A process that was started to serve a file loads no Swift: this app was just opened, and is waiting for its first page.
+family_serves_without_swift() {
+  print -r -- "-- a process that only serves"
+  family_home
+  family_gives once core/profile.json "" 175
+  $a shell am force-stop $lift; $a shell am force-stop $macro
+  local came=$(family_act read read)
+  family_is "Macro reads Lift's (${came:-nothing})" \
+    test "$came" = "core/profile.json core/life-modes.json core/calendar.json apps/liftTrack/summary.json apps/liftTrack/scores.json"
+  local serving=$(family_libraries $lift)
+  family_is "Lift has loaded none of its libraries ($serving)" test "$serving" = 0
+  family_open; sleep 3
+  local opened=$(family_libraries $lift)
+  family_is "and has them once it's open ($opened)" test ${opened/none/0} -gt 0
+  serving=$(family_libraries $macro)
+  family_is "Macro, which it has read, has loaded none ($serving)" test "$serving" = 0
+  $a shell am start -W -n $macro/.MainActivity >/dev/null; sleep 5
+  opened=$(family_libraries $macro)
+  family_is "and has them once it's open ($opened)" test ${opened/none/0} -gt 0
+  family_home
+}
+
+# A debug build beside a release, or anybody's own build. The key is made for this run and goes with its folder.
+family_other_key() {
+  print -r -- "-- Macro signed with another key"
+  local pass=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid) apk
+  $JAVA_HOME/bin/keytool -genkeypair -keystore $tmp/key -storepass $pass -alias other -keyalg EC -dname CN=other -validity 2 >/dev/null 2>&1
+  for apk in $apks[2,3]; do
+    PASS=$pass $tools/apksigner sign --ks $tmp/key --ks-pass env:PASS --out $tmp/${apk:t} $apk >$tmp/signed 2>&1 \
+      || { cat $tmp/signed; family_is "it can be signed again" false; return }
+  done
+  family_fresh
+  family_install $apks[1] $tmp/${apks[2]:t} $tmp/${apks[3]:t} || { family_is "both install" false; return }
+  family_is "both install" true
+  family_gives theirs core/profile.json "" 176
+  # Longer than a reading may take.
+  family_open; sleep 8
+  family_is "Lift stays up" family_up
+  family_is "and has nothing of Macro's" family_lacks $lift core/profile.json
+  family_is "Lift has one of its own" eval 'family_put $lift core/profile.json theirs && family_has $lift core/profile.json theirs'
+  local came=$(family_act read read)
+  family_is "Macro reads nothing of Lift's (${came:-nothing said})" test "$came" = NotThere
 }
 
 # Prints the path of Google's bundletool jar at BUNDLETOOL_VERSION, downloading it from its GitHub release the first
@@ -1201,6 +1678,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

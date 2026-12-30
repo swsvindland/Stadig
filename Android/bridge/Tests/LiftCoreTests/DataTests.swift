@@ -182,6 +182,48 @@ extension LiftCoreSuites {
             #expect(try !NextBlockTests.ask(app, "start", plan: plan.previewID).done)
         }
 
+        /// Everything that's held beside the records, in one walk: History's table, the next block that Program offers, several deleted at once,
+        /// what Health Connect gave and is to be told, and a file of Stadig Macro's that nothing has read yet.
+        @Test func aRestoreLetsGoOfAllThatWasHeld() throws {
+            typealias Batch = RecordBatchTests
+            typealias Writes = HealthWritesTests
+            typealias Table = HistoryTableScreenTests
+            try LiftAppSharedTests.phone { folder in
+                let app = try folder.setUp()
+                let phone = HealthTests.Phone(app)
+                try phone.ask("saves", on: true)
+                // In the backup, and after it.
+                var (kept, later) = (try Today.session(14, "Upper A"), try Today.session(15, "Lower A"))
+                (kept.device, later.device) = (LiftApp.deviceName, LiftApp.deviceName)
+                try app.save([kept])
+                let made = try Self.backup(app, in: folder.folder.appending(path: "backup"))
+                try app.save([later])
+                try phone.read(HealthTests.everything)
+                #expect(try Table.table(app).rows.count == 3)
+                let batch = UUID()
+                #expect(try Batch.ask(app, "delete", [Batch.item(kept), Batch.item(later)], batch).done)
+                #expect(try Table.table(app).rows.count == 1)
+                _ = try ProgramScreenTests.column(app)
+                try folder.write([LiftAppSharedTests.trip()], .lifeModes)
+                #expect(try folder.take(into: app) == 1)
+                #expect(app.historyTable != nil && app.offered != nil && !app.lastDeleted.held.isEmpty && app.sharedIsStale)
+                #expect(phone.values != HealthValues() && app.health.writing.waiting.map(\.kind) == [.deleteSession, .deleteSession])
+
+                let answer = try Self.restore(app, URL(fileURLWithPath: made.path), at: Self.now + 60_000)
+                #expect(answer.refused == nil && app.lastDeleted.held.isEmpty && app.offered == nil && app.historyTable == nil)
+                #expect(phone.values == HealthValues())
+                // The trip was the person's before the backup went in, and stays.
+                #expect(!app.sharedIsStale && app.read?.lifeModes.count == 1)
+                // A deletion that was made since is later than the backup, so they stay deleted, and can't be put back any more.
+                let rows = try Table.table(app).rows.map(\.row.id)
+                #expect(rows.count == 1 && !rows.contains(kept.id.uuidString) && !rows.contains(later.id.uuidString))
+                #expect(try !Batch.ask(app, "undo", [Batch.item(kept), Batch.item(later)], batch).done)
+                // Health Connect is still to be told, by the records there are now, under numbers of their own.
+                let writes = try Writes.ask(phone, at: Self.now + 120_000)
+                #expect(Writes.kinds(writes) == ["deleteSession", "deleteSession"] && writes.map(\.number) == [3, 4])
+            }
+        }
+
         /// What a session done before it was set against and taught, and what was refused in a sheet that was open.
         @Test func aRestoreDropsWhatWasMeasuredAndRefusedBefore() throws {
             try Self.inAFolder { folder in
@@ -446,19 +488,17 @@ extension LiftCoreSuites {
             }
         }
 
-        /// A file that's no backup changes nothing on the screens, and what waits is read as it would have been.
+        /// A file that's no backup changes nothing on the screens. What waited to be read is news in its answer, and told once.
         @Test func afterARefusalWhatWasHandedOverIsStillNews() throws {
             try LiftAppSharedTests.phone { phone in
                 let app = try phone.setUp()
-                try phone.write([LiftAppSharedTests.trip()], .lifeModes)
-                let file = try Data(contentsOf: phone.macro.directory.appending(path: SharedKey.lifeModes.path))
-                #expect(try app.takeShared(path: SharedKey.lifeModes.path, file: [UInt8](file), nowMillis: Self.now))
                 let (before, picked) = (try phone.status(app), phone.folder.appending(path: "picked"))
+                try phone.write([LiftAppSharedTests.trip()], .lifeModes)
+                #expect(try phone.take(into: app) == 1 && app.read?.lifeModes == [])
                 try Data("Bench 100 kg".utf8).write(to: picked)
                 let answer = try Self.restore(app, picked, at: Self.now)
-                #expect(answer.refused != nil && answer.status == before && app.read?.lifeModes == [])
-                let after = try LiftAppTests.status(app.readSharedJSON(nowMillis: Self.now, zoneID: Today.oslo))
-                #expect(after.revision == before.revision + 1 && app.read?.lifeModes.count == 1)
+                #expect(answer.refused != nil && answer.status?.revision == before.revision + 1 && app.read?.lifeModes.count == 1)
+                #expect(try LiftAppTests.status(app.readSharedJSON(nowMillis: Self.now, zoneID: Today.oslo)) == answer.status)
             }
         }
 

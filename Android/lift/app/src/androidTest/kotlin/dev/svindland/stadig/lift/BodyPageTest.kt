@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.lift.body.BodyContent
@@ -282,7 +281,7 @@ class BodyPageTest {
     /** The next one has it, and with none left what there is to do here. */
     @Test
     fun theFocusOfACheckInThatGoesStaysOnThePage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        useTheKeys()
         aloneWithTwo()
         row().performSemanticsAction(SemanticsActions.RequestFocus)
         delete()

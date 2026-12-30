@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
@@ -339,6 +341,7 @@ private fun Bar(
             drawRect(edge, size = Size(size.width, 1.dp.toPx()))
         },
         containerColor = Ink.surface.resolve(),
+        windowInsets = NavigationBarDefaults.windowInsets.add(BAR_ENDS),
     ) {
         tabs.forEachIndexed { index, tab ->
             val on = index == selected
@@ -368,6 +371,9 @@ private fun Bar(
 }
 
 private val LABEL_SIZE = 12.sp
+
+/** As much at the bar's ends as Material has between its tabs. It has none there, and the last word would end at the screen's edge. */
+private val BAR_ENDS = WindowInsets(left = 8.dp, right = 8.dp)
 
 /**
  * The size of the bar's words: they grow with the text size until the longest is as wide as its tab, and all stop there, so that they

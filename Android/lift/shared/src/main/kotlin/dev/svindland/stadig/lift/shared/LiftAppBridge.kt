@@ -433,6 +433,22 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<String>
 
+    /**
+     * One file as Stadig Macro serves it, put where Swift keeps them if its rules take it. Whether anything on disk changed; a file that's
+     * refused for good is false, not a failure. Nothing shows it before [readShared].
+     */
+    suspend fun takeShared(
+        path: String,
+        file: ByteArray,
+        nowMillis: Long,
+    ): BridgeResult<Boolean>
+
+    /** Reads what [takeShared] has taken: the status after, whose revision has moved if any of it is something the screens show. */
+    suspend fun readShared(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
     /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
     suspend fun debugSession(
         arguments: DebugSession,
@@ -449,16 +465,21 @@ interface LiftAppBridge {
  * [sharedPath] (or both kept for as long as this is, whatever the paths say, when [inMemory]), the records, the analysis
  * and onboarding's rules, all Swift's. JSON goes across in both directions and is decoded strictly ([BridgeJson]). The
  * object is built on first use, so on SwiftThread, and a failed open (a newer file) is tried again on the next call.
+ *
+ * [wroteShared] is called on SwiftThread after a call that wrote any of this app's own shared files, which any may: they're written as a screen
+ * is worked out.
  */
 class RealLiftAppBridge(
     path: String,
     sharedPath: String,
     inMemory: Boolean,
+    wroteShared: () -> Unit = {},
 ) : LiftAppBridge {
     private val app =
-        SwiftHandle<LiftApp>(open = { arena: SwiftArena ->
-            LiftApp.init(path, sharedPath, inMemory, arena)
-        })
+        TellingHandle(
+            SwiftHandle(open = { arena: SwiftArena -> LiftApp.init(path, sharedPath, inMemory, arena) }),
+            wroteShared,
+        )
 
     override suspend fun status(
         nowMillis: Long,
@@ -892,6 +913,18 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<String> = swiftCall(TAG) { app.use { it.healthWritesJSON(request, nowMillis, zoneId) } }
 
+    override suspend fun takeShared(
+        path: String,
+        file: ByteArray,
+        nowMillis: Long,
+    ): BridgeResult<Boolean> = swiftCall(TAG) { app.use { it.takeShared(path, file, nowMillis) } }
+
+    override suspend fun readShared(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.readSharedJSON(nowMillis, zoneId) }) }
+
     override suspend fun debugSession(
         arguments: DebugSession,
         nowMillis: Long,
@@ -907,4 +940,23 @@ class RealLiftAppBridge(
     private companion object {
         const val TAG = "RealLiftAppBridge"
     }
+}
+
+/** The bridge's one way to Swift, so that no call's writes go untold of. One that failed may have written before it did. */
+private class TellingHandle(
+    private val handle: SwiftHandle<LiftApp>,
+    wroteShared: () -> Unit,
+) {
+    private val writes = OwnWrites(wroteShared)
+
+    fun <Answer> use(call: (LiftApp) -> Answer): Answer =
+        handle.use {
+            try {
+                call(it)
+            } finally {
+                writes.are(it.sharedWrites())
+            }
+        }
+
+    fun close() = handle.close()
 }

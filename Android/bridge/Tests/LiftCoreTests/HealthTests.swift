@@ -196,6 +196,13 @@ extension LiftCoreSuites {
             #expect(try Phone(try Today.setUp(), kept: "{}").ask().link?.state == "connected")
         }
 
+        /// The look goes before the first page is drawn, and a reading asked for before the process ended can come to the next one.
+        @Test func theFirstCallClosesAnOldSession() throws {
+            try Self.expectClosesAnOldSession([
+                ("a look", { _ = try Phone($0).ask(at: $1) }), ("a reading", { _ = try Phone($0).take(Self.nothing(1), at: $1) }),
+            ])
+        }
+
         @Test func aRequestThatSaysTooLittleIsRefused() throws {
             let phone = try Self.setUp()
             let millis = Self.now
@@ -898,7 +905,9 @@ extension LiftCoreSuites {
             var places: [String: Data] = [:]
             for (name, data) in files {
                 let file = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any], "\(name)")
-                let payload = try #require(file["payload"] as? [String: Any], "\(name)")
+                // The life modes are a list, which is one place.
+                let whole = try #require(file["payload"], "\(name)")
+                let payload = whole as? [String: Any] ?? ["payload": whole]
                 for (key, value) in file where key != "payload" { places["\(name) \(key)"] = try json(value) }
                 for (key, value) in payload { places["\(name) \(key)"] = try json(value) }
             }
@@ -923,6 +932,44 @@ extension LiftCoreSuites {
                 let words = files().values.map { String(decoding: $0, as: UTF8.self) }
                 #expect(words.allSatisfy { !$0.contains("Sample Runner") && !$0.contains(Self.ran) && !$0.contains("climbing") })
             }
+        }
+
+        /// A save reads what Stadig Macro handed over first, and the records are analysed and published again for both. Its trip and its height
+        /// go along then, and nothing from Health Connect does: but for the scores, the files are what they'd be of the same person without it.
+        @Test func nothingFromHealthConnectGoesAlongWithASave() throws {
+            let folder = try LiftAppSharedTests.Phone()
+            defer { folder.remove() }
+            let phone = Phone(try folder.setUp())
+            var sessions = [try Today.session(14, "Upper A"), try Today.session(15, "Lower A")]
+            sessions[1].feedback = SessionFeedback(jointPain: [.knee])
+            try phone.app.save(sessions)
+            try phone.read(Self.everything)
+            let page = try ProfileEditTests.edit(phone.app, try ProfileEditTests.open(phone.app)) { $0.draft.experience = "experienced" }
+
+            let later = Self.now + 2 * Self.minute
+            var theirs = try #require(phone.app.read?.profile)
+            (theirs.heightCm, theirs.updatedAt) = (171, Self.date(Self.now + Self.minute))
+            try folder.write(theirs, .profile, at: Self.now + Self.minute)
+            try folder.write([LiftAppSharedTests.trip()], .lifeModes, at: Self.now + Self.minute)
+            #expect(try folder.take(into: phone.app, at: later) == 2)
+            #expect(try ProfileEditTests.edit(phone.app, page, save: true, at: later).done != nil)
+            _ = try folder.status(phone.app, at: later)
+            #expect(phone.app.read?.lifeModes.count == 1)
+            #expect(folder.files.read(.profile)?.heightCm == 171 && folder.files.read(.profile)?.experience == .experienced)
+            #expect(phone.values.weight?.value == 95 && phone.app.read?.analysis?.steps?.onTrack == false)
+            let with = try Self.places(LiftAppSharedTests.bytes(folder))
+
+            phone.app.health.forget()
+            let moment = try LiftApp.Moment(nowMillis: later, zoneID: Today.oslo)
+            try phone.app.analyseAgain(moment)
+            #expect(phone.app.read?.analysis?.strength.bodyweightKg != 95)
+            let without = try Self.places(LiftAppSharedTests.bytes(folder))
+            #expect(with.keys.sorted() == without.keys.sorted())
+            #expect(
+                with.keys.filter { with[$0] != without[$0] }.sorted() == [
+                    "apps/liftTrack/scores.json stats", "apps/liftTrack/scores.json writtenAt", "apps/liftTrack/summary.json stats",
+                    "apps/liftTrack/summary.json writtenAt",
+                ])
         }
 
         /// Nor is one that's the only one they allow. Each of these would move something in the summary but for the scores.

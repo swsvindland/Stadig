@@ -166,6 +166,10 @@ class LiftAppModelTest {
             now += 5_050
             fake.liveBarAnswers += bar(restEndsAtMillis = null)
             model.liveBar()
+            // With another window of the app's in front still, nothing would be posted, and that one takes it back as it goes.
+            model.leavesTheFront()
+            assertEquals(0, alarm.cancels)
+            inFront = false
             model.leavesTheFront()
             assertEquals(1, alarm.cancels)
             // Left once more, and there's none to take back.
@@ -180,6 +184,7 @@ class LiftAppModelTest {
             inFront = true
             model.restThatRunsOut()
             now += 4_999
+            inFront = false
             model.leavesTheFront()
             assertEquals(0, alarm.cancels)
         }
@@ -214,10 +219,13 @@ class LiftAppModelTest {
             // The session that the bar finds is asked for too. Unread, it says nothing of the alarm.
             fake.sessionNow = { BridgeResult.Failed(BridgeProblem.Storage) }
             model.liveBar()
+            inFront = false
             model.leavesTheFront()
             now += 5_050
+            inFront = true
             model.liveBar()
             assertEquals(0, alarm.cancels)
+            inFront = false
             model.leavesTheFront()
             assertEquals(1, alarm.cancels)
         }

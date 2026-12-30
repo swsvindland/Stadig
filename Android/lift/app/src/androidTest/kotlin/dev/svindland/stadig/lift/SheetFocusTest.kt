@@ -91,7 +91,7 @@ class SheetFocusTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
         scenario.onActivity { it.setContent { StadigTheme(accent = Ink.macro) { if (isUp) sheet() } } }
         rule.waitUntil("The sheet is up", 10_000) { isThere(tag) }
-        instrumentation.setInTouchMode(false)
+        useTheKeys()
         rule.waitForIdle()
     }
 

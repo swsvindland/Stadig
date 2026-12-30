@@ -198,14 +198,15 @@ extension LiftCoreSuites {
             }
         }
 
-        /// Stadig Macro is set up while Stadig Lift's setup is past its welcome, with every question ahead of it.
-        @Test func whatSetupLeavesBlankIsMacros() throws {
+        /// Stadig Macro is set up while Stadig Lift's setup is past its welcome, with every question ahead of it: whether that has been read
+        /// by the time setup ends, or is by its end.
+        @Test(arguments: [true, false]) func whatSetupLeavesBlankIsMacros(read: Bool) throws {
             try Shared.phone { phone in
                 let app = try phone.open()
                 _ = try Self.onboarding(app)
                 let made = try Self.profile()
                 try phone.write(made, .profile)
-                try phone.hand(to: app)
+                if read { try phone.hand(to: app) } else { #expect(try phone.take(into: app) == 1) }
                 let blank = Self.with(Today.answers) { ($0.heightCm, $0.birthYear, $0.sex) = (nil, nil, "unspecified") }
                 #expect(try LiftAppTests.finish(app, blank, nowMillis: Self.soon).onboarded)
                 for profile in [try ProfileEditTests.stored(app), try #require(phone.files.read(.profile))] {

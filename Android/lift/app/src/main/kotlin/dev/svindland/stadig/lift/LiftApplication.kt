@@ -21,6 +21,7 @@ import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.RunningSession
 import dev.svindland.stadig.lift.widget.NextSessionWidgets
 import dev.svindland.stadig.sharing.sharedFolder
+import dev.svindland.stadig.sharing.tellOfSharedFiles
 import dev.svindland.stadig.swift.DeviceZone
 import dev.svindland.stadig.swift.LiftSwift
 import dev.svindland.stadig.swift.SwiftProcess
@@ -64,14 +65,16 @@ class LiftApplication :
 
     private val models =
         LiftModels { store, uiTesting, liveNotice, homeWidget, health ->
+            // Its shared files are a folder of its own, which the provider doesn't serve: it reads nobody, and has nothing to tell of.
+            val keepsNothing = store == LiftStoreChoice.InMemory
             LiftAppModel(
                 // The folder its provider serves from.
                 bridge =
                     RealLiftAppBridge(
                         liftStorePath(this),
                         sharedFolder(this).path,
-                        inMemory =
-                            store == LiftStoreChoice.InMemory,
+                        inMemory = keepsNothing,
+                        wroteShared = { if (!keepsNothing) tellOfSharedFiles(this) },
                     ),
                 clock = { this.clock() },
                 zone = DeviceZone.zone,
@@ -81,6 +84,7 @@ class LiftApplication :
                 restAlarm = if (uiTesting) RestAlarm.None else restAlarm,
                 inFront = { AppForeground.inFront },
                 cameToFront = AppForeground.cameToFront,
+                linkToMacro = if (keepsNothing) null else { take -> MacroOnThisPhone(this, take, scope) },
                 // A session that nothing is kept of isn't the person's, and would stay in the shade after a test.
                 running =
                     if ((store == LiftStoreChoice.File && !uiTesting) || liveNotice) {
@@ -91,11 +95,11 @@ class LiftApplication :
                 homeWidget = if (homeWidget && nextSession.areThere) nextSession else null,
             ).also {
                 // A launch that keeps nothing asks the phone's nothing, or a test would read what's somebody's.
-                val keepsNothing = store == LiftStoreChoice.InMemory || uiTesting
+                val asksNothing = keepsNothing || uiTesting
                 this.health?.close()
                 this.health =
                     LiftHealth(it, scope) { core ->
-                        healthSync(this, core, LiftHealth.KINDS, scope, { AppForeground.inFront }, keepsNothing, health)
+                        healthSync(this, core, LiftHealth.KINDS, scope, { AppForeground.inFront }, asksNothing, health)
                     }
             }
         }

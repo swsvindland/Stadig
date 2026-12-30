@@ -66,6 +66,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Where a sheet comes to rest when what's in it grows or shrinks as it moves, as it does when an answer comes while it opens: with its foot
@@ -299,13 +300,16 @@ class SheetPlaceTest {
         return under()
     }
 
-    /** The middle of a motion, and each frame around its last, which comes a while after the one that moves anything to be seen. */
+    /**
+     * The middle of a motion, and each frame around its last, which comes a while after the one that moves anything to be seen. That's by the
+     * whole pixel: over a navigation bar the parts of one are told too, to the very end.
+     */
     private fun ofThisMotion(): List<Int> {
-        var last = top()
+        var last = top().roundToInt()
         var end = 0
         for (frame in 1..MOST_FRAMES) {
             frames(1)
-            val now = if (isThere()) top() else last
+            val now = if (isThere()) top().roundToInt() else last
             if (now != last) end = frame
             last = now
         }

@@ -163,6 +163,19 @@ extension LiftCoreSuites {
             #expect(try Self.activity(app, regular.id).source == "declared")
         }
 
+        /// Any of a wide window's calls can be the process's first, and that is the one that closes a session left open for hours.
+        @Test func theFirstCallClosesAnOldSession() throws {
+            let table = BridgeJSON.string(HistoryTableRequest(query: "", column: "date", descending: true, limit: 200))
+            let id = UUID().uuidString
+            let nothing = BridgeJSON.string(RecordBatchRequest(action: "delete", items: [RecordItem(kind: "session", id: id)], batchID: id))
+            try Self.expectClosesAnOldSession([
+                ("the table", { _ = try $0.historyTableJSON(requestJSON: table, nowMillis: $1, zoneID: Today.oslo) }),
+                ("an activity", { _ = try $0.activityDetailJSON(activityID: id, nowMillis: $1, zoneID: Today.oslo) }),
+                ("several deleted", { _ = try $0.recordsJSON(requestJSON: nothing, nowMillis: $1, zoneID: Today.oslo) }),
+                ("the scoreboard", { _ = try $0.boardJSON(nowMillis: $1, zoneID: Today.oslo) }),
+            ])
+        }
+
         @Test func anActivityThatsGoneIsntFound() throws {
             let app = try Today.setUp()
             let id = UUID()

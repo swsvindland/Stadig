@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ActivityScenario
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkTab
 import dev.svindland.stadig.design.InkTabBar
@@ -48,6 +51,7 @@ import dev.svindland.stadig.design.TabPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import dev.svindland.stadig.design.R as DesignR
 
@@ -92,9 +96,23 @@ class InkTabBarKeyboardTest {
     private var under = 0
     private val frames = mutableListOf<Drawn>()
 
+    /**
+     * What the apps' manifests ask for. It's asked before the window is put up: Android 12 keeps what a window asked for then, and one that
+     * hadn't asked it slides up with the keyboard, whatever is asked later.
+     */
+    @Suppress("DEPRECATION")
+    private val asksAsTheAppsDo =
+        ActivityLifecycleCallback { activity, stage ->
+            if (stage == Stage.CREATED) activity.window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+
+    @Before
+    fun ask() = ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(asksAsTheAppsDo)
+
     @After
     fun close() {
         scenario?.close()
+        ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(asksAsTheAppsDo)
     }
 
     /** With [message], what couldn't be saved is under it all. */
@@ -102,9 +120,6 @@ class InkTabBarKeyboardTest {
         val launched = ActivityScenario.launch(ComponentActivity::class.java).also { scenario = it }
         launched.onActivity { activity ->
             activity.enableEdgeToEdge()
-            // What the apps' manifests say, or Android slides the whole window up too.
-            @Suppress("DEPRECATION")
-            activity.window.setSoftInputMode(LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             val nothing = MessageButton("Dismiss", "problem.dismiss") {}
             val problem =
                 RootProblem(Unit, "That wasn't saved.", "problem", nothing, nothing.copy(testTag = "problem.again"))
@@ -192,6 +207,16 @@ class InkTabBarKeyboardTest {
             there = left == (window.height - pixels).toFloat()
         }
         return pixels to there
+    }
+
+    /** What the phone's own bar takes at the foot, which a page keeps clear of: nothing on some phones. */
+    private fun systemBar(): Int {
+        var pixels = 0
+        scenario?.onActivity {
+            val insets = it.window.decorView.rootWindowInsets
+            pixels = insets?.getInsets(Type.navigationBars())?.bottom ?: 0
+        }
+        return pixels
     }
 
     /** Waits until the keyboard is drawn all the way up, or away, and has stood still for longer than any two frames are apart. */
@@ -307,7 +332,7 @@ class InkTabBarKeyboardTest {
             settle(up = false)
             val moves = moves()
             assertEquals("The tab's page, opening: $open", listOf(rest), moves.map { it.foot }.distinct())
-            assertEquals("The one over it", listOf(left), moves.mapNotNull { it.over }.distinct())
+            assertEquals("The one over it", listOf(left - systemBar()), moves.mapNotNull { it.over }.distinct())
             assertEquals("The tabs", !open, moves.last().tabs)
         }
     }

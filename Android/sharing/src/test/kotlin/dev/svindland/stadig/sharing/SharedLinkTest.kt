@@ -157,6 +157,45 @@ class SharedLinkTest {
             assertEquals(listOf("1", "2", "2"), taken.map { it["a"] })
         }
 
+    /** A restore can have put other files in the place of those that were taken. */
+    @Test
+    fun askedAfreshItHandsOverWhatItHad() =
+        runTest {
+            val link = link()
+            read(link, "a" to "1", "b" to "1")
+            link.askAfresh()
+            runCurrent()
+            peer.answers("a" to "1", "b" to "1")
+            runCurrent()
+            read(link, "a" to "1", "b" to "1")
+            assertEquals(List(2) { mapOf("a" to "1", "b" to "1") }, taken, "Once, and then it's had again")
+        }
+
+    /** The restore waited for the thread that was taking them, or came between two of them. */
+    @Test
+    fun askedAfreshAsFilesAreTakenItHandsThemOverAgain() =
+        runTest {
+            val swift = CompletableDeferred<Unit>()
+            val link =
+                SharedLink(
+                    peer = peer,
+                    take = { files ->
+                        taken += files.mapValues { (_, bytes) -> bytes.decodeToString() }
+                        swift.await()
+                        files.keys
+                    },
+                    scope = backgroundScope,
+                    limit = 5.seconds,
+                )
+            read(link, "a" to "1")
+            link.askAfresh()
+            assertTrue(swift.complete(Unit))
+            runCurrent()
+            peer.answers("a" to "1")
+            runCurrent()
+            assertEquals(listOf(mapOf("a" to "1"), mapOf("a" to "1")), taken)
+        }
+
     @Test
     fun aSlowPeerIsGivenUpAndItsLateAnswerDropped() =
         runTest {

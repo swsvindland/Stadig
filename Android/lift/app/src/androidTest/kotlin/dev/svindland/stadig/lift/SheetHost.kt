@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
-import android.os.ParcelFileDescriptor
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -262,8 +261,9 @@ internal class SheetHost(
         rounds?.let { runBlocking(Dispatchers.Main) { it.close() } }
         model?.close()
         scope.cancel()
-        if (largeText) shell("settings put system font_scale 1.0")
+        // The language first: the text size is waited for, and a wait that runs out would leave it.
         if (inLanguage) speak(LocaleList.getEmptyLocaleList())
+        if (largeText) setTextSize(1f)
     }
 
     /**
@@ -370,8 +370,9 @@ internal class SheetHost(
     ) {
         scenario?.close()
         if (language != null) {
-            inLanguage = true
             speak(LocaleList.forLanguageTags(language))
+            // Only now: where a phone has no such thing the test is skipped here, and putting it back would be a second reason to.
+            inLanguage = true
         }
         if (twiceTheText) twiceTheText()
         val lifter = if (seeded) arrayOf("-seedSampleData") else emptyArray()
@@ -388,7 +389,7 @@ internal class SheetHost(
     /** Until [close]. It's the phone's: a sheet is a window of its own, which takes its text size from the system and not from the page behind it. */
     fun twiceTheText() {
         largeText = true
-        shell("settings put system font_scale 2.0")
+        setTextSize(2f)
     }
 
     /** The app looks again how things stand with Health Connect, with nobody away from it: for [tabs] that were given one. */
@@ -626,12 +627,6 @@ internal class SheetHost(
         }
         val manager = checkNotNull(instrumentation.targetContext.getSystemService(LocaleManager::class.java))
         instrumentation.runOnMainSync { manager.applicationLocales = languages }
-    }
-
-    private fun shell(command: String) {
-        val output = instrumentation.uiAutomation.executeShellCommand(command)
-        val said = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
-        assertFalse("$command failed: $said", said.contains("rror"))
     }
 
     private companion object {
