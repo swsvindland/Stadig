@@ -6,8 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.health.FakeHealthGateway
+import dev.svindland.stadig.health.HealthAvailability
 import dev.svindland.stadig.health.HealthGateway
 import dev.svindland.stadig.health.HealthKind
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.atomic.AtomicInteger
 
 /** An empty page that comes over the app's, as Health Connect's do. */
@@ -24,6 +26,14 @@ internal class ToldHealth(
     /** Whether its own page opens. The made-up ones are none that a phone has. */
     var hasAPage = false
     val sheets = AtomicInteger()
+
+    /** What its first word waits for, as Health Connect's can for seconds; null for nothing. */
+    var answersAfter: CompletableDeferred<Unit>? = null
+
+    override suspend fun availability(): HealthAvailability? {
+        answersAfter?.await()
+        return fake.availability()
+    }
 
     override fun manage() = if (hasAPage) listOf(anotherPage()) else fake.manage()
 

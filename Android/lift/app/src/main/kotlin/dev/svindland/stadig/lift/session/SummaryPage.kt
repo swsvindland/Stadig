@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,7 @@ fun SummaryPage(
     onEverySet: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    ReportDrawnWhen { state.screen != null || state.problem != null }
     Box(modifier.fillMaxSize().background(Ink.ground.resolve()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier

@@ -15,7 +15,9 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -448,11 +450,18 @@ internal class SheetHost(
 
     fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    /**
+     * Until [tag] shows, or goes. While no window of the app's is in front neither is so yet: the shortcut's own activity is over it for a
+     * moment, and asked then, the rule throws.
+     */
     fun waitFor(
         tag: String,
         shown: Boolean = true,
         timeout: Long = 15_000,
-    ) = rule.waitUntil("$tag ${if (shown) "shows" else "goes"}", timeout) { exists(tag) == shown }
+    ) = rule.waitUntil("$tag ${if (shown) "shows" else "goes"}", timeout) {
+        val nodes = rule.onAllNodes(isRoot() or hasTestTag(tag)).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        nodes.isNotEmpty() && nodes.any { it.config.getOrNull(SemanticsProperties.TestTag) == tag } == shown
+    }
 
     fun waitUntil(
         what: String,

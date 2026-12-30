@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.session
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -125,6 +126,7 @@ fun SessionContent(
 ) {
     val live = state.screen?.live
     val problem = state.said(onRetry, onDismissProblem)
+    ReportDrawnWhen { live != null || problem != null }
     // The sheet open, kept through a recreate: "feedback", "swap:<item id>" or "discard". The correction is Swift's (`edit`).
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
