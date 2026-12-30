@@ -17,6 +17,8 @@ import kotlin.reflect.typeOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Kotlin's half of the bridge's contract, against the golden files Swift's ContractTests write
@@ -122,6 +124,25 @@ class ContractTest {
 
     @Test
     fun theSourcesDecodeAndEncodeBack() = assertRoundTrips<SourcesView>("sources.json")
+
+    /** Each value of them is somebody's health, which a line in a log or a crash's message could have by mistake. */
+    @Test
+    fun theStepsDecodeAndEncodeBackAndSayNoValue() {
+        assertRoundTrips<TodayScreen>("today-screen-steps.json")
+        assertRoundTrips<TodayScreen>("today-screen-steps-waiting.json")
+        val steps = checkNotNull(BridgeJson.decodeFromString<TodayScreen>(resource("today-screen-steps.json")).steps)
+        val said = "$steps ${steps.week}"
+        assertTrue(said.none(Char::isDigit), said)
+    }
+
+    /** The rest of what a look is answered with is :health's to read, and its test's (HealthContractTest). */
+    @Test
+    fun aLooksAnswerHasTheStatus() {
+        val status = BridgeJson.decodeFromString<AppStatus>(resource("app-status.json"))
+        for (file in listOf("health-answer.json", "health-answer-refused.json")) {
+            assertEquals(status, HealthAnswer(resource(file)).status)
+        }
+    }
 
     @Test
     fun theTodayRequestDecodesAndEncodesBack() = assertRoundTrips<TodayRequest>("today-request.json")
@@ -258,6 +279,18 @@ class ContractTest {
     }
 
     @Test
+    fun theWidgetGoldensDecodeAndEncodeBack() {
+        for (name in listOf(
+            "widget-screen",
+            "widget-screen-rest-day",
+            "widget-screen-empty",
+        )) {
+            assertRoundTrips<WidgetScreen>("$name.json")
+        }
+        assertRoundTrips<List<WidgetCard>>("widget-cards.json")
+    }
+
+    @Test
     fun theDebugSessionDecodesAndEncodesBack() = assertRoundTrips<DebugSession>("debug-session.json")
 
     @Test
@@ -283,6 +316,44 @@ class ContractTest {
                 ?.heat
                 ?.endsAtMillis,
         )
+    }
+
+    @Test
+    fun aGlanceIsTheSetInFrontACardioPieceATestOrNothing() {
+        fun glance(name: String) = assertNotNull(live("live-session-$name.json").live).glance
+        assertEquals(SetStyle.DropSet, glance("logger").style)
+        assertEquals(SetPositionView(warmup = false, fast = false, number = 2, count = 3), glance("logger").position)
+        // Another exercise shows, and the glance is the one in front all the same.
+        assertEquals(
+            "Barbell Bench Press" to "Lat Pulldown",
+            glance("look").exercise to live("live-session-look.json").live?.focus?.name,
+        )
+        assertEquals("15 minutes at a level you can hold" to "15 min", glance("cardio").words to glance("cardio").short)
+        assertEquals(true to null, glance("test").mobilityTest to glance("test").words)
+        assertEquals(null to null, glance("done").exercise to glance("done").target)
+    }
+
+    @Test
+    fun theWidgetGoldensSayWhatEachDayReads() {
+        fun card(name: String) = BridgeJson.decodeFromString<WidgetScreen>(resource("$name.json")).card
+        val assessment = assertNotNull(card("widget-screen"))
+        assertEquals(listOf(1, 2, 2, 3), assessment.readings.map { it.badge?.week })
+        assertEquals(
+            listOf(WidgetDay.Next, WidgetDay.Today, WidgetDay.Past, WidgetDay.Past),
+            assessment.readings.map { it.day },
+        )
+        assertEquals(listOf(57, 57, null, null), assessment.readings.map { it.minutes })
+        assertEquals(listOf(3, 0, 0, 0), assessment.readings.map { it.done })
+        val restDay = assertNotNull(card("widget-screen-rest-day"))
+        assertEquals(listOf(null, "Vacation", null, null, null, null), restDay.readings.map { it.badge?.label })
+        assertEquals(listOf(2, 2, 2, 2, null, null), restDay.readings.map { it.weekday })
+        assertEquals(null, card("widget-screen-empty"))
+        // Every badge and every day has its name in a file, so one that Swift calls something else fails here.
+        val cards = BridgeJson.decodeFromString<List<WidgetCard>>(resource("widget-cards.json")) + assessment + restDay
+        val readings = cards.flatMap { it.readings }
+        assertEquals(WidgetBadgeKind.entries.toSet(), readings.mapNotNull { it.badge?.kind }.toSet())
+        assertEquals(WidgetDay.entries.toSet(), readings.map { it.day }.toSet())
+        assertEquals(listOf(null), cards.first { it.title == null }.readings.map { it.badge })
     }
 
     @Test
@@ -601,6 +672,118 @@ class ContractTest {
         assertFailsWith<IllegalArgumentException> { BridgeJson.decodeFromString<SessionScreen>(noAmount) }
     }
 
+    @Test
+    fun aGlanceWithTwoKindsIsRefused() {
+        val line = """"target":{"kind":"reps","reps":8,"parts":[],"plus":false}"""
+        val place = """"position":{"warmup":false,"fast":false,"number":2,"count":3}"""
+
+        fun glance(vararg fields: String) =
+            BridgeJson.decodeFromString<SessionGlanceView>(fields.joinToString(",", "{", ",\"openUntilMillis\":1}"))
+        val (up, set, words) = listOf(""""exercise":"Row"""", "$place,$line", """"words":"Level 8"""")
+        val (test, none, short) =
+            listOf(""""mobilityTest":true""", """"mobilityTest":false""", """"short":"Level 8"""")
+        for (whole in listOf(
+            listOf(up, set, none),
+            listOf(up, words, none),
+            listOf(up, words, short, none),
+            listOf(up, test),
+            listOf(none),
+        )) {
+            glance(*whole.toTypedArray())
+        }
+        val broken =
+            listOf(
+                // Two things in front at once, or none that's said.
+                listOf(up, set, words, none),
+                listOf(up, set, test),
+                listOf(up, words, test),
+                listOf(up, none),
+                // Something in front of nobody.
+                listOf(set, none),
+                listOf(words, none),
+                listOf(test),
+                // A set with no place, a place with no set, and the style of no set.
+                listOf(up, line, none),
+                listOf(up, place, words, none),
+                listOf(up, """"style":"dropSet"""", words, none),
+                // A shorter way to say what isn't said.
+                listOf(up, set, short, none),
+                listOf(up, short, test),
+                listOf(short, none),
+            )
+        for (fields in broken) assertFailsWith<IllegalArgumentException>("$fields") { glance(*fields.toTypedArray()) }
+    }
+
+    @Test
+    fun aWidgetThatSaysTooLittleOrTooMuchIsRefused() {
+        val broken =
+            listOf(
+                """{"kind":"assessment"}""",
+                """{"kind":"life"}""",
+                """{"kind":"deload","week":2}""",
+                """{"kind":"deload","label":"Vacation"}""",
+            )
+        for (json in broken) {
+            assertFailsWith<IllegalArgumentException>(
+                json,
+            ) { BridgeJson.decodeFromString<WidgetBadge>(json) }
+        }
+        val readings =
+            listOf(
+                """{"from":"2026-10-19","day":"next","done":0}""",
+                """{"from":"2026-10-19","day":"next","weekday":8,"done":0}""",
+                """{"from":"2026-10-19","day":"today","weekday":1,"done":0}""",
+                // A day that has gone and still takes time, and days that are none.
+                """{"from":"2026-10-19","day":"past","minutes":57,"done":0}""",
+                """{"from":"","day":"today","done":0}""",
+                """{"from":"2026-02-30","day":"today","done":0}""",
+                """{"from":"2026-10-19T00:00","day":"today","done":0}""",
+                """{"from":"+12026-10-19","day":"today","done":0}""",
+            )
+        for (json in readings) {
+            assertFailsWith<IllegalArgumentException>(json) {
+                BridgeJson.decodeFromString<WidgetReading>(json)
+            }
+        }
+    }
+
+    @Test
+    fun aCardThatIsNoneIsRefused() {
+        fun reading(
+            from: String,
+            badge: String = "",
+        ) = """{"from":"$from","day":"upNext","done":0$badge}"""
+
+        fun card(
+            readings: List<String>,
+            title: String = """"title":"Upper A",""",
+            exercises: String = "",
+            planned: Int = 0,
+        ) = """{$title"exercises":[$exercises],"planned":$planned,"readings":$readings}"""
+        val (monday, tuesday) = listOf(reading("2026-10-19"), reading("2026-10-20"))
+        val deload = reading("2026-10-19", badge = ""","badge":{"kind":"deload"}""")
+        for (whole in listOf(
+            card(listOf(monday, tuesday)),
+            card(listOf(deload), exercises = """"Row"""", planned = 4),
+            card(listOf(monday), title = ""),
+        )) {
+            assertTrue(BridgeJson.decodeFromString<WidgetCard>(whole).readings.isNotEmpty(), whole)
+        }
+        val broken =
+            listOf(
+                card(emptyList()),
+                card(listOf(tuesday, monday)),
+                card(listOf(monday, monday)),
+                // Something of a session, with none next.
+                card(listOf(deload), title = ""),
+                card(listOf(monday), title = "", exercises = """"Row""""),
+                card(listOf(monday), title = "", planned = 4),
+            )
+        for (json in broken) {
+            assertFailsWith<IllegalArgumentException>(json) { BridgeJson.decodeFromString<WidgetCard>(json) }
+        }
+    }
+
     private companion object {
         val APP_STATUS =
             AppStatus(
@@ -700,6 +883,12 @@ class ContractTest {
                 "load-views.json" to typeOf<List<LoadView>>(),
                 "today-screen.json" to typeOf<TodayScreen>(),
                 "today-screen-empty.json" to typeOf<TodayScreen>(),
+                "today-screen-steps.json" to typeOf<TodayScreen>(),
+                "today-screen-steps-waiting.json" to typeOf<TodayScreen>(),
+                "widget-screen.json" to typeOf<WidgetScreen>(),
+                "widget-screen-rest-day.json" to typeOf<WidgetScreen>(),
+                "widget-screen-empty.json" to typeOf<WidgetScreen>(),
+                "widget-cards.json" to typeOf<List<WidgetCard>>(),
                 "today-request.json" to typeOf<TodayRequest>(),
                 "life-mode-request.json" to typeOf<LifeModeRequest>(),
                 "life-mode-screen.json" to typeOf<LifeModeScreen>(),
@@ -895,6 +1084,8 @@ class ContractTest {
                             moved = true,
                         ),
                     ),
+                steps = null,
+                stepsWaiting = null,
                 declared = listOf(DeclaredView(TODAY_CLASS, "BJJ", "Evening", logged = true)),
                 logged =
                     listOf(
@@ -1007,6 +1198,8 @@ class ContractTest {
                 replan = null,
                 recovery = null,
                 quests = emptyList(),
+                steps = null,
+                stepsWaiting = null,
                 declared = emptyList(),
                 logged = emptyList(),
                 weekQuestions = null,

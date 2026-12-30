@@ -2,4 +2,9 @@
 <resources>
     <!-- Ink.ground, dark. -->
     <color name="ground">#0D0E10</color>
+    <color name="widget_text">#F4F2EE</color>
+    <color name="widget_text2">#B1B2AD</color>
+    <color name="widget_text3">#8D8F8A</color>
+    <color name="widget_track">#2A2D32</color>
+    <color name="widget_accent">#6D8BFF</color>
 </resources>

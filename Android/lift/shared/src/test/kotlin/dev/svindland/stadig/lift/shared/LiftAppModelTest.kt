@@ -99,9 +99,9 @@ class LiftAppModelTest {
     fun aRestSetsTheAlarm() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
             model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
-            assertEquals(listOf(RestAlarmRequest("session-1", 5_000, "Set 2 of 3")), alarm.sets)
+            assertEquals(listOf(RestAlarmRequest("session-1", NOW + 5_000, "Set 2 of 3")), alarm.sets)
         }
 
     @Test
@@ -211,6 +211,8 @@ class LiftAppModelTest {
             inFront = true
             fake.liveBarAnswers += bar(restEndsAtMillis = now + 5_000)
             fake.liveBarAnswers += bar(restEndsAtMillis = null)
+            // The session that the bar finds is asked for too. Unread, it says nothing of the alarm.
+            fake.sessionNow = { BridgeResult.Failed(BridgeProblem.Storage) }
             model.liveBar()
             model.leavesTheFront()
             now += 5_050
@@ -326,12 +328,44 @@ class LiftAppModelTest {
     fun aFailedFinishSetsTheAlarmAgain() =
         runTest {
             val model = readyModel()
-            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = 5_000))
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
             model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
             fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Unexpected)
             model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
             val tail = fake.log.takeLast(3)
             assertEquals(listOf("alarm.cancel", "finish", "alarm.set"), tail)
+        }
+
+    /** Set again, the alarm of an end that's gone by would ring at once, and they'd be told of the same rest twice. */
+    @Test
+    fun aFinishThatFailsAfterTheRestSetsNoAlarm() =
+        runTest {
+            val model = readyModel()
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.restScreen(endsAtMillis = NOW + 5_000))
+            model.session(SessionRequest.of(SessionActions.LOG, rating = "green"))
+            val finish = FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0)
+            fake.finishAnswers += List(2) { BridgeResult.Failed(BridgeProblem.Unexpected) }
+            now = NOW + 4_999
+            model.finish(finish)
+            assertEquals(2, alarm.sets.size)
+            now = NOW + 5_000
+            model.finish(finish)
+            assertEquals(2, alarm.sets.size)
+        }
+
+    /** The finish was saved, and what Swift read after it wasn't: its rest was set again, and mustn't ring for a session that's over. */
+    @Test
+    fun aSessionThatTheBarSaysIsOverTakesItsAlarmBack() =
+        runTest {
+            val model = readyModel()
+            model.restThatRunsOut()
+            fake.finishAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            model.finish(FinishRequest("session-1", 3, 3, emptyList(), tappedMillis = 0))
+            assertEquals(2, alarm.sets.size)
+            assertEquals(1, alarm.cancels)
+            fake.liveBarAnswers += BridgeResult.Ok(LiveBarScreen(null))
+            model.liveBar()
+            assertEquals(2, alarm.cancels)
         }
 
     @Test
@@ -1514,7 +1548,7 @@ class LiftAppModelTest {
     private suspend fun swiftThreadIdle() = withContext(SwiftThread.dispatcher) {}
 
     private fun TestScope.models(built: MutableList<Built>) =
-        LiftModels { choice, _ ->
+        LiftModels { choice, _, _, _, _ ->
             val bridge = FakeLiftAppBridge().also { it.statusAnswers += ok(onboarded = true) }
             LiftAppModel(
                 bridge,

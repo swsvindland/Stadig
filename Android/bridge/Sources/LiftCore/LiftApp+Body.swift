@@ -62,6 +62,8 @@ extension LiftApp {
             // the sheet shows of it having been taken away elsewhere.
             if changed != stored, !changed.isEmpty, try !isDeleted(id) {
                 try save([MeasurementRecord(changed, updatedAt: moment.now)])
+                let stamp = copies[MeasurementRecord.kind]?[id] ?? moment.now
+                saveToHealth(MeasurementRecord(changed, updatedAt: stamp), was: stored?.bodyFatPercent, moment)
             }
         }
         return BridgeJSON.string(

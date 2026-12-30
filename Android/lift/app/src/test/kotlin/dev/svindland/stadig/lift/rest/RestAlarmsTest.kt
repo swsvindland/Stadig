@@ -11,18 +11,10 @@ class RestAlarmsTest {
 
     private val clock =
         object : AlarmClock {
-            var exact = true
             var lastSet: RestAlarmRequest? = null
 
-            override fun canScheduleExact() = exact
-
-            override fun setExact(alarm: RestAlarmRequest) {
-                log += "setExact"
-                lastSet = alarm
-            }
-
-            override fun setInexact(alarm: RestAlarmRequest) {
-                log += "setInexact"
+            override fun set(alarm: RestAlarmRequest) {
+                log += "set"
                 lastSet = alarm
             }
 
@@ -49,36 +41,14 @@ class RestAlarmsTest {
             }
         }
 
-    private val alarm = AlarmManagerRestAlarm(clock, record)
+    private val alarm = AlarmManagerRestAlarm(clock, record, takeBack = { log += "takeBack" })
     private val request = RestAlarmRequest("s1", 90_000, "Bench Press")
 
     @Test
-    fun exactWhenAllowed() {
+    fun setRecordsWhatItSetBeforeItSetsIt() {
         alarm.set(request)
-        assertEquals(listOf("write", "setExact"), log)
+        assertEquals(listOf("takeBack", "write", "set"), log)
         assertEquals(request, clock.lastSet)
-    }
-
-    @Test
-    fun inexactWhenNot() {
-        clock.exact = false
-        alarm.set(request)
-        assertEquals(listOf("write", "setInexact"), log)
-    }
-
-    @Test
-    fun anExactAlarmTakenBackBetweenTheCheckAndTheCallStillRings() {
-        val refusing =
-            object : AlarmClock by clock {
-                override fun setExact(alarm: RestAlarmRequest) = throw SecurityException("revoked")
-            }
-        AlarmManagerRestAlarm(refusing, record) { _, _ -> log += "warn" }.set(request)
-        assertEquals(listOf("write", "warn", "setInexact"), log)
-    }
-
-    @Test
-    fun setRecordsWhatItSet() {
-        alarm.set(request)
         assertEquals("s1|90000", record.value)
         assertEquals("s1|90000", RestAlarmKey.of("s1", 90_000))
     }
@@ -88,7 +58,7 @@ class RestAlarmsTest {
         alarm.set(request)
         log.clear()
         alarm.cancel()
-        assertEquals(listOf("clear", "cancel"), log)
+        assertEquals(listOf("clear", "cancel", "takeBack"), log)
         assertNull(record.value)
     }
 

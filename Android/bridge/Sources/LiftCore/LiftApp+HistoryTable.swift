@@ -54,12 +54,13 @@ extension LiftApp {
             keys.append(RecordKey(kind: kind, id: try Self.id(item.id, "record")))
         }
         try restoreLive(moment)
-        _ = try current(moment)
+        let before = try current(moment)
         let done =
             switch action {
             case .delete: try delete(keys, batch, moment)
             case .undo: try undo(keys, batch, moment)
             }
+        if done { tellHealth(action, keys, before: before, moment) }
         return recordAnswer(done, to: action, moment)
     }
 

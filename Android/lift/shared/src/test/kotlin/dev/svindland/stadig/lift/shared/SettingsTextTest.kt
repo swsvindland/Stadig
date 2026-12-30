@@ -25,8 +25,8 @@ class SettingsTextTest {
 
     @Test
     fun whatsOutsideTheGym() {
-        assertEquals("BJJ Tue, Thu · Yoga Sat", SettingsText.outside(person, strings, Locale.UK))
-        assertEquals("None yet.", SettingsText.outside(person.copy(outside = emptyList()), strings, Locale.UK))
+        assertEquals("BJJ Tue, Thu · Yoga Sat", SettingsText.outside(person, strings, Locale.UK, canHaveHealth = false))
+        assertEquals("None yet.", SettingsText.outside(person.copy(outside = emptyList()), strings, Locale.UK, false))
     }
 
     @Test

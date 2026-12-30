@@ -42,6 +42,7 @@ class FakeLiftAppBridge(
     val planTapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
+    val widgetAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
 
     /** Program's and the library's. */
     val programAnswers = ConcurrentLinkedQueue<BridgeResult<DeskScreen>>()
@@ -77,12 +78,21 @@ class FakeLiftAppBridge(
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
+
+    /** What answers once [sessionAnswers] has run out, in place of the last of them again. */
+    var sessionNow: (() -> BridgeResult<LiveSessionScreen>)? = null
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
+    val healthAnswers = ConcurrentLinkedQueue<BridgeResult<HealthAnswer>>()
+    val takeHealthAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val healthWritesAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
+    val healthCalls = mutableListOf<String>()
+    val takeHealthCalls = mutableListOf<String>()
+    val healthWritesCalls = mutableListOf<String>()
     val lifeModeCalls = mutableListOf<LifeModeRequest>()
     val activityCalls = mutableListOf<ActivityRequest>()
     val checkInCalls = mutableListOf<CheckInRequest>()
@@ -504,6 +514,15 @@ class FakeLiftAppBridge(
         return planHeldBack(liveBarAnswers.poll() ?: checkNotNull(liveBarNow?.invoke()) { "No live bar answer queued" })
     }
 
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> {
+        log += "widget"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(widgetAnswers.poll()) { "No widget answer queued" }
+    }
+
     override suspend fun progress(
         range: String,
         nowMillis: Long,
@@ -826,7 +845,8 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         val gate = sessionHold
         sessionHold = null
-        val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
+        val answer =
+            sessionAnswers.poll() ?: checkNotNull(sessionNow?.invoke() ?: lastSession) { "No session answer queued" }
         lastSession = answer
         if (yieldInSession) yield()
         gate?.await()
@@ -868,6 +888,39 @@ class FakeLiftAppBridge(
         swapCalls += request
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(swapAnswers.poll()) { "No swap answer queued" }
+    }
+
+    override suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> {
+        log += "health"
+        healthCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(healthAnswers.poll()) { "No answer to a look at Health Connect queued" }
+    }
+
+    override suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "takeHealth"
+        takeHealthCalls += reading
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(takeHealthAnswers.poll()) { "No answer to a health reading queued" }
+    }
+
+    override suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> {
+        log += "healthWrites"
+        healthWritesCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(healthWritesAnswers.poll()) { "No answer about what to write queued" }
     }
 
     override suspend fun debugSession(

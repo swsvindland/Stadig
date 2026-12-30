@@ -129,6 +129,9 @@ public final class LiftApp {
     /// (`ScoreDayRecord.saved(over:)`): from then on today's own are the later ones. Nothing else would have them worked out again that day.
     private var scoresStandUntil: Date?
 
+    /// What was read from Health Connect, and how things stand with it (`LiftApp+Health.swift`).
+    var health = Health()
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> LiftCoreError?)?
 
@@ -181,7 +184,9 @@ public final class LiftApp {
         guard (0...600).contains(minutes) else { throw .invalidRequest("A session isn't that many minutes") }
         try restoreLive(moment)
         let state = try current(moment)
-        return BridgeJSON.string(TodayScreen(state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live))
+        return BridgeJSON.string(
+            TodayScreen(
+                state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live, stepsWaiting: stepsWaiting(state, moment)))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -248,6 +253,7 @@ public final class LiftApp {
         try save(profile: records.profile, moment)
         try save(measured: records, over: setup.measurements, before, moment)
         try reload(moment)
+        takeHeldWorkouts(moment)
         let state = try current(moment)
         var gym = OnboardingCompletion.gym(
             equipment: records.profile.equipment, unit: records.profile.units.weight, rooms: records.rooms, now: moment.now)
@@ -415,6 +421,12 @@ public final class LiftApp {
         if read.analysedIn != moment.zone || fastIsLonger { revision += 1 }
     }
 
+    /// The analysis again, for news that isn't in the store, over the records as they are now.
+    func analyseAgain(_ moment: Moment) throws(LiftCoreError) {
+        guard read != nil, !stale else { return try reload(moment) }
+        try recompute(moment)
+    }
+
     /// What the store held as of the last read, analysed for the moment's day.
     func current(_ moment: Moment) throws(LiftCoreError) -> ReadState {
         try refresh(moment)
@@ -490,17 +502,21 @@ public final class LiftApp {
         try recompute(moment)
     }
 
-    /// The records as LiftEngine's analysis and a session's lessons read them: with what Health adds left out.
+    /// The records as LiftEngine's analysis and a session's lessons read them, with what Health Connect has beside them.
     func liftState(_ state: ReadState, profile: SharedProfile, _ moment: Moment) -> LiftState {
         LiftState(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, sessions: state.sessions,
             activities: state.activities, measurements: state.measurements, mobility: state.mobility, benchmarks: state.benchmarks,
-            mesocycles: state.mesocycles, lifeModes: state.lifeModes, nutrition: state.nutrition, weeks: state.weeks,
+            mesocycles: state.mesocycles, lifeModes: state.lifeModes, recovery: health.values.recovery(through: moment.today),
+            steps: health.steps(on: moment.today), bodyweightKg: health.values.weight?.value, bodyweightDate: health.values.weight?.date,
+            // Kept for as long as nothing else is known, so whether it's recent enough is asked each time.
+            bodyFatPercent: health.values.bodyFat.flatMap { HealthWindows.bodyFat($0.value, on: $0.date, now: moment.now) },
+            vo2Max: health.values.vo2Max, restingHeartRate: health.values.restingHeartRate, nutrition: state.nutrition, weeks: state.weeks,
             today: moment.today, now: moment.now)
     }
 
-    /// Analyses the records for the moment's day, as iOS's `recompute` does with what Health adds left out: no recovery, steps or vitals
-    /// until the Android app has them. What Stadig Macro reads of it is published on the way (`publish`).
+    /// Analyses the records for the moment's day, as iOS's `recompute` does. What Stadig Macro reads of it is published on the way
+    /// (`publish`).
     func recompute(_ moment: Moment) throws(LiftCoreError) {
         guard var state = read else { throw .storage("The store was not read") }
         state.analysedOn = moment.today
@@ -545,7 +561,7 @@ public final class LiftApp {
                 lift: summary, macro: state.shared.macroSummary, histories: [history] + [state.shared.macroScores].compactMap(\.self),
                 today: moment.today, timeZone: moment.zone),
             today: moment.today)
-        publish(&state, summary: summary, calendar: analysis.calendar, scores: history, moment)
+        publish(&state, summary: summary, of: input, calendar: analysis.calendar, scores: history, moment)
     }
 
     /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
@@ -568,6 +584,7 @@ public final class LiftApp {
         measurementRefusals = nil
         endings = [:]
         untaught = [:]
+        health.forget()
         revision += 1
     }
 
@@ -655,6 +672,26 @@ public final class LiftApp {
         stale = true
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
         return refusal
+    }
+
+    /// Saves what came in from elsewhere, each by the store's own rule for which copy is newer, and counts it as one write where any was
+    /// saved. Returns those that weren't, which is no failure: the copy there is newer, and most likely one the person has deleted.
+    func take<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) -> [UUID] {
+        guard !records.isEmpty else { return [] }
+        beforeSave?(Record.self)
+        let outcomes: [UUID: RecordOutcome]
+        do {
+            outcomes = try database.save(records)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        let written = records.filter { outcomes[$0.id] == .written }
+        if !written.isEmpty {
+            for record in written { copies[Record.kind, default: [:]][record.id] = record.updatedAt }
+            revision += 1
+            stale = true
+        }
+        return records.map(\.id).filter { outcomes[$0] != .written }
     }
 
     /// `record` as made at `time`. A period and a profile have a time of their own inside the record, which Stadig Macro's copy of them is

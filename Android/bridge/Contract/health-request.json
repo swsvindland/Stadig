@@ -1,0 +1,12 @@
+{
+  "availability" : "available",
+  "force" : false,
+  "granted" : [
+    "weight",
+    "steps",
+    "saveWorkouts"
+  ],
+  "kept" : "{\"asked\":true,\"disconnected\":false,\"saves\":false}",
+  "kind" : "saves",
+  "on" : true
+}

@@ -5,6 +5,25 @@
       "mobility" : "You're at 0:55. Mobility is about 10 more minutes."
     },
     "exercises" : 12,
+    "glance" : {
+      "exercise" : "Wall Slides",
+      "mobilityTest" : false,
+      "openUntilMillis" : 1792425600000,
+      "position" : {
+        "count" : 3,
+        "fast" : false,
+        "number" : 1,
+        "warmup" : false
+      },
+      "target" : {
+        "kind" : "reps",
+        "parts" : [
+
+        ],
+        "plus" : false,
+        "reps" : 10
+      }
+    },
     "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
     "joints" : [
 

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS's words (Settings/HealthSection.swift, Onboarding/OnboardingView.swift), where Android can say as much, with Health Connect's name. -->
+    <string name="health">Health Connect</string>
+    <string name="health_connect">Connect to Health Connect</string>
+    <string name="health_get">Get Health Connect</string>
+    <string name="health_open">Open Health Connect</string>
+    <string name="health_manage">Choose what\'s shared</string>
+    <string name="health_save">Save sessions to Health Connect</string>
+    <string name="health_disconnect">Disconnect</string>
+
+    <!-- Beside its name. -->
+    <string name="health_checking">Checking…</string>
+    <string name="health_untold">No answer</string>
+    <string name="health_unavailable">Not on this phone</string>
+    <string name="health_missing">Not set up</string>
+    <string name="health_disconnected">Disconnected</string>
+    <string name="health_not_asked">Not connected</string>
+    <string name="health_refused">Nothing allowed</string>
+    <string name="health_connected">Connected</string>
+    <string name="health_saving_off">Saving not allowed</string>
+
+    <!-- Under it: what happens as things are. -->
+    <string name="health_untold_note">Health Connect didn\'t answer. It can take a while just after the phone starts.</string>
+    <string name="health_missing_note">Stadig Lift reads sleep, steps, weight and outside workouts from Health Connect, Google\'s app for health data. This phone needs it, or a newer one.</string>
+    <string name="health_disconnected_note">Stadig Lift doesn\'t read from Health Connect or save to it on this phone, so sleep, steps and your weight there don\'t shape your plan. What\'s already in Health Connect stays there.</string>
+    <string name="health_not_asked_note">Connect it to use your sleep, steps, weight and outside workouts, and to save your sessions from this phone.</string>
+    <string name="health_refused_note">Stadig Lift isn\'t allowed to read or save anything. Choose what it may use in Health Connect.</string>
+    <string name="health_saves_note">Sessions finished on this phone are saved to Health Connect.</string>
+    <string name="health_doesnt_save_note">Sessions finished on this phone aren\'t saved to Health Connect. What you\'ve allowed still comes in.</string>
+    <string name="health_saving_off_note">Sessions aren\'t saved to Health Connect from this phone. To save them, choose what\'s shared and allow exercise.</string>
+    <string name="health_not_allowed">Not allowed: %1$s.</string>
+    <string name="health_thirty_days">From before you connected, Health Connect shares only the last 30 days.</string>
+    <string name="health_no_page">This phone couldn\'t open Health Connect.</string>
+    <string name="health_no_store">This phone has no Play Store to get it from.</string>
+
+    <!-- What's read, by the names Health Connect has for it. -->
+    <string name="health_kind_weight">weight</string>
+    <string name="health_kind_body_fat">body fat</string>
+    <string name="health_kind_sleep">sleep</string>
+    <string name="health_kind_hrv">heart rate variability</string>
+    <string name="health_kind_resting">resting heart rate</string>
+    <string name="health_kind_vo2_max">VO₂ max</string>
+    <string name="health_kind_steps">steps</string>
+    <string name="health_kind_workouts">exercise</string>
+    <string name="health_kind_heart_rate">heart rate</string>
+    <string name="health_kind_distance">distance</string>
+
+    <!-- The page that Health Connect opens to say what for. -->
+    <string name="health_reasons">What Stadig Lift uses</string>
+    <string name="health_reasons_detail">You choose each of these in Health Connect, and can change it there at any time.</string>
+    <string name="health_reads">What it reads</string>
+    <string name="health_saves">What it saves</string>
+    <string name="health_reads_sleep">Sleep</string>
+    <string name="health_reads_sleep_why">How much training you can recover from today</string>
+    <string name="health_reads_hrv">Heart rate variability</string>
+    <string name="health_reads_hrv_why">How recovered you are, against what\'s usual for you</string>
+    <string name="health_reads_resting">Resting heart rate</string>
+    <string name="health_reads_resting_why">How recovered you are, and your Endurance score</string>
+    <string name="health_reads_vo2_max">VO₂ max</string>
+    <string name="health_reads_vo2_max_why">Your Endurance score</string>
+    <string name="health_reads_steps">Steps</string>
+    <string name="health_reads_steps_why">A daily aim that starts from what you walk now</string>
+    <string name="health_reads_weight">Weight</string>
+    <string name="health_reads_weight_why">Your Strength score, and lifts that use your body weight</string>
+    <string name="health_reads_body_fat">Body fat</string>
+    <string name="health_reads_body_fat_why">Your shape, beside the tape\'s measurements</string>
+    <string name="health_reads_workouts">Exercise</string>
+    <string name="health_reads_workouts_why">Runs and classes that other apps record, counted in your week</string>
+    <string name="health_reads_heart_rate">Heart rate</string>
+    <string name="health_reads_heart_rate_why">How hard each of those was</string>
+    <string name="health_reads_distance">Distance</string>
+    <string name="health_reads_distance_why">How far each of those was, kept in your log</string>
+    <string name="health_saves_workouts">Exercise</string>
+    <string name="health_saves_workouts_why">The sessions you finish</string>
+    <string name="health_saves_body_fat">Body fat</string>
+    <string name="health_saves_body_fat_why">What you enter with the tape\'s measurements</string>
+    <string name="health_stays">This stays on your phone. Stadig Lift has no account and no server.</string>
+    <string name="health_privacy_address" translatable="false">https://stadig.dev/privacy</string>
+    <string name="health_privacy">The privacy page on stadig.dev</string>
+</resources>

@@ -17,7 +17,7 @@
 #   android_gradle <task>...  any Gradle tasks, with the JDK and SDK found here (gradle_run, its other name, too):
 #                         android_gradle :lift:app:signingReport, or ktlintFormat
 #   android_connected [module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
-#                         (default :sharing :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
+#                         (default :sharing :alerts :health :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
 #                         and the first line of why; fails when one failed, or a module ran none
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
@@ -558,20 +558,27 @@ android_lint() {
   gradle_run lint ktlintCheck
 }
 
+# The folder a module's path stands for: :lift:app is Android/lift/app. What both apps do with the platform is in Android/platform, which
+# settings.gradle.kts leaves out of the path (:alerts, :health).
+android_module_dir() {
+  local dir=Android/${${1#:}//:/\/}
+  [[ -f $dir/build.gradle.kts ]] || dir=Android/platform/${${1#:}//:/\/}
+  print -r -- $dir
+}
+
 # The device tests each module's last connected run ran, from its results XML: every TEST-*.xml at any depth under
 # Android/<module path>/build/outputs/androidTest-results/connected/ (AGP nests them by variant and device), summing
 # each <testsuite>'s tests minus its skipped. Prints ":swift: 12 device tests" for each module. Returns 1 when a
 # module has no results file or ran none, naming the module and saying its test APK may not have installed, and when
 # the results have a failure or a crash in them: Gradle has passed a run with 0 tests, and one whose process crashed too, so a
 # green Gradle run alone proves nothing. A crash is a suite of its own there, "android-test", which is no test of ours. Each
-# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them (:lift:app is
-# Android/lift/app, as settings.gradle.kts gives every module its folder).
+# test that failed is named (android_connected_failed). Arguments: module paths, as android_connected takes them.
 android_connected_counts() {
   local module dir file suite ran skipped failures errors total failed crashed rc=0
   local -a files
-  (( $# )) || set -- :sharing :swift :macro:swift :lift:app :macro:app
+  (( $# )) || set -- :sharing :alerts :health :swift :macro:swift :lift:app :macro:app
   for module in "$@"; do
-    dir=Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected
+    dir=$(android_module_dir $module)/build/outputs/androidTest-results/connected
     files=("${(@f)$(find $dir -name 'TEST-*.xml' 2>/dev/null)}")
     files=(${files:#})
     if (( ! ${#files} )); then
@@ -640,20 +647,20 @@ for file in files:
 PYTHON
 }
 
-# The device tests of the modules named (default :sharing, :swift, :macro:swift, :lift:app and :macro:app) on this checkout's phone
-# emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it alone, so another
-# device or emulator on the machine never runs them. Each module's old results are removed first and counted after
+# The device tests of the modules named (default :sharing, :alerts, :health, :swift, :macro:swift, :lift:app and :macro:app) on this
+# checkout's phone emulator, which is booted if it isn't running and left running. ANDROID_SERIAL points Gradle's connected tasks at it
+# alone, so another device or emulator on the machine never runs them. Each module's old results are removed first and counted after
 # (android_connected_counts), so a run that ran nothing fails instead of passing, and one with failures names them. With --continue
 # a module's failures don't keep the next from running: without it, the next runs only if it had begun by then.
 android_connected() {
   local serial module code=0
   serial=$(android_serial phone) || return 1
   local -a modules=("$@")
-  (( ${#modules} )) || modules=(:sharing :swift :macro:swift :lift:app :macro:app)
+  (( ${#modules} )) || modules=(:sharing :alerts :health :swift :macro:swift :lift:app :macro:app)
   local -a tasks=()
   for module in $modules; do
     tasks+=("${module}:connectedDebugAndroidTest")
-    rm -rf "Android/${${module#:}//:/\/}/build/outputs/androidTest-results/connected"
+    rm -rf "$(android_module_dir $module)/build/outputs/androidTest-results/connected"
   done
   # The foldable's screen, once, here: the tests that fold the phone read it from their instrumentation arguments.
   ANDROID_SERIAL=$serial gradle_run --continue $tasks \

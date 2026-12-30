@@ -20,10 +20,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.ActionRow
 import dev.svindland.stadig.design.BackBar
+import dev.svindland.stadig.design.CardRow
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Footnote
 import dev.svindland.stadig.design.Ink
@@ -38,7 +40,10 @@ import dev.svindland.stadig.lift.shared.PageState
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** Settings, or a page of it, for [state]: Back over it, and its [title] under [eyebrow], the app or page it's in. [detail] is what it's for. */
+/**
+ * Settings, or a page of it, for [state]: Back over it, and its [title] under [eyebrow], the app or page it's in. [detail] is what it's for.
+ * [step] is [PlanColumn]'s.
+ */
 @Composable
 internal fun SettingsColumn(
     tag: String,
@@ -49,10 +54,11 @@ internal fun SettingsColumn(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    step: Any? = null,
     problemWords: String = stringResource(SharedR.string.settings_problem),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PlanColumn(tag, state, bar = { BackBar("settings.back", onBack) }, modifier) {
+    PlanColumn(tag, state, bar = { BackBar("settings.back", onBack) }, modifier, step) {
         PageHeading(eyebrow, title)
         if (detail != null) {
             BasicText(
@@ -104,6 +110,66 @@ internal fun PageRow(
     }
     OpensMark()
 }
+
+/** A row with nothing to tap: the [label], and what's so of it at its end, or under it at large text. Said again when that changes. */
+@Composable
+internal fun FactRow(
+    label: String,
+    value: String,
+    tag: String,
+) {
+    val stacks = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    CardRow(
+        Modifier.testTag(tag).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        minHeight = 56.dp,
+    ) {
+        val name = @Composable { BasicText(label, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve())) }
+        val style = TextStyle(fontSize = 17.sp, color = Ink.text2.resolve())
+        if (stacks) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                name()
+                BasicText(value, style = style)
+            }
+        } else {
+            name()
+            BasicText(value, Modifier.weight(1f), style = style.copy(textAlign = TextAlign.End))
+        }
+    }
+}
+
+/** What's the matter, on a card of rows, over the row that leads to where it's put right. */
+@Composable
+internal fun MatterRow(
+    title: String,
+    detail: String,
+    tag: String,
+) = CardRow(Modifier.testTag(tag).semantics(mergeDescendants = true) {}) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        BasicText(title, style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
+        Caption(detail)
+    }
+}
+
+/** A row that does one thing, by its [words]: opens a page outside the app, say. */
+@Composable
+internal fun WayRow(
+    words: String,
+    tag: String,
+    onOpen: () -> Unit,
+) = ActionRow(tag, onOpen) {
+    BasicText(words, Modifier.weight(1f), style = TextStyle(fontSize = 17.sp, color = Ink.text.resolve()))
+}
+
+/** What a tap couldn't do, under the card it was on. */
+@Composable
+internal fun Shut(
+    words: String,
+    tag: String,
+) = BasicText(
+    words,
+    Modifier.padding(horizontal = 4.dp).testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+    style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Ink.bad.resolve()),
+)
 
 /** Chips two by two, both of a row as tall as the taller, or one under the other at large text. [chip] is drawn at the place it's given. */
 @Composable

@@ -84,6 +84,13 @@
       ],
       "superset" : false
     },
+    "glance" : {
+      "exercise" : "Stair Climber",
+      "mobilityTest" : false,
+      "openUntilMillis" : 1792425600000,
+      "short" : "15 min",
+      "words" : "15 minutes at a level you can hold"
+    },
     "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
     "joints" : [
 

@@ -1,6 +1,7 @@
 import Foundation
 import HealthBridge
 import Observation
+import SystemCore
 
 /// Health on this device as the app model needs it, so tests can stand in for it.
 protocol DeviceHealth {

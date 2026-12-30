@@ -1,4 +1,4 @@
-package dev.svindland.stadig.lift.rest
+package dev.svindland.stadig.alerts
 
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * How many of the app's activities are resumed, which says whether Stadig Lift is on screen: the rest's notification is for
- * when it isn't, and what waits by the clock goes on only while it is. MainActivity calls [resumed] and [paused].
+ * How many of the app's activities are resumed, which says whether it's on screen: what a notification says is for when it isn't,
+ * and what waits by the clock goes on only while it is. The app's activity calls [resumed] and [paused].
  */
 object AppForeground {
     private val count = AtomicInteger(0)

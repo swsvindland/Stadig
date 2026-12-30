@@ -192,6 +192,9 @@ data class EnduranceView(
     val score: Int?,
     /** The same along its ruler, 0 to 1, unrounded. */
     val fraction: Double?,
+    /** The newest Health Connect has: in ml/kg/min, and in beats a minute. */
+    val vo2Max: Double?,
+    val restingHeartRate: Int?,
     /** In a week. */
     val cardioMinutes: Int,
     /** How the heart settles between sets: null without the heart rate to tell. */

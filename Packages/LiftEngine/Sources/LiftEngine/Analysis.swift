@@ -295,11 +295,8 @@ public enum Analyst {
         let phase = state.phase
         let life = LifeModes.effects(on: today, periods: state.lifeModes)
 
-        // The current mesocycle: the latest one started, so a next block accepted during the deload
-        // waits for its start (and keeps the deload and check-in). Before any has started, the first
-        // one coming. Planned twice for one start, the later plan wins.
-        let ordered = state.mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
-        let mesocycle = ordered.last { $0.block.start <= today } ?? ordered.last { $0.block.start == ordered.first?.block.start }
+        let ordered = inOrder(state.mesocycles)
+        let mesocycle = current(ordered, on: today)
         // The next start after that, by the same rule: an earlier plan for that start is superseded.
         let later = ordered.filter { $0.block.start > max(today, mesocycle?.block.start ?? today) }
         let upcoming = later.last { $0.block.start == later.first?.block.start }
@@ -417,18 +414,34 @@ public enum Analyst {
 
     // MARK: Schedule
 
+    /// By their start, and those planned for one start by when they were.
+    static func inOrder(_ mesocycles: [Mesocycle]) -> [Mesocycle] {
+        mesocycles.sorted { ($0.block.start, $0.createdAt) < ($1.block.start, $1.createdAt) }
+    }
+
+    /// The mesocycle in force on `day`, of those in order: the latest one started, so a next block
+    /// accepted during the deload waits for its start (and keeps the deload and check-in). Before any
+    /// has started, the first one coming. Planned twice for one start, the later plan wins.
+    static func current(_ ordered: [Mesocycle], on day: Day) -> Mesocycle? {
+        ordered.last { $0.block.start <= day } ?? ordered.last { $0.block.start == ordered.first?.block.start }
+    }
+
+    /// The planned sessions done in the week of `day`, up to it. They're the person's, whichever block
+    /// they were in: a block starting midweek (replanned, or after an assessment finished early)
+    /// doesn't ask for the whole week again.
+    static func doneThisWeek(_ sessions: [SessionRecord], on day: Day) -> Int {
+        let weekStart = day.startOfWeek
+        return sessions.filter { $0.planned && $0.day >= weekStart && $0.day <= day }.count
+    }
+
     /// The next day of the program in rotation: missed days don't skip ahead, they wait. None is expected on the days of `vacations`.
     public static func nextSession(
         _ mesocycle: Mesocycle, sessions: [SessionRecord], profile: SharedProfile, vacations: [DayRange], today: Day
     ) -> NextSession {
         let done = sessions.filter { $0.mesocycleID == mesocycle.id && $0.planned }
         let index = done.count % mesocycle.days.count
-        let weekStart = today.startOfWeek
-        // The week's sessions and today's are the person's, whichever block they were in: a block
-        // starting midweek (replanned, or after an assessment finished early) doesn't ask for the
-        // whole week again.
         let planned = sessions.filter(\.planned)
-        let doneThisWeek = planned.filter { $0.day >= weekStart && $0.day <= today }.count
+        let doneThisWeek = Self.doneThisWeek(sessions, on: today)
         let trainingDays = profile.schedule.trainingDays
         let doneToday = planned.contains { $0.day == today }
         let scheduledToday = trainingDays.contains(today.weekday) && doneThisWeek < profile.schedule.daysPerWeek && !doneToday

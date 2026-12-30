@@ -1,4 +1,5 @@
 import dev.svindland.stadig.buildlogic.disallowed
+import dev.svindland.stadig.buildlogic.phonesAlone
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
@@ -28,7 +29,7 @@ abstract class CheckAllowedGroups : DefaultTask() {
     @TaskAction
     fun check() {
         val byGroup = modules.get().groupBy { it.substringBefore(':') }
-        val bad = disallowed(byGroup.keys)
+        val bad = disallowed(byGroup.keys) + phonesAlone(modulePath.get(), byGroup.keys)
         if (bad.isNotEmpty()) {
             throw GradleException(
                 "Groups that may not ship in ${modulePath.get()}'s release build:\n" +

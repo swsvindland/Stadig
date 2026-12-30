@@ -130,6 +130,28 @@ struct LiveView: Codable, Equatable {
     var options: ItemOptionsView?
     /// The feedback sheet's joints: `Joint.allCases`, raw value and label.
     var joints: [ChoiceOption]
+    /// What the session's notification says, whatever the page shows.
+    var glance: SessionGlanceView
+}
+
+/// What a session says outside the app's window (`SessionGlance`): what's in front of the person. The rest, its message, the title and the
+/// progress are `LiveView`'s own. With an `exercise` it's one of three: a set, a cardio piece or a mobility test.
+struct SessionGlanceView: Codable, Equatable {
+    /// The name of the exercise in front, not of one that's looked at; nil once every set is done, as all that's up is then.
+    var exercise: String?
+    /// Which set it is, with its `target`.
+    var position: PositionView?
+    /// The set's `SetStyle` raw value.
+    var style: String?
+    /// The set's first set alone, as it's set large: its style is said beside it, and its parts aren't.
+    var target: SetLineView?
+    /// What a cardio piece asks for: the engine's sentence.
+    var words: String?
+    /// The same in a word or two, where there's no room for more.
+    var short: String?
+    var mobilityTest: Bool
+    /// When the session is left for good, if nothing more is done in it.
+    var openUntilMillis: Int64
 }
 
 struct StripRuler: Codable, Equatable {

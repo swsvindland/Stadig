@@ -99,6 +99,13 @@
       ],
       "superset" : false
     },
+    "glance" : {
+      "exercise" : "Treadmill Incline Walk",
+      "mobilityTest" : false,
+      "openUntilMillis" : 1792425600000,
+      "short" : "20 min",
+      "words" : "20 minutes at a speed you can hold"
+    },
     "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
     "joints" : [
 

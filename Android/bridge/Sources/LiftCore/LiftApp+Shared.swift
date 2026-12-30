@@ -198,12 +198,36 @@ extension LiftApp {
 
     // MARK: Publishing
 
-    /// What Stadig Macro reads of this app, after an analysis: the scores day by day, the summary, the calendar and the profile, each
-    /// written only when it changes and each by itself.
-    func publish(_ state: inout ReadState, summary: AppSummary, calendar: SystemCalendar, scores: ScoreHistory, _ moment: Moment) {
+    /// `summary` as it would be of the same person with nothing read from the phone's health data: neither the values nor other apps'
+    /// workouts, nor what's counted or worded from them. Only the scores stay as they are, which are this app's own work. It takes an
+    /// analysis without them, since they're in more than their own fields: the strength has the body weight it goes by, the tiredness has
+    /// the nights, and a workout can be a class or keep a quest away. A workout that an iPhone's backup brought is left out too; nothing says
+    /// which phone it's from.
+    static func withoutHealth(_ summary: AppSummary, of input: LiftState) -> AppSummary {
+        var own = input
+        own.activities.removeAll { HealthWorkouts.healthID($0) != nil }
+        guard
+            own.activities.count != input.activities.count || !input.recovery.isEmpty || !input.steps.isEmpty || input.bodyweightKg != nil
+                || input.bodyFatPercent != nil || input.vo2Max != nil || input.restingHeartRate != nil
+        else { return summary }
+        (own.recovery, own.steps) = ([], [])
+        (own.bodyweightKg, own.bodyweightDate, own.bodyFatPercent, own.vo2Max, own.restingHeartRate) = (nil, nil, nil, nil, nil)
+        var published = Analyst.summary(own, Analyst.analyse(own))
+        published.updated = summary.updated
+        published.stats = summary.stats
+        return published
+    }
+
+    /// What Stadig Macro reads of this app, after an analysis of `input`: the scores day by day, the summary, the calendar and the profile,
+    /// each written only when it changes and each by itself.
+    func publish(
+        _ state: inout ReadState, summary: AppSummary, of input: LiftState, calendar: SystemCalendar, scores: ScoreHistory, _ moment: Moment
+    ) {
+        // Nothing that was read from Health Connect goes along. There each app is allowed kinds of its own, so one doesn't hand the other what
+        // that one wasn't allowed. On iOS it does (agent-docs/decisions.md); to do as iOS, publish `summary` as it came.
+        var (summary, calendar) = (Self.withoutHealth(summary, of: input), calendar)
         // Without their dates: compared with what was last written here, then with the files (after a launch), so that "updated" moves only
         // when something did.
-        var (summary, calendar) = (summary, calendar)
         summary.updated = .distantPast
         calendar.updated = .distantPast
         if !scores.isEmpty, scores != publishing.scores {

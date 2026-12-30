@@ -170,6 +170,9 @@ struct EnduranceView: Codable, Equatable {
     var score: Int?
     /// The same along its ruler, 0 to 1, unrounded.
     var fraction: Double?
+    /// The newest Health Connect has: in ml/kg/min, and in beats a minute.
+    var vo2Max: Double?
+    var restingHeartRate: Int?
     /// In a week.
     var cardioMinutes: Int
     /// How the heart settles between sets: nil without the heart rate to tell.
@@ -423,8 +426,9 @@ extension ScoreScreen {
 extension EnduranceView {
     fileprivate init(_ analysis: EnduranceAnalysis, advice: ProgressFacts.EnduranceAdvice?) {
         self.init(
-            score: analysis.score.map { Int($0.rounded()) }, fraction: analysis.score.map(StatLineView.fraction),
-            cardioMinutes: Int(analysis.weeklyConditioningMinutes), recoveryImproving: analysis.heartRateRecoveryTrend.map { $0 > 0 },
+            score: analysis.score.map { Int($0.rounded()) }, fraction: analysis.score.map(StatLineView.fraction), vo2Max: analysis.vo2Max,
+            restingHeartRate: analysis.restingHeartRate.map { Int($0) }, cardioMinutes: Int(analysis.weeklyConditioningMinutes),
+            recoveryImproving: analysis.heartRateRecoveryTrend.map { $0 > 0 },
             benchmark: analysis.latestBenchmark.map { BenchmarkView($0, change: analysis.benchmarkChange) }, advice: advice.map(AdviceView.init))
     }
 }

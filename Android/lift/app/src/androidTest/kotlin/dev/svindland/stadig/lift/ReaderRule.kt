@@ -88,6 +88,18 @@ class ReaderRule : ExternalResource() {
         val _ = remember(root) { root.also { it.forceAccessibilityForTesting(true) } }
     }
 
+    /** What Android is told [node] is called, on the node itself: what's called by the texts in it has no name once they're off the screen. */
+    fun nameOf(node: SemanticsNodeInteraction): String? {
+        val there = node.fetchSemanticsNode()
+        val view = (there.root as ViewRootForTest).view
+        var name: CharSequence? = null
+        instrumentation.runOnMainSync {
+            val told = view.accessibilityNodeProvider.createAccessibilityNodeInfo(there.id)
+            name = checkNotNull(told) { "It's off the screen, so no reader is told of it" }.contentDescription
+        }
+        return name?.toString()
+    }
+
     /** The words on the page from those of [first] on, in the order a swipe goes through them. */
     fun wordsFrom(first: SemanticsNodeInteraction): List<String> {
         val start = first.fetchSemanticsNode()

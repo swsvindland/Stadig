@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift.rest
 
 import android.app.Notification
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,8 +33,9 @@ class RestAlarmReceiverTest {
         record.clear()
     }
 
+    /** On the main thread, where Android calls a receiver. */
     private fun ring(alarm: RestAlarmRequest = request) =
-        RestAlarmReceiver().onReceive(context, RestAlarmReceiver.intent(context, alarm))
+        RestTestSupport.onMain { RestAlarmReceiver().onReceive(context, RestAlarmReceiver.intent(context, alarm)) }
 
     @Test
     fun aMatchingAlarmPostsInTheBackground() {
@@ -46,6 +48,18 @@ class RestAlarmReceiverTest {
         assertTrue("Tapping it opens the app", posted.contentIntent != null)
         assertTrue("A tap takes it away", posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertNull("The record is spent", record.read())
+    }
+
+    /** On a phone that hides what its notifications say while it's locked (P271). */
+    @Test
+    fun aLockedPhoneIsntToldTheExercise() {
+        record.write(RestAlarmKey.of(request.sessionId, request.endsAtMillis))
+        ring()
+        val posted = RestTestSupport.awaitRestNotification().single().notification
+        assertEquals(Notification.VISIBILITY_PRIVATE, posted.visibility)
+        val locked = checkNotNull(posted.publicVersion)
+        assertEquals("Rest's up", locked.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(locked.extras.getCharSequence(Notification.EXTRA_TEXT))
     }
 
     @Test

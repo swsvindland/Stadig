@@ -58,6 +58,26 @@
       ],
       "superset" : false
     },
+    "glance" : {
+      "exercise" : "Sauna",
+      "mobilityTest" : false,
+      "openUntilMillis" : 1792425600000,
+      "position" : {
+        "count" : 3,
+        "fast" : false,
+        "number" : 2,
+        "warmup" : false
+      },
+      "target" : {
+        "kind" : "duration",
+        "parts" : [
+
+        ],
+        "plus" : false,
+        "reps" : 0,
+        "seconds" : 720
+      }
+    },
     "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
     "joints" : [
 

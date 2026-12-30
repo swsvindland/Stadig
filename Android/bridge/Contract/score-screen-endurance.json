@@ -13,7 +13,9 @@
     "cardioMinutes" : 0,
     "fraction" : 0,
     "recoveryImproving" : true,
-    "score" : 0
+    "restingHeartRate" : 52,
+    "score" : 0,
+    "vo2Max" : 47.5
   },
   "label" : "Endurance",
   "stat" : "endurance"

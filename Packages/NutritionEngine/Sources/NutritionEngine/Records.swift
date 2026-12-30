@@ -236,7 +236,7 @@ public struct MacroSettings: Hashable, Codable, Sendable, Identifiable {
     /// Use Private Cloud Compute for photos and descriptions when the device can't.
     public var allowCloudAI: Bool
     /// Whether earlier versions saved to Health, one switch for every device. Each device now has its own
-    /// (HealthBridge's `HealthChoice`), and this stands only until it's used there. No longer written.
+    /// (SystemCore's `HealthChoice`), and this stands only until it's used there. No longer written.
     public var saveToHealth: Bool
     /// Show the drinks card: water, and caffeine against a limit. Off until turned on.
     public var tracksDrinks: Bool?

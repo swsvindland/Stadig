@@ -1,6 +1,8 @@
 package dev.svindland.stadig.lift
 
+import dev.svindland.stadig.lift.health.LiftHealth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -33,9 +35,32 @@ class MergedManifestTest {
                 .flatMap(::all)
                 .filter { it.android("exported") != "false" }
         val names = open.map { it.android("name") }
-        assertEquals(listOf("dev.svindland.stadig.lift.MainActivity", PROFILES, PROVIDER), names)
-        // androidx's, for adb to set the app's profile up by: nobody else has what it asks for.
-        assertEquals("android.permission.DUMP", open.single { it.android("name") == PROFILES }.android("permission"))
+        assertEquals(
+            setOf("dev.svindland.stadig.lift.MainActivity", REASONS, PROVIDER, HEALTH) + ASKING.keys,
+            names.toSet(),
+        )
+        assertEquals(names.size, names.toSet().size)
+        // androidx's, each for one who alone has what it asks for: adb, or Android itself.
+        for ((name, permission) in ASKING) {
+            assertEquals(
+                name,
+                "android.permission.$permission",
+                open.single { it.android("name") == name }.android("permission"),
+            )
+        }
+    }
+
+    /** Else a tap on the notification or the widget opens a second app over the one that's open. The other two pages need a task of their own. */
+    @Test
+    fun aTapOutsideTheAppComesToTheOneThatsOpen() {
+        val activities = all("activity").associateBy { it.android("name")?.substringAfterLast('.') }
+        // As a name or as what the merger makes of it.
+        assertTrue(activities.getValue("MainActivity").android("launchMode") in listOf("singleTop", "1"))
+        for (alone in listOf("ShortcutActivity", "HealthReasonsActivity")) {
+            assertEquals(alone, "", activities.getValue(alone).android("taskAffinity"))
+        }
+        val shortcuts = all("meta-data").single { it.android("name") == "android.app.shortcuts" }
+        assertTrue(shortcuts.parentNode === activities.getValue("MainActivity"))
     }
 
     @Test
@@ -65,11 +90,110 @@ class MergedManifestTest {
         )
     }
 
-    /** Without it Android 11 and later say the other app isn't there. */
+    /** A Live Update needs its permission, which Android gives without a question. Without it the session's notification is a plain one. */
     @Test
-    fun stadigMacroIsNamedToBeSeen() {
+    fun theSessionsNotificationMayBeALiveUpdate() {
+        val asked = all("uses-permission").map { it.android("name") }
+        assertEquals(1, asked.count { it == "android.permission.POST_PROMOTED_NOTIFICATIONS" })
+    }
+
+    /**
+     * All it asks for, by name: a library's manifest brings what it likes, and Android grants most of it without a word. The network isn't among
+     * them. Work that waits for one (a constraint of WorkManager's) would need ACCESS_NETWORK_STATE back, which the app's manifest takes out.
+     */
+    @Test
+    fun whatItAsksForIsNamedHere() {
+        assertEquals(
+            listOf(
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_HEALTH",
+                "android.permission.HIGH_SAMPLING_RATE_SENSORS",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.POST_PROMOTED_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.SCHEDULE_EXACT_ALARM",
+                // WorkManager's, which a widget is drawn in.
+                "android.permission.WAKE_LOCK",
+                // Ten kinds to read and two to save. None to read with the app closed, nor what's older than Health Connect gives by itself.
+                "android.permission.health.READ_BODY_FAT",
+                "android.permission.health.READ_DISTANCE",
+                "android.permission.health.READ_EXERCISE",
+                "android.permission.health.READ_HEART_RATE",
+                "android.permission.health.READ_HEART_RATE_VARIABILITY",
+                "android.permission.health.READ_RESTING_HEART_RATE",
+                "android.permission.health.READ_SLEEP",
+                "android.permission.health.READ_STEPS",
+                "android.permission.health.READ_VO2_MAX",
+                "android.permission.health.READ_WEIGHT",
+                "android.permission.health.WRITE_BODY_FAT",
+                "android.permission.health.WRITE_EXERCISE",
+                // androidx's, for receivers of the app's own.
+                "dev.svindland.stadig.lift.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                OTHERS,
+            ),
+            all("uses-permission").map { it.android("name").orEmpty() }.sorted(),
+        )
+        assertEquals("And none for some versions of Android alone", 0, all("uses-permission-sdk-23").size)
+    }
+
+    /** The process is started for a rest's alarm and for a shared file too, which have no use for WorkManager and its database. */
+    @Test
+    fun workManagerDoesntStartWithTheApp() {
+        val starter = all("provider").single { it.android("name") == "androidx.startup.InitializationProvider" }
+        val started = all("meta-data").filter { it.parentNode === starter }.map { it.android("name").orEmpty() }
+        assertTrue("The others do: $started", "androidx.lifecycle.ProcessLifecycleInitializer" in started)
+        assertEquals(emptyList<String>(), started.filter { "WorkManager" in it })
+    }
+
+    /** The one service there is, of the one type that Play is to be told the reason for, with what Android asks of that type. */
+    @Test
+    fun theSessionsServiceIsForHealth() {
+        val foreground = all("service").filter { it.android("foregroundServiceType") != null }
+        assertEquals(listOf("dev.svindland.stadig.lift.session.SessionService"), foreground.map { it.android("name") })
+        assertEquals("health", foreground.single().android("foregroundServiceType"))
+        val asked = all("uses-permission").map { it.android("name").orEmpty() }
+        assertEquals(
+            listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_HEALTH", "HIGH_SAMPLING_RATE_SENSORS"),
+            asked.filter { "FOREGROUND" in it || "SENSORS" in it }.map { it.substringAfterLast('.') }.sorted(),
+        )
+    }
+
+    /** Android sends them to nobody who hasn't asked for them by name, and a restart is told only with the permission. */
+    @Test
+    fun aRestartAndAnUpdateAreToldOf() {
+        val told = all("receiver").single { it.android("name") == "dev.svindland.stadig.lift.LiftAlertsReceiver" }
+        val actions = all("action").filter { it.parentNode.parentNode === told }.map { it.android("name") }
+        assertEquals(
+            listOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"),
+            actions,
+        )
+        val asked = all("uses-permission").map { it.android("name") }
+        assertTrue("android.permission.RECEIVE_BOOT_COMPLETED" in asked)
+    }
+
+    /** The clock's, the zone's and the language's, for the widget: Android sends the three to a receiver that's named for them here. */
+    @Test
+    fun aNewClockAndAnotherLanguageAreToldOf() {
+        val told =
+            all("receiver").single {
+                it.android("name") ==
+                    "dev.svindland.stadig.lift.widget.NextSessionRefreshReceiver"
+            }
+        val actions = all("action").filter { it.parentNode.parentNode === told }.map { it.android("name") }
+        assertEquals(
+            listOf("TIME_SET", "TIMEZONE_CHANGED", "LOCALE_CHANGED").map { "android.intent.action.$it" },
+            actions,
+        )
+    }
+
+    /** Without it Android 11 and later say the other app isn't there, and up to Android 13 that Health Connect isn't. */
+    @Test
+    fun stadigMacroAndHealthConnectAreNamedToBeSeen() {
         val seen = all("queries").flatMap { queries -> all("package").filter { it.parentNode === queries } }
-        assertEquals(listOf("dev.svindland.stadig.macro"), seen.map { it.android("name") })
+        assertEquals(
+            setOf("dev.svindland.stadig.macro", "com.google.android.apps.healthdata"),
+            seen.map { it.android("name") }.toSet(),
+        )
     }
 
     /** All that lays the page out another way. Made again for one of these, the app would lose the phone's keyboard. */
@@ -93,9 +217,50 @@ class MergedManifestTest {
         assertEquals(null, layout.android("minHeight"))
     }
 
+    /** Health Connect gives an app nothing without a page that says what for, at the one address up to Android 13 and at the other from 14. */
+    @Test
+    fun healthConnectFindsThePageThatSaysWhatFor() {
+        fun addresses(of: Element) =
+            listOf(
+                "action",
+                "category",
+            ).flatMap(::all).filter { it.parentNode.parentNode === of }.map { it.android("name") }
+        val page = all("activity").single { it.android("name") == REASONS }
+        assertEquals(listOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"), addresses(page))
+        val from14 = all("activity-alias").single { it.android("targetActivity") == REASONS }
+        assertEquals(
+            listOf("android.intent.action.VIEW_PERMISSION_USAGE", "android.intent.category.HEALTH_PERMISSIONS"),
+            addresses(from14),
+        )
+    }
+
+    /** A kind that's asked for and isn't in the manifest is left off Health Connect's sheet without a word. */
+    @Test
+    fun healthConnectsSheetAsksForWhatTheManifestHas() {
+        val named = all("uses-permission").map { it.android("name").orEmpty() }.filter { ".permission.health." in it }
+        assertEquals(LiftHealth.KINDS.map { it.permission }.sorted(), named.sorted())
+    }
+
     private companion object {
         const val PROVIDER = "dev.svindland.stadig.sharing.SharedFilesProvider"
-        const val PROFILES = "androidx.profileinstaller.ProfileInstallReceiver"
+
+        /** Words alone, the same for everybody. */
+        const val REASONS = "dev.svindland.stadig.lift.health.HealthReasonsActivity"
+
+        /** The library's: Health Connect's app, up to Android 13, asks it whether this one is on screen. It hands out nothing of the person's. */
+        const val HEALTH = "androidx.health.platform.client.impl.sdkservice.HealthDataSdkService"
+        val ASKING =
+            mapOf(
+                // Sets the app's profile up.
+                "androidx.profileinstaller.ProfileInstallReceiver" to "DUMP",
+                // The way to that page from Android 14.
+                "dev.svindland.stadig.lift.health.HealthReasonsFrom14" to "START_VIEW_PERMISSION_USAGE",
+                // Glance's, for a widget's lists, and WorkManager's, which a widget is drawn in.
+                "androidx.glance.appwidget.GlanceRemoteViewsService" to "BIND_REMOTEVIEWS",
+                "androidx.core.widget.RemoteViewsCompatService" to "BIND_REMOTEVIEWS",
+                "androidx.work.impl.background.systemjob.SystemJobService" to "BIND_JOB_SERVICE",
+                "androidx.work.impl.diagnostics.DiagnosticsReceiver" to "DUMP",
+            )
         const val OWN = "dev.svindland.stadig.lift.permission.READ_SHARED"
         const val OTHERS = "dev.svindland.stadig.macro.permission.READ_SHARED"
     }

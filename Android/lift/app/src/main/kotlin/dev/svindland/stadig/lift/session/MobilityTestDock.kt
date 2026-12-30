@@ -48,6 +48,7 @@ import dev.svindland.stadig.lift.shared.MobilityTestView
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
 import dev.svindland.stadig.lift.today.stacksForLargeText
+import dev.svindland.stadig.lift.shared.R as SharedR
 
 private const val TAG = "mobilityTest"
 private const val RATING_SP = 17
@@ -87,7 +88,7 @@ internal fun MobilityTestDock(
         ) {
             Eyebrow(
                 logger.testBest?.let { stringResource(R.string.test_eyebrow_best, it) }
-                    ?: stringResource(R.string.test_eyebrow),
+                    ?: stringResource(SharedR.string.live_mobility_test),
                 modifier = Modifier.testTag("$TAG.heading"),
             )
             when {

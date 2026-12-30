@@ -21,33 +21,33 @@ enum WidgetBridge {
     @MainActor
     static func snapshot(for model: AppModel) -> WidgetSnapshot? {
         guard let analysis = model.analysis else { return nil }
-        var snapshot = WidgetSnapshot.empty
-        if let next = analysis.next {
-            // The session as Today has it: the planner's swaps for an injury or missing gear, crunch
-            // mode's minutes.
-            let plan = model.plan()
-            snapshot.title = plan?.title ?? next.day.name
-            let week = next.mesocycle.block.week(of: model.today)
-            switch week {
-            case .deload: snapshot.badge = "Deload"
-            case .loading(let w) where next.mesocycle.block.kind == .assessment: snapshot.badge = "Assessment week \(w + 1)"
-            default: break
-            }
-            if !analysis.life.trainingExpected {
-                snapshot.badge = analysis.life.active.first?.kind.label
-            }
-            snapshot.day = next.scheduledToday ? model.today : next.nextDay
-            snapshot.weekStart = model.today.startOfWeek
-            snapshot.detail =
-                next.scheduledToday ? "Today" : (next.nextDay.map { "Next: \(Format.day($0, style: .dateTime.weekday(.wide)))" } ?? "Up next")
-            let exercises = plan.map { $0.items.filter(\.isStrength).map(\.exerciseID) } ?? next.day.strengthSlots.map(\.exerciseID)
-            snapshot.exercises = exercises.prefix(5).map { model.catalog.resolve($0).name }
-            snapshot.doneThisWeek = next.doneThisWeek
-            snapshot.plannedThisWeek = next.plannedThisWeek
-            // With no plan, the day's time as Plan shows it: lifts and cardio, mobility left out.
-            snapshot.minutes = plan?.estimatedMinutes ?? model.inSessionOrder(next.day, minutes: next.mesocycle.minutesPerSession).minutes
+        guard let next = analysis.next,
+            let card = NextSessionCard(
+                analysis: analysis, plan: model.plan(),
+                minutesWithoutPlan: model.inSessionOrder(next.day, minutes: next.mesocycle.minutesPerSession).minutes, catalog: model.catalog,
+                today: model.today)
+        else { return .empty }
+        return WidgetSnapshot(
+            title: card.title, detail: detail(card.day, today: model.today), exercises: card.exercises, doneThisWeek: card.done,
+            plannedThisWeek: card.planned, minutes: card.minutes, badge: card.badge.map(words), day: card.day, isAway: card.isAway,
+            weekStart: card.weekStart)
+    }
+
+    private static func detail(_ day: Day?, today: Day) -> String {
+        switch NextSessionDay(day, on: today) {
+        case .today: "Today"
+        case .next(let day): "Next: \(Format.day(day, style: .dateTime.weekday(.wide)))"
+        // The next session's day is never behind the day it's worked out on.
+        case .upNext, .past: "Up next"
         }
-        return snapshot
+    }
+
+    private static func words(_ badge: NextSessionCard.Badge) -> String {
+        switch badge {
+        case .deload: "Deload"
+        case .assessment(let week): "Assessment week \(week)"
+        case .life(let mode): mode.label
+        }
     }
 }
 

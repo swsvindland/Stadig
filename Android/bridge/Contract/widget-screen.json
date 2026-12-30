@@ -1,0 +1,53 @@
+{
+  "card" : {
+    "exercises" : [
+      "Barbell Bench Press",
+      "Barbell Row",
+      "Overhead Press",
+      "Lat Pulldown"
+    ],
+    "planned" : 4,
+    "readings" : [
+      {
+        "badge" : {
+          "kind" : "assessment",
+          "week" : 1
+        },
+        "day" : "next",
+        "done" : 3,
+        "from" : "2026-10-18",
+        "minutes" : 57,
+        "weekday" : 1
+      },
+      {
+        "badge" : {
+          "kind" : "assessment",
+          "week" : 2
+        },
+        "day" : "today",
+        "done" : 0,
+        "from" : "2026-10-19",
+        "minutes" : 57
+      },
+      {
+        "badge" : {
+          "kind" : "assessment",
+          "week" : 2
+        },
+        "day" : "past",
+        "done" : 0,
+        "from" : "2026-10-20"
+      },
+      {
+        "badge" : {
+          "kind" : "assessment",
+          "week" : 3
+        },
+        "day" : "past",
+        "done" : 0,
+        "from" : "2026-10-26"
+      }
+    ],
+    "title" : "Upper A"
+  }
+}

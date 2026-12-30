@@ -1,0 +1,14 @@
+[
+  "weight",
+  "bodyFat",
+  "sleep",
+  "hrv",
+  "restingHeartRate",
+  "vo2Max",
+  "steps",
+  "workouts",
+  "heartRate",
+  "distance",
+  "saveWorkouts",
+  "saveBodyFat"
+]

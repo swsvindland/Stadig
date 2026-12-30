@@ -338,7 +338,7 @@ class RestoredPageTest {
     fun outsideTheGymKeepsItsPlace() =
         assertKeepsItsPlace("settings.outsidePage", fontScale = 2f) {
             val page = anew { ProfileEditViewModel(model, ProfilePage.OUTSIDE, SavedStateHandle()) }
-            Box(Modifier.height(320.dp)) { OutsidePage(page, adding = false, onBack = {}) }
+            Box(Modifier.height(320.dp)) { OutsidePage(page, adding = false, canHaveHealth = false, onBack = {}) }
         }
 
     @Test

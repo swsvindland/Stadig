@@ -21,11 +21,12 @@ object SettingsText {
         return strings.get(R.string.settings_profile_line, goals, days, facts.minutes)
     }
 
-    /** "BJJ Tue, Thu · Yoga Sat", or that there's none. */
+    /** "BJJ Tue, Thu · Yoga Sat", or that there's none, and what brings some in where the phone [canHaveHealth] Connect. */
     fun outside(
         facts: ProfileFactsView,
         strings: Strings,
         locale: Locale,
+        canHaveHealth: Boolean,
     ): String =
         facts.outside
             .joinToString(" · ") { activity ->
@@ -34,7 +35,11 @@ object SettingsText {
                         ", ",
                     ) { DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, locale) }
                 "${activity.activity} $days".trim()
-            }.ifEmpty { strings.get(R.string.settings_outside_none) }
+            }.ifEmpty {
+                strings.get(
+                    if (canHaveHealth) R.string.settings_outside_none_health else R.string.settings_outside_none,
+                )
+            }
 
     /** "Home gym · 9 kinds of equipment · plates in kg". */
     fun gym(

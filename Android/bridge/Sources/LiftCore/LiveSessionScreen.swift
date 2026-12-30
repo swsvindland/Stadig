@@ -76,7 +76,8 @@ struct LiveSessionBuilder {
                 ? live.items.map { StripRuler(done: StripFacts.done($0), skipped: $0.skipped) } : nil,
             focus: focus, next: next, look: looking, others: others, notes: live.plan.notes, dock: try dock(),
             options: shownOptions(),
-            joints: Joint.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) })
+            joints: Joint.allCases.map { ChoiceOption(id: $0.rawValue, label: $0.label) },
+            glance: try SessionGlanceView(SessionGlance(live, catalog: catalog, unit: unit), unit: unit))
     }
 
     /// A damaged file's date can be past what they hold: it's the furthest there is, where counting them stopped the app at every launch.
@@ -483,6 +484,24 @@ extension JustLoggedView {
 extension PartView {
     init(_ part: SetLineFacts.Part, load: LoadView? = nil) throws(LiftCoreError) {
         self.init(reps: part.reps, amount: try LiveSessionBuilder.finite(part.amount), load: load, guess: part.guess)
+    }
+}
+
+extension SessionGlanceView {
+    fileprivate init(_ glance: SessionGlance, unit: WeightUnit) throws(LiftCoreError) {
+        self.init(
+            exercise: glance.name, position: nil, style: nil, target: nil, words: nil, short: glance.short, mobilityTest: false,
+            openUntilMillis: LiveSessionBuilder.millis(glance.openUntil))
+        switch glance.up {
+        case nil: break
+        case .set(let place, let style, let line):
+            position = PositionView(place)
+            self.style = style?.rawValue
+            // A rep-out's target reads "8" here, as on iOS's Lock Screen: the plus is the page's.
+            target = try SetLineView(line, plus: false, unit: unit)
+        case .words(let words): self.words = words
+        case .mobilityTest: mobilityTest = true
+        }
     }
 }
 

@@ -182,6 +182,16 @@ interface LiftAppBridge {
     ): BridgeResult<LiveBarScreen>
 
     /**
+     * What the next session's widget shows, as the text the widget's file holds: Swift's own, which decodes as a [WidgetScreen] or is
+     * [dev.svindland.stadig.swift.BridgeProblem.Unexpected] here, where the file that's there can still be kept. Asking is as for [plan].
+     * A launch that keeps nothing (`-inMemoryStore`) doesn't ask: its sample lifter would be on somebody's home screen.
+     */
+    suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String>
+
+    /**
      * Progress: Strength and its lifts, the other scores, the ratings and what History has. [range] is what the changes are over,
      * "month" or "year". Asking is as for [plan].
      */
@@ -393,6 +403,36 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<SwapScreen>
 
+    /**
+     * How things stand with Health Connect after a look, and what to read when a reading is due. A look says what the phone says; what the
+     * person chose goes with it, and the answer has the line to keep of it. This and the next two have JSON in and out: :health writes and
+     * reads it (HealthCore).
+     */
+    suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer>
+
+    /** Hands over what was read, and returns the status after it. A reading that isn't the last one asked for changes nothing. */
+    suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * What there is to save to Health Connect and to delete there, in order, once the request has said what became of the last ones. A
+     * session that finishes, a check-in and a delete put something on the list, so it's asked after each, and again for as long as all of the
+     * last ones are done or refused. When one had to wait, that's said once, and the next try is for the next time the person comes back:
+     * each is let go of after five that didn't work, which asked at once are over in a second.
+     */
+    suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String>
+
     /** Debug builds only: moves the app to the state the launch arguments ask for, and returns the status. */
     suspend fun debugSession(
         arguments: DebugSession,
@@ -592,6 +632,12 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<LiveBarScreen> =
         swiftCall(TAG) { bridgeJson<LiveBarScreen>(app.use { it.liveBarJSON(nowMillis, zoneId) }) }
+
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> =
+        swiftCall(TAG) { app.use { it.widgetJSON(nowMillis, zoneId) }.also { bridgeJson<WidgetScreen>(it) } }
 
     override suspend fun progress(
         range: String,
@@ -825,6 +871,26 @@ class RealLiftAppBridge(
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<SwapScreen>(app.use { it.swapJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> =
+        swiftCall(TAG) { HealthAnswer(app.use { it.healthJSON(request, nowMillis, zoneId) }) }
+
+    override suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.takeHealthJSON(reading, nowMillis, zoneId) }) }
+
+    override suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> = swiftCall(TAG) { app.use { it.healthWritesJSON(request, nowMillis, zoneId) } }
 
     override suspend fun debugSession(
         arguments: DebugSession,

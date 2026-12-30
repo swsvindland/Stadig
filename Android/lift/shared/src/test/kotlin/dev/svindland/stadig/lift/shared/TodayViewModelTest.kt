@@ -449,6 +449,102 @@ class TodayViewModelTest {
             fake.sessionHold?.complete(Unit)
         }
 
+    /** From the widget or the icon: it's for the main screen to open, whichever tab shows, and Today opens nothing by itself. */
+    @Test
+    fun aStartByALinkIsToldToTheMainScreen() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(2) { fake.todayAnswers += screen("Upper A") }
+            fake.sessionAnswers += startedSession()
+            val viewModel = shown(model())
+            viewModel.showing(false)
+            viewModel.startByLink()
+            assertEquals(true, viewModel.linked.first())
+            viewModel.showing(true)
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+            // The next is Today's own again.
+            repeat(2) { fake.todayAnswers += screen("Upper A") }
+            fake.sessionAnswers += startedSession()
+            viewModel.start()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
+            assertNull(withTimeoutOrNull(1) { viewModel.linked.first() })
+        }
+
+    @Test
+    fun aLinkWithNothingToStartSaysSoAndReadsTheDayAgain() =
+        runTest {
+            val none = LiveFixtures.noSession()
+            fake.statusAnswers += BridgeResult.Ok(none.status)
+            fake.todayAnswers += screen("Upper A")
+            fake.todayAnswers += screen("Lower A")
+            fake.sessionAnswers += LiveFixtures.ok(none)
+            val viewModel = shown(model())
+            val before = fake.todayCalls.size
+            viewModel.startByLink()
+            assertEquals(false, viewModel.linked.first())
+            assertEquals(before + 1, fake.todayCalls.size)
+        }
+
+    /** Tapped twice, or tapped with Today's own Start still out: one is asked for, and it opens wherever the person is. */
+    @Test
+    fun aLinkWhileAStartIsOutStartsNothingMore() =
+        runTest {
+            for (first in listOf(TodayViewModel::startByLink, TodayViewModel::start)) {
+                fake.statusAnswers += status()
+                repeat(2) { fake.todayAnswers += screen("Upper A") }
+                fake.sessionCalls.clear()
+                val out = CompletableDeferred<Unit>().also { fake.sessionHold = it }
+                fake.sessionAnswers += startedSession()
+                val viewModel = shown(model())
+                first(viewModel)
+                viewModel.startByLink()
+                out.complete(Unit)
+                assertEquals(1, fake.sessionCalls.size)
+                assertEquals(true, viewModel.linked.first())
+                assertNull(withTimeoutOrNull(1) { viewModel.linked.first() })
+                assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+            }
+        }
+
+    /** Said under the page as any Start's failure is, and Try again there is the link's again. */
+    @Test
+    fun aLinksFailedStartIsTriedAgainAsTheLinks() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(3) { fake.todayAnswers += screen("Upper A") }
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            val model = model()
+            val viewModel = shown(model)
+            viewModel.startByLink()
+            assertNull(withTimeoutOrNull(1) { viewModel.linked.first() })
+            assertEquals(true, model.problem.value?.write)
+            fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen())
+            model.tryAgain()
+            assertEquals(true, viewModel.linked.first())
+            assertNull(withTimeoutOrNull(1) { viewModel.events.first() })
+            assertNull(model.problem.value)
+        }
+
+    /** As on the iPhone. 30 minutes picked on Monday aren't for the icon's tap on Wednesday, and Today still has them for its own Start. */
+    @Test
+    fun aLinkStartsTheBlocksOwnLength() =
+        runTest {
+            fake.statusAnswers += status()
+            repeat(5) { fake.todayAnswers += screen("Upper A") }
+            val model = model()
+            val viewModel = shown(model)
+            viewModel.pick(30)
+            fake.sessionAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            viewModel.startByLink()
+            repeat(2) { fake.sessionAnswers += LiveFixtures.ok(LiveFixtures.loggerScreen()) }
+            model.tryAgain()
+            assertEquals(true, viewModel.linked.first())
+            assertEquals(30, fake.todayMinutes.last())
+            viewModel.start()
+            assertEquals(TodayEvent.OpenSession, viewModel.events.first())
+            assertEquals(listOf(null, null, 30), fake.sessionCalls.map { it.minutes })
+        }
+
     @Test
     fun thePickSurvivesTheHandle() =
         runTest {
@@ -501,6 +597,8 @@ class TodayViewModelTest {
                 replan = null,
                 recovery = null,
                 quests = emptyList(),
+                steps = null,
+                stepsWaiting = null,
                 declared = emptyList(),
                 logged = emptyList(),
                 weekQuestions = null,

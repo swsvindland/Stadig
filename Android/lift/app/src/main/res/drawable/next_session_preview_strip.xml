@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One session of four done, as WeekStrip draws it at the size of the preview. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="148dp"
+    android:height="8dp"
+    android:viewportWidth="148"
+    android:viewportHeight="8">
+    <path
+        android:fillColor="@color/widget_accent"
+        android:pathData="M2,0h30a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+    <path
+        android:fillColor="@color/widget_track"
+        android:pathData="M40,0h30a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+    <path
+        android:fillColor="@color/widget_track"
+        android:pathData="M78,0h30a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+    <path
+        android:fillColor="@color/widget_track"
+        android:pathData="M116,0h30a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+</vector>

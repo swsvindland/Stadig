@@ -44,7 +44,9 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.settings.RestoreOnTheWelcome
+import dev.svindland.stadig.lift.settings.canHaveHealth
 import dev.svindland.stadig.lift.shared.DataState
 import dev.svindland.stadig.lift.shared.DataWork
 import dev.svindland.stadig.lift.shared.OnboardingScreen
@@ -61,17 +63,25 @@ private const val WELCOME = "welcome"
 /**
  * Onboarding on a phone: a bar saying how far along (not on the welcome), the step Swift says we are on, and the one way
  * on at the foot, under what the goals add up to. The screens draw what Swift's screen holds and send each tap back as a
- * proposal; nothing here decides anything. System back goes back a step, and leaves from the welcome.
+ * proposal; nothing here decides anything. System back goes back a step, and leaves from the welcome. [health] is null where there are no
+ * rounds with Health Connect, and then its step is left out.
  */
 @Composable
 fun OnboardingFlow(
     viewModel: OnboardingViewModel,
     modifier: Modifier = Modifier,
+    health: LiftHealth? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val screen = state.screen
     BackHandler(enabled = screen != null && screen.step != WELCOME) { viewModel.back() }
-    Column(modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding()) {
+    Column(
+        modifier
+            .testTag("onboarding.screen")
+            .fillMaxSize()
+            .background(Ink.ground.resolve())
+            .safeDrawingPadding(),
+    ) {
         if (screen == null) {
             // The first call failed: there is no step to draw, so the problem and its retry are the page.
             if (state.problem != null) {
@@ -103,19 +113,20 @@ fun OnboardingFlow(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Step(screen, state, viewModel)
+                Step(screen, state, viewModel, health)
             }
         }
         Footer(screen, state, viewModel.data, onNext = { viewModel.next(screen.step) }, onRetry = viewModel::retry)
     }
 }
 
-/** The step Swift put us on. Health's is left out on Android until M3, so Swift never sends it. */
+/** The step Swift put us on. */
 @Composable
 private fun Step(
     screen: OnboardingScreen,
     state: OnboardingState,
     viewModel: OnboardingViewModel,
+    health: LiftHealth?,
 ) {
     when (screen.step) {
         WELCOME -> WelcomeStep(screen)
@@ -124,9 +135,10 @@ private fun Step(
         "schedule" -> ScheduleStep(screen, viewModel)
         "equipment" -> EquipmentStep(screen, viewModel)
         "experience" -> ExperienceStep(screen, viewModel)
-        "outside" -> OutsideStep(screen, state, viewModel)
+        "outside" -> OutsideStep(screen, state, viewModel, canHaveHealth(health))
         "body" -> BodyStep(screen, state, viewModel)
         "phase" -> PhaseStep(screen, viewModel)
+        "health" -> if (health != null) HealthStep(health)
         "ready" -> ReadyStep(screen)
         else -> Unit
     }

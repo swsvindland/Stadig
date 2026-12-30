@@ -14,8 +14,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -64,6 +67,9 @@ val AppStatus.mark: StatusMark
  * the screen each answer shows (P70). An alarm is taken back when its rest is cut short, when the person watched it run out
  * ([inFront] at the answer), and when the session ends; one left to ring after a rest ran out in the background stays until
  * it rings, which an inexact alarm may do late.
+ *
+ * What shows the session outside the window ([running]) is told of it after each of those answers, and that it's over before the call that
+ * ends it, as the alarm is.
  */
 class LiftAppModel(
     private val bridge: LiftAppBridge,
@@ -77,6 +83,9 @@ class LiftAppModel(
     internal val inFront: () -> Boolean,
     /** Tells of each time the app comes on screen, for what waits for that ([waitUntil]). */
     private val cameToFront: Flow<Unit> = MutableSharedFlow(),
+    private val running: RunningSession = RunningSession.None,
+    /** The next session on the home screen; null where nothing is kept, and for a lifter who isn't the person whose home screen it is. */
+    private val homeWidget: HomeWidget? = null,
 ) : ProblemPlace {
     private val current = MutableStateFlow<AppState>(AppState.Opening)
     val state: StateFlow<AppState> = current.asStateFlow()
@@ -91,6 +100,11 @@ class LiftAppModel(
     /** The newest of [marks]; null until the first read has been answered. */
     val mark: StatusMark?
         get() = (current.value as? AppState.Ready)?.status?.mark
+
+    private val toldOfHealth = MutableSharedFlow<HealthNews>(extraBufferCapacity = Int.MAX_VALUE)
+
+    /** What was done that Health Connect may have to hear of. */
+    val healthNews: SharedFlow<HealthNews> = toldOfHealth.asSharedFlow()
 
     /** What failed while the app was open and hasn't been put right, by what it was about, in the order it failed. */
     private val unresolved = LinkedHashMap<Any, AppProblem>()
@@ -143,8 +157,11 @@ class LiftAppModel(
     /** What's asked of the session, in the order it was asked, whichever of its pages did ([inTurn]). */
     private val turns = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
-    /** The last session screen an answer carried: what the alarm is set again from when a finish or a discard fails. */
+    /** The last session screen an answer carried: what the alarm and [running] are put back from when a finish or a discard fails. */
     private var lastScreen: LiveSessionScreen? = null
+
+    /** A finish or a discard is out. Until it's answered nobody knows that the session goes on, and nothing puts [running] up. */
+    private var ending = false
 
     /**
      * When the rest ends that an alarm was last set for, until it is taken back: tells a rest that ran out from one cut short. A
@@ -175,6 +192,8 @@ class LiftAppModel(
     /** The zone the last read was for; null before the first, which takes whichever zone there is by then. */
     private var readIn: String? = null
     private val watchingTheZone: Job
+    private val watchingTheFront: Job
+    private val feedingTheWidget: Job?
 
     init {
         refresh()
@@ -184,6 +203,9 @@ class LiftAppModel(
             scope.launch {
                 zone.filterNotNull().collect { id -> if (readIn != null && id != readIn) refresh() }
             }
+        watchingTheFront = scope.launch { cameToFront.collect { showAgain() } }
+        // A second after the last of a run of answers: each set of a session is one, and what comes of the first read goes ahead of it.
+        feedingTheWidget = homeWidget?.let { widget -> scope.launch { marks.collectLatest { feed(widget) } } }
     }
 
     /**
@@ -526,10 +548,16 @@ class LiftAppModel(
         return bridge.exercise(exerciseId, clock(), zoneId)
     }
 
-    /** The session in progress for the bar over the tabs, as [plan]. */
+    /**
+     * The session in progress for the bar over the tabs, as [plan]. After a launch it's the first to say whether one runs, and so whether
+     * [running] has one to show. Later it can find that the session was left for good.
+     */
     suspend fun liveBar(): BridgeResult<LiveBarScreen> {
         val zoneId = knownZone()
         val result = bridge.liveBar(clock(), zoneId)
+        if (result is BridgeResult.Ok) {
+            if (result.value.live == null) nothingRuns() else takeUpTheSession()
+        }
         if (fromBefore && result is BridgeResult.Ok) {
             val ends = result.value.live?.restEndsAtMillis
             if (ends != null) {
@@ -541,6 +569,33 @@ class LiftAppModel(
             }
         }
         return result
+    }
+
+    /**
+     * Swift has no session. The last answer can have had one: a finish comes back as one that failed when it was saved and what Swift read
+     * after it wasn't, and [backToTheLastScreen] has set its rest again then.
+     */
+    private fun nothingRuns() {
+        lastScreen = null
+        running.gone()
+        if (!fromBefore && armed == null) return
+        fromBefore = false
+        armed = null
+        restAlarm.cancel()
+    }
+
+    /**
+     * Asks for the session as its page would, once, if the last answer had none: it's from before the app was closed, or its Start's answer
+     * was lost, and the bar has less of it than [running] shows. Not before the person is here, since the answer takes a rest that's over
+     * for one they saw end.
+     */
+    private fun takeUpTheSession() {
+        if (lastScreen?.live != null) return
+        scope.launch {
+            comesToFront()
+            // Two of the bar's answers can both have come here before the session's is in.
+            inTurn { if (lastScreen?.live == null) session(SessionRequest.of(SessionActions.SHOW)) }
+        }
     }
 
     /**
@@ -580,7 +635,9 @@ class LiftAppModel(
 
     /** The tape's sheet after [request], as [lifeMode]: over Body, or over the check-in. */
     suspend fun measurement(request: MeasurementRequest): BridgeResult<MeasurementScreen> =
-        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }
+        sheet({ it.done }) { at, zoneId -> bridge.measurement(request, at, zoneId) }.also {
+            if (it is BridgeResult.Ok && it.value.done != null) toldOfHealth.tryEmit(HealthNews.WRITES)
+        }
 
     /** Settings, as [plan]. */
     suspend fun settings(): BridgeResult<SettingsScreen> {
@@ -630,9 +687,11 @@ class LiftAppModel(
         return withContext(NonCancellable) {
             val result = bridge.restoreBackup(path, clock(), zoneId)
             if (result is BridgeResult.Ok) {
-                if (result.value.refused == null) forgetWhatWasDone()
+                val isIn = result.value.refused == null
+                if (isIn) forgetWhatWasDone()
                 // In, and not read again: what's shown is from before, until a read works.
                 result.value.status?.let(::ready) ?: refresh()
+                if (isIn) toldOfHealth.tryEmit(HealthNews.READ_AGAIN)
             }
             result
         }
@@ -651,11 +710,13 @@ class LiftAppModel(
                 unsaved.sessionIs(null)
                 forgetWhatWasDone()
                 restAlarm.cancel()
+                running.gone()
                 armed = null
                 lastScreen = null
                 untoldCancel = null
                 unheard.value = emptyList()
                 ready(result.value)
+                toldOfHealth.tryEmit(HealthNews.READ_AGAIN)
             }
             result
         }
@@ -770,7 +831,10 @@ class LiftAppModel(
     internal suspend fun records(request: RecordBatchRequest): BridgeResult<RecordAnswer> {
         val zoneId = knownZone()
         val result = bridge.records(request, clock(), zoneId)
-        if (result is BridgeResult.Ok) ready(result.value.status)
+        if (result is BridgeResult.Ok) {
+            ready(result.value.status)
+            toldOfHealth.tryEmit(HealthNews.WRITES)
+        }
         return result
     }
 
@@ -778,7 +842,10 @@ class LiftAppModel(
     internal suspend fun recordAnswer(request: RecordRequest): BridgeResult<RecordAnswer> {
         val zoneId = knownZone()
         val result = bridge.recordAnswer(request, clock(), zoneId)
-        if (result is BridgeResult.Ok) ready(result.value.status)
+        if (result is BridgeResult.Ok) {
+            ready(result.value.status)
+            toldOfHealth.tryEmit(HealthNews.WRITES)
+        }
         return result
     }
 
@@ -787,14 +854,15 @@ class LiftAppModel(
      * status and makes the alarm match the screen: [RestAlarm.set] for the rest it shows, else [RestAlarm.cancel], unless
      * the rest it was set for ran out while the app was in the background (it then rings for itself). A discard takes the
      * alarm back before anything else, and sets it again from the last screen if the call fails, so a discard that didn't
-     * happen leaves the rest it was in.
+     * happen leaves the rest it was in. What's outside the window goes and comes back with it.
      */
     suspend fun session(request: SessionRequest): BridgeResult<LiveSessionScreen> {
         val discarding = request.action == SessionActions.DISCARD
-        if (discarding) restAlarm.cancel()
+        if (discarding) theSessionEnds()
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.session(request, at, zoneId)
+        if (discarding) ending = false
         val cancelling = request.action == SessionActions.EDIT_CANCEL
         when (result) {
             is BridgeResult.Ok -> {
@@ -804,12 +872,13 @@ class LiftAppModel(
                 lastScreen = result.value
                 if (discarding) armed = null
                 matchTheAlarm(result.value, at)
+                showWhatRuns()
             }
 
             is BridgeResult.Failed -> {
                 // One that Swift has no meaning for it won't take later either, and the correction is still there to see.
                 if (cancelling) untoldCancel = request.takeIf { result.problem != BridgeProblem.InvalidInput }
-                if (discarding) lastScreen?.let { matchTheAlarm(it, at) }
+                if (discarding) backToTheLastScreen(at)
             }
         }
         return result
@@ -818,13 +887,14 @@ class LiftAppModel(
     /**
      * Finishes the session. The alarm is cancelled before anything else (a rest alarm that rings after the session is over
      * is the worst of the ways this can go), and set again from the last screen if the call fails, so the person is still
-     * in the rest they were in. An answer sets [AppState.Ready] with its status.
+     * in the rest they were in; [running] likewise. An answer sets [AppState.Ready] with its status.
      */
     suspend fun finish(request: FinishRequest): BridgeResult<FinishResult> {
-        restAlarm.cancel()
+        theSessionEnds()
         val zoneId = knownZone()
         val at = clock()
         val result = bridge.finishSession(request, at, zoneId)
+        ending = false
         when (result) {
             is BridgeResult.Ok -> {
                 untoldCancel = null
@@ -832,10 +902,11 @@ class LiftAppModel(
                 ready(result.value.status)
                 lastScreen = null
                 armed = null
+                toldOfHealth.tryEmit(HealthNews.WRITES)
             }
 
             is BridgeResult.Failed -> {
-                lastScreen?.let { matchTheAlarm(it, at) }
+                backToTheLastScreen(at)
             }
         }
         return result
@@ -850,6 +921,33 @@ class LiftAppModel(
         val result = bridge.summary(id, clock(), zoneId)
         if (result is BridgeResult.Ok) refresh()
         return result
+    }
+
+    /** Returns once the person's data has been read. With a store that won't open it doesn't. */
+    suspend fun opened() {
+        current.first { it is AppState.Ready }
+    }
+
+    /** A look at Health Connect, or what the person chose about it, and Swift's answer: JSON in and out, which :health writes and reads. */
+    suspend fun health(request: String): BridgeResult<HealthAnswer> {
+        val zoneId = knownZone()
+        val result = bridge.health(request, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value.status)
+        return result
+    }
+
+    /** Hands over what was read there. After a failure the status is read again: only the workouts weren't saved, and the rest was taken. */
+    suspend fun takeHealth(reading: String): BridgeResult<AppStatus> {
+        val zoneId = knownZone()
+        val result = bridge.takeHealth(reading, clock(), zoneId)
+        if (result is BridgeResult.Ok) ready(result.value) else read()
+        return result
+    }
+
+    /** What there is to save there and to delete, once [request] has said what became of the last ones. */
+    suspend fun healthWrites(request: String): BridgeResult<String> {
+        val zoneId = knownZone()
+        return bridge.healthWrites(request, clock(), zoneId)
     }
 
     /** An exercise's swaps, with the clock and zone of now. Nothing is saved, so the state doesn't move. */
@@ -870,16 +968,48 @@ class LiftAppModel(
         }
     }
 
+    /** Before the call that finishes or discards it: neither the alarm nor what's outside the window has anything to say from here. */
+    private fun theSessionEnds() {
+        ending = true
+        restAlarm.cancel()
+        running.gone()
+    }
+
+    /** The session goes on: it wasn't finished or discarded after all. */
+    private fun backToTheLastScreen(at: Long) {
+        lastScreen?.let { matchTheAlarm(it, at) }
+        showWhatRuns()
+    }
+
+    private fun showWhatRuns() {
+        lastScreen?.live?.let(running::show) ?: running.gone()
+    }
+
+    /**
+     * The person is back. They may just have let the app show what runs, at the first Start's question or in Android's settings. And it's shown
+     * by what keeps the process from now on: without that, Android has dropped the alarm of a rest still to end that's on the second. In a
+     * rest's last seconds the alarm is left as it is, since one set anew then would come after the rest's end.
+     */
+    private fun showAgain() {
+        if (ending) return
+        val live = lastScreen?.live ?: return
+        running.show(live)
+        live.restToEnd(clock() + SOONEST_ALARM_MILLIS)?.let(restAlarm::set)
+    }
+
+    /** The alarm for the rest it's in. One that has ended by [now] has had its say. */
+    private fun LiveView.restToEnd(now: Long): RestAlarmRequest? =
+        dock.rest?.takeIf { it.endsAtMillis > now }?.let { RestAlarmRequest(id, it.endsAtMillis, it.upNext) }
+
     private fun matchTheAlarm(
         screen: LiveSessionScreen,
         at: Long,
     ) {
         fromBefore = false
-        val live = screen.live
-        val rest = live?.dock?.rest
-        if (live != null && rest != null) {
+        val rest = screen.live?.restToEnd(at)
+        if (rest != null) {
             armed = rest.endsAtMillis
-            restAlarm.set(RestAlarmRequest(live.id, rest.endsAtMillis, rest.upNext))
+            restAlarm.set(rest)
             return
         }
         // The screen asks again just after a rest's end and finds no rest: that is the rest running out. If the app is in
@@ -925,10 +1055,20 @@ class LiftAppModel(
         }
     }
 
+    /** A failure leaves the home screen as it is: the next answer that moves the status asks again. */
+    private suspend fun feed(widget: HomeWidget) {
+        delay(WIDGET_WAIT_MILLIS)
+        val zone = zone.filterNotNull().first()
+        val answer = bridge.widget(clock(), zone)
+        if (answer is BridgeResult.Ok) widget.show(answer.value)
+    }
+
     /** Stops following the zone and has the bridge free what Swift holds, on SwiftThread after any call under way. */
     fun close() {
         closed = true
         watchingTheZone.cancel()
+        watchingTheFront.cancel()
+        feedingTheWidget?.cancel()
         turns.close()
         SwiftThread.scope.launch { bridge.close() }
     }
@@ -937,6 +1077,10 @@ class LiftAppModel(
 /** What a failed read of the status is about. */
 private val STATUS = Any()
 private const val MINUTE_MILLIS = 60_000L
+private const val WIDGET_WAIT_MILLIS = 1_000L
+
+/** Android rings no alarm sooner than this after it's set. */
+private const val SOONEST_ALARM_MILLIS = 5_000L
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }
@@ -947,11 +1091,19 @@ enum class LiftStoreChoice { File, InMemory }
  * - a recreate (rotation, a resize) keeps the model it has;
  * - a fresh launch that wants [LiftStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [LiftStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
- * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm); a model let go is closed with [LiftAppModel.close], which frees its bridge on
- * SwiftThread.
+ * [build] makes a model for a choice (and for `-uiTesting`, which gets no platform alarm, `-liveNotice`, whose session is shown outside
+ * the window though nothing of it is kept, whether the home screen's widget is this lifter's, and the made-up Health Connect that `-health`
+ * names); a model let go is closed with
+ * [LiftAppModel.close], which frees its bridge on SwiftThread.
  */
 class LiftModels(
-    private val build: (LiftStoreChoice, Boolean) -> LiftAppModel,
+    private val build: (
+        LiftStoreChoice,
+        uiTesting: Boolean,
+        liveNotice: Boolean,
+        homeWidget: Boolean,
+        health: String?,
+    ) -> LiftAppModel,
 ) {
     private var held: Pair<LiftStoreChoice, LiftAppModel>? = null
 
@@ -960,6 +1112,9 @@ class LiftModels(
         store: LiftStoreChoice,
         freshLaunch: Boolean,
         uiTesting: Boolean = false,
+        liveNotice: Boolean = false,
+        homeWidget: Boolean = false,
+        health: String? = null,
     ): LiftAppModel {
         val have = held
         if (have != null) {
@@ -972,6 +1127,6 @@ class LiftModels(
             if (keep) return have.second
             have.second.close()
         }
-        return build(store, uiTesting).also { held = store to it }
+        return build(store, uiTesting, liveNotice, homeWidget, health).also { held = store to it }
     }
 }
