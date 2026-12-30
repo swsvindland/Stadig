@@ -2,6 +2,11 @@ package dev.svindland.stadig.lift
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -20,6 +25,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import dev.svindland.stadig.design.LocalWindow
 import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.design.SubPage
@@ -291,7 +297,8 @@ internal class MainStacks(
                 val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
                 // Beside a wide window's tabs. A tab's first page is told by its entry, and those over the tabs have the whole window.
                 val isOverAFirst = stack !== over && index > 0
-                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", entry.metadata) {
+                val said = if (stack === over) entry.metadata else entry.metadata + (ON to name)
+                NavEntry(key, contentKey = "$name $before ${entry.contentKey}", said) {
                     StackPage(onTop) { if (isOverAFirst) SubPage { entry.Content() } else entry.Content() }
                 }
             }
@@ -301,6 +308,27 @@ internal class MainStacks(
         )
     }
 }
+
+/** What an entry says of itself: the tab it's on, by its name. One over the tabs is on none. */
+private const val ON = "tab"
+
+internal typealias Motion = AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform
+
+/**
+ * How one page gives way to another: at once between two tabs, as iOS's do, since neither is a page over the other, and [otherwise] as
+ * Navigation has it. It's by the tab and not by the page: beside a wide window's tabs one can be left on a page over its first, or for one
+ * that was.
+ */
+internal fun motion(otherwise: Motion): Motion =
+    {
+        val left = initialState.metadata[ON]
+        val shown = targetState.metadata[ON]
+        if (left == null || shown == null || left == shown) {
+            otherwise()
+        } else {
+            EnterTransition.None togetherWith ExitTransition.None
+        }
+    }
 
 /**
  * The stacks a launch starts with: [initial]'s pages, each on its own tab's, and the first one that's over the tabs with all that follows

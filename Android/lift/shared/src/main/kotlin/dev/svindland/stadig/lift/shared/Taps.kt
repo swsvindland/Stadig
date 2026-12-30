@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 
 /** How it's going with a [Tap]. */
 sealed interface TapState {
-    /** On its way, and again each time it's tried again. One that a newer tap about the same took the place of stays here. */
+    /** On its way, and again each time it's tried again. One that a newer tap about the same took the place of goes as that one does. */
     data object Out : TapState
 
     data object Saved : TapState
@@ -32,6 +32,23 @@ class Tap<Answer : Any> internal constructor(
 
     /** The person let go of it after it failed: if it's out again already and fails, that isn't said. */
     internal var dismissed = false
+
+    /** The one about the same that this one took the place of, until it's over: another page may be waiting to hear of that. */
+    private var before: Tap<Answer>? = null
+
+    /** [before] is as good as gone: what stays is what this one says, so how this one goes is the answer to both. */
+    internal fun takesThePlaceOf(before: Tap<Answer>) {
+        // It may have taken the place of one itself.
+        generateSequence(this) { it.before }.last().before = before
+    }
+
+    internal fun isOver(state: TapState) {
+        val all = generateSequence(this) { it.before }.toList()
+        for (tap in all) {
+            tap.before = null
+            tap.mutableState.value = state
+        }
+    }
 }
 
 /**
@@ -67,7 +84,7 @@ internal class Taps<Answer : Any>(
         }
         // The one before it, if that's about the same and hasn't gone yet, needn't go any more.
         if (waiting.size > 1 && about(waiting.last().answer) == about(tap.answer)) {
-            val _ = waiting.removeLast()
+            tap.takesThePlaceOf(waiting.removeLast())
         }
         waiting += tap
     }
@@ -80,6 +97,7 @@ internal class Taps<Answer : Any>(
             val sent = waiting.removeFirst()
             // Another about the same meanwhile says how it went: at once if it's the same one again, and otherwise once it has gone itself.
             val next = waiting.firstOrNull()?.takeIf { about(it.answer) == about(answer) }
+            next?.takesThePlaceOf(sent)
             when {
                 next == null -> settle(sent, result)
                 next.answer == answer -> settle(waiting.removeFirst(), result)
@@ -96,13 +114,13 @@ internal class Taps<Answer : Any>(
         when (result) {
             is BridgeResult.Ok -> {
                 model.settle(about)
-                tap.mutableState.value = TapState.Saved
+                tap.isOver(TapState.Saved)
             }
 
             is BridgeResult.Failed -> {
                 val letGo = { tap.dismissed = true }
                 val problem = AppProblem(result.problem, write = true, letGo = letGo) { sendAgain(tap) }
-                tap.mutableState.value = TapState.Failed(problem)
+                tap.isOver(TapState.Failed(problem))
                 if (!tap.dismissed) model.say(about, problem)
             }
         }

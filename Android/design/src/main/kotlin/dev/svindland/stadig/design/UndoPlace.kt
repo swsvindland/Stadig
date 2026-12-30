@@ -155,6 +155,8 @@ val LocalUndoAction = compositionLocalOf<() -> CustomAccessibilityAction?> { { n
  *
  *     UndoPlace { Column { Header(); UndoPlace(Modifier.weight(1f)) { Results() }; Field() } }
  *
+ * [sides] are those where it keeps clear of a camera and the like: not one that has something beside the place, which is clear of them.
+ *
  * A place that has better use for its room for now doesn't [show][shows] it, and is none: a message waits there, as under a sheet without
  * one. A screen reader is told what one that comes meanwhile says, and hears it again with its button once that's up.
  */
@@ -162,6 +164,7 @@ val LocalUndoAction = compositionLocalOf<() -> CustomAccessibilityAction?> { { n
 fun UndoPlace(
     modifier: Modifier = Modifier,
     shows: Boolean = true,
+    sides: WindowInsetsSides = WindowInsetsSides.Horizontal,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val places = LocalUndoPlaces.current
@@ -186,7 +189,7 @@ fun UndoPlace(
             if (places != null && places.at === here) {
                 val about = places.message.value?.about
                 if (inFront) SideEffect { places.told = about }
-                val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
+                val clearOfTheSides = Modifier.windowInsetsPadding(bars.only(sides))
                 UndoSnackbarHost(places, inFront, clearOfTheSides)
             }
         },

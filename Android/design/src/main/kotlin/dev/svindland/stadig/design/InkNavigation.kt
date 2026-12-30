@@ -36,7 +36,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -237,8 +236,8 @@ internal fun InkTabs(
     val footIsThere = isThere && look != Look.Sidebar && !keyboardIsUp()
     Layout(
         content = {
-            // The snackbar's place ends where the tabs begin; the pages in it go on under them.
-            UndoPlace {
+            // The snackbar's place ends where the tabs begin, which are clear of a camera there; the pages in it go on under them.
+            UndoPlace(sides = if (beside > 0) WindowInsetsSides.End else WindowInsetsSides.Horizontal) {
                 CompositionLocalProvider(LocalFrame provides Frame(look, isThere, across, room, foot)) {
                     Layout(content, Modifier.remeasuredWith(room)) { measurables, constraints ->
                         val whole = Constraints.fixed(room.whole.width, room.whole.height)
@@ -564,7 +563,7 @@ private fun Side(
             .consumeWindowInsets(WindowInsets.safeDrawing),
     ) {
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp),
+            Modifier.weight(1f).pageScroll(scroll).padding(vertical = 8.dp),
             verticalArrangement = if (look == Look.SideBar) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
             Column {

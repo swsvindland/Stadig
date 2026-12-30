@@ -1,9 +1,6 @@
 package dev.svindland.stadig.lift
 
 import android.os.SystemClock
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +21,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import dev.svindland.stadig.alerts.rememberNotificationAsk
 import dev.svindland.stadig.design.Announcement
 import dev.svindland.stadig.design.Covers
@@ -326,8 +325,7 @@ fun MainScreen(
                         onBack = { stacks.close(StepsKey) },
                     )
                 }
-                // The tabs change places at once, as iOS's do: neither is a page over the other.
-                entry<PlanKey>(metadata = AT_ONCE) {
+                entry<PlanKey> {
                     TabPage {
                         PlanPage(
                             plan,
@@ -367,7 +365,7 @@ fun MainScreen(
                         onLaunched = { swapLaunched = true },
                     )
                 }
-                entry<ProgressKey>(metadata = AT_ONCE) {
+                entry<ProgressKey> {
                     TabPage {
                         ProgressPage(
                             progress,
@@ -410,7 +408,7 @@ fun MainScreen(
                         onBack = { stacks.close(key) },
                     )
                 }
-                entry<BodyKey>(metadata = AT_ONCE) {
+                entry<BodyKey> {
                     LaunchedEffect(Unit) {
                         if (arguments.measures && !sheetLaunched) tape.open(null)
                         sheetLaunched = true
@@ -502,7 +500,12 @@ fun MainScreen(
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {
         CompositionLocalProvider(LocalCovers provides covers) {
-            NavDisplay(entries, onBack = stacks::back)
+            NavDisplay(
+                entries,
+                transitionSpec = motion(otherwise = defaultTransitionSpec()),
+                popTransitionSpec = motion(otherwise = defaultPopTransitionSpec()),
+                onBack = stacks::back,
+            )
             PhotoNotAdded(model)
             // Over the tabs, and so under what's over those: a link opens the session wherever the person was.
             if (stacks.tabsShow) {
@@ -528,8 +531,3 @@ private fun onSteps(
 
 /** Time enough for a screen reader to have begun on it. */
 private const val TOLD_MILLIS = 5_000L
-
-/** No motion between the tabs, whichever way. */
-private val AT_ONCE =
-    NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None } +
-        NavDisplay.popTransitionSpec { EnterTransition.None togetherWith ExitTransition.None }

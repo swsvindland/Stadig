@@ -81,6 +81,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     }
     entry<GymKey> {
         val gym = viewModel { GymEditViewModel(model, createSavedStateHandle()) }
+        // As About you is, in [editedProfile].
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gym.leave() }
         GymPage(gym, onBack = { stacks.close(GymKey) })
     }
@@ -94,6 +95,8 @@ private fun editedProfile(
     page: ProfilePage,
 ): ProfileEditViewModel {
     val edited = viewModel { ProfileEditViewModel(model, page, createSavedStateHandle()) }
+    // Navigation gives each page a lifecycle of its own and ends it as the page leaves the composition. So this comes as well when another
+    // tab, or the session, takes its place beside a wide window's tabs, where it stays open and its ViewModel isn't cleared.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { edited.leave() }
     return edited
 }

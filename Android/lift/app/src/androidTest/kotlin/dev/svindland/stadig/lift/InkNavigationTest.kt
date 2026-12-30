@@ -53,9 +53,11 @@ import dev.svindland.stadig.design.InkDestination
 import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.LocalPaneWidth
 import dev.svindland.stadig.design.ProvideWindow
+import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.SubPage
 import dev.svindland.stadig.design.TabPage
+import dev.svindland.stadig.design.UndoMessage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +87,7 @@ class InkNavigationTest {
     private var sub by mutableStateOf(false)
     private var covered by mutableStateOf(false)
     private var row by mutableStateOf<String?>(null)
+    private var done by mutableStateOf<UndoMessage?>(null)
     private var fontScale = 1f
     private var direction = LayoutDirection.Ltr
 
@@ -140,28 +143,32 @@ class InkNavigationTest {
             reader.Listens()
             ProvideWindow {
                 StadigTheme(accent = Ink.lift) {
-                    InkNavigation(
-                        tabs,
-                        selected,
-                        onSelect = {
-                            taps += tabs[it].label
-                            selected = it
-                        },
-                        atRoot = !sub && !covered,
-                        covered = covered,
-                        modifier = Modifier.testTag("window"),
-                        foot = SETTINGS,
-                        onFoot = { taps += SETTINGS.label },
-                        row = { row?.let { Running(it) } },
-                    ) {
-                        TabPage { Page("first") }
-                        if (sub) SubPage { Page("over") }
-                        if (covered) Page("cover")
-                    }
+                    RootPage(problem = null, undo = done) { Tabs(tabs) }
                 }
             }
         }
     }
+
+    @Composable
+    private fun Tabs(tabs: List<InkDestination>) =
+        InkNavigation(
+            tabs,
+            selected,
+            onSelect = {
+                taps += tabs[it].label
+                selected = it
+            },
+            atRoot = !sub && !covered,
+            covered = covered,
+            modifier = Modifier.testTag("window"),
+            foot = SETTINGS,
+            onFoot = { taps += SETTINGS.label },
+            row = { row?.let { Running(it) } },
+        ) {
+            TabPage { Page("first") }
+            if (sub) SubPage { Page("over") }
+            if (covered) Page("cover")
+        }
 
     @Composable
     private fun Running(words: String) =
@@ -485,6 +492,21 @@ class InkNavigationTest {
                 assertEquals("The row's words have all of its width", end, bounds("row.words").right, 1f)
                 val start = if (isInTheSidebar) whole.left + left else bounds("first").left
                 assertEquals("From where it begins", start, bounds("row.words").left, 1f)
+            }
+        }
+    }
+
+    /** It's in the middle of what's clear of the camera across, as the page's words are, and tabs at the side are clear of it already. */
+    @Test
+    fun theSnackbarIsClearOfTheCameraOnce() {
+        for ((left, right) in listOf(60 to 0, 0 to 60)) {
+            for ((across, down) in listOf(320 to 640, 640 to 360, 1280 to 800)) {
+                camera = Insets.of(left, 0, right, 0)
+                done = null
+                host(across, down)
+                say { done = UndoMessage(1, "Deleted Bench press", "Undo", "Dismiss", onUndo = {}, onGone = {}) }
+                rule.waitUntil("It's up", 10_000) { shows("toast") }
+                assertEquals("$across dp with $camera", bounds("first.words").center.x, bounds("toast").center.x, 1.5f)
             }
         }
     }

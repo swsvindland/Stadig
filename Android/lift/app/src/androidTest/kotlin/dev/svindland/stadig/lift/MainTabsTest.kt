@@ -35,12 +35,14 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.test.espresso.Espresso
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalWindow
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.Window
 import dev.svindland.stadig.design.windowShape
 import dev.svindland.stadig.lift.exercise.ExerciseKey
 import dev.svindland.stadig.lift.shared.FinishRequest
 import dev.svindland.stadig.lift.shared.FinishResult
+import dev.svindland.stadig.lift.shared.GymEditRequest
 import dev.svindland.stadig.lift.shared.LiftAppBridge
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.LiftLink
@@ -48,6 +50,8 @@ import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.LiveBarScreen
 import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
+import dev.svindland.stadig.lift.shared.ProfileEditRequest
+import dev.svindland.stadig.lift.shared.ProfileTyping
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -65,6 +69,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -285,15 +290,50 @@ class MainTabsTest {
         assertEquals("Nor is Plan", 1, bridge.plans.get())
     }
 
-    /** Neither tab is a page over the other, so neither fades into it. */
+    /** Neither tab is a page over the other, so neither fades into it, whichever of its pages it was left on. */
     @Test
     fun theTabsChangePlacesAtOnce() {
         host()
         waitFor("today.startSession")
-        for ((next, page, before) in listOf(
-            Triple("tab.plan", "plan.screen", "today.screen"),
-            Triple("tab.today", "today.screen", "plan.screen"),
-        )) {
+        assertAtOnce("tab.plan" to "plan.screen", "tab.today" to "today.screen")
+        // The tabs are beside a page over one, too.
+        rule.runOnIdle { window = UPRIGHT }
+        tap("tab.plan")
+        waitFor("plan.why")
+        tap("plan.why")
+        waitFor("plan.whyPage")
+        waitForNo("plan.screen")
+        assertAtOnce(
+            "tab.today" to "today.screen",
+            "tab.plan" to "plan.whyPage",
+            "tab.progress" to "progress.screen",
+        )
+    }
+
+    /** It's the tabs that change at once, and not the pages: one that opens over another still comes as Navigation has it. */
+    @Test
+    fun aPageOverOneFadesInBesideTheTabsToo() {
+        window = UPRIGHT
+        host(sessionAt = "rest")
+        tap("tab.plan")
+        waitFor("plan.why")
+        for ((pressed, page) in listOf("plan.why" to "plan.whyPage", "session.accessory" to "session.screen")) {
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag(pressed).performClick()
+            rule.waitUntil("$page is there", 10_000) {
+                exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            assertTrue("The one under $page is still seen", exists("page.leaving"))
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    /** Each tab pressed and the page it shows. The one before has no tag of its own any more while it fades, but its mark ([StackPage]). */
+    private fun assertAtOnce(vararg changes: Pair<String, String>) {
+        for ((next, page) in changes) {
             rule.letADoubleTapPass()
             rule.mainClock.autoAdvance = false
             rule.onNodeWithTag(next).performClick()
@@ -301,7 +341,7 @@ class MainTabsTest {
                 exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
             }
             repeat(2) { rule.mainClock.advanceTimeByFrame() }
-            assertFalse("$before has gone", exists(before))
+            assertFalse("Nothing fades as $page comes", exists("page.leaving"))
             rule.mainClock.autoAdvance = true
             rule.waitForIdle()
         }
@@ -551,6 +591,105 @@ class MainTabsTest {
         waitFor("plan.screen")
         waitForNo("settings.screen")
         assertFalse("They're there once", exists("settings.screen"))
+    }
+
+    /** One of the settings' pages, with [chip] pressed there, which is saved when the page is left. */
+    private fun change(
+        page: String,
+        chip: String,
+    ) {
+        tap("nav.settings")
+        waitFor("settings.$page")
+        tap("settings.$page")
+        waitFor(chip)
+        waitForNo("settings.screen")
+
+        fun look() =
+            rule.onNodeWithTag(chip).fetchSemanticsNode().config.let {
+                it.getOrNull(SemanticsProperties.Selected) to it.getOrNull(SemanticsProperties.ToggleableState)
+            }
+        val before = look()
+        rule.onNodeWithTag(chip).performScrollTo()
+        tap(chip)
+        rule.waitUntil("$chip has turned", 10_000) { look() != before }
+    }
+
+    private fun <Answer> stored(answer: BridgeResult<Answer>): Answer = (answer as BridgeResult.Ok).value
+
+    private fun daysAWeek(): Int =
+        runBlocking {
+            val nothing = ProfileTyping(birthYear = null, height = null, heightUnit = null)
+            val asked = ProfileEditRequest(save = false, original = null, draft = null, nothing)
+            stored(bridge.profileEdit(asked, clock(), "Europe/Oslo")).original.daysPerWeek
+        }
+
+    private fun hasASauna(): Boolean =
+        runBlocking {
+            val asked = GymEditRequest(save = false, original = null, draft = null, tap = null)
+            "sauna" in stored(bridge.gymEdit(asked, clock(), "Europe/Oslo")).original.apparatus
+        }
+
+    /** The page is out of sight then and still on its tab, so it isn't closed: it would be saved only once somebody came back to it. */
+    @Test
+    fun whatsChangedInAboutYouIsSavedByAnotherTab() {
+        window = UPRIGHT
+        host()
+        assertNotEquals(6, daysAWeek())
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    /** Today's pages stay under another tab's, and another tab's are under nobody's: they go another way. */
+    @Test
+    fun soItIsFromAnotherTabThanToday() {
+        window = UPRIGHT
+        host()
+        tap("tab.progress")
+        waitFor("progress.screen")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.today")
+        waitFor("today.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsFromThereToAThird() {
+        window = UPRIGHT
+        host()
+        tap("tab.progress")
+        waitFor("progress.screen")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsByResume() {
+        window = UPRIGHT
+        host(sessionAt = "rest")
+        change("profile", "settings.days6")
+        assertNotEquals("Not before it's left", 6, daysAWeek())
+        tap("session.accessory")
+        waitFor("session.screen")
+        rule.waitUntil("It's six days", 10_000) { daysAWeek() == 6 }
+    }
+
+    @Test
+    fun soItIsInTheGym() {
+        window = UPRIGHT
+        host()
+        val before = hasASauna()
+        change("gym", "gym.recovery.sauna")
+        assertEquals("Not before it's left", before, hasASauna())
+        tap("tab.plan")
+        waitFor("plan.screen")
+        rule.waitUntil("The sauna is as it was tapped", 10_000) { hasASauna() != before }
     }
 
     @Test
