@@ -64,13 +64,16 @@ class RemindersDeviceTest {
             },
         )
 
-    /** Seven in the morning, wherever the device is. */
+    /**
+     * Seven in the morning, wherever the device is, on a day far ahead: Android goes by its own clock and not by the app's, and would give an
+     * alarm for a day that's gone at once, in place of what the test calls.
+     */
     private val seven = at(7)
     private val eight = at(8)
 
     private fun at(hour: Int) =
         LocalDateTime
-            .of(2026, 12, 16, hour, 0)
+            .of(2099, 12, 16, hour, 0)
             .atZone(ZoneId.systemDefault())
             .toInstant()
             .toEpochMilli()
@@ -92,8 +95,8 @@ class RemindersDeviceTest {
 
     private val morning =
         MacroDoseReminder(
-            id = "dose-2026-12-16-morning",
-            day = "2026-12-16",
+            id = "dose-2099-12-16-morning",
+            day = "2099-12-16",
             minutes = 480,
             untilMinutes = 750,
             title = "Morning supplements",
