@@ -34,16 +34,22 @@ import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.macro.catalog.phoneRegion
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroNumbers
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
+import dev.svindland.stadig.macro.shared.MacroStoreChoice
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
+import dev.svindland.stadig.macro.shared.logger
+import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -331,6 +337,38 @@ class PhoneLanguageTest {
         assertEquals("NO", region("nb-NO,en-US"))
         assertEquals("US", region("en-US,nn-NO"))
         assertEquals("English without a country", "NO", region("en,nn-NO"))
+    }
+
+    /** The process can live for days, so the foods are opened for the region at each start of the activity: chips are another food in Britain. */
+    @Test
+    fun aStartInAnotherLanguageHasItsRegionsFoods() {
+        phoneIn("en-US")
+        launch("-skipOnboarding")
+        val app = (context.applicationContext as MacroApplication).model(MacroStoreChoice.InMemory, freshLaunch = false)
+
+        fun chips(): String {
+            val asked = MacroLoggerRequest("chips", day = null, pickedMillis = null, search = true)
+            val answer = runBlocking { app.logger(asked) } as BridgeResult.Ok
+            return checkNotNull(
+                answer.value.groups.firstNotNullOfOrNull { group ->
+                    group.rows.find { it.best }
+                },
+            ).fullName
+        }
+
+        /** Of the activity's own call, which is ahead of this one, or of this one. */
+        fun changed(): Boolean = (runBlocking { app.openCatalogs() } as BridgeResult.Ok).value.changed
+        assertTrue(chips(), "Potato chips" in chips())
+        assertFalse("The app was opened for it", changed())
+        assertEquals(0, app.catalogs.value)
+
+        phoneIn("en-GB")
+        rule.waitUntil(timeoutMillis = 30_000) { app.catalogs.value == 1 }
+        assertTrue(chips(), "french fries" in chips())
+
+        checkNotNull(scenario).recreate()
+        assertFalse(changed())
+        assertEquals("The same start again opens nothing", 1, app.catalogs.value)
     }
 
     private companion object {

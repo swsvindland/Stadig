@@ -50,9 +50,9 @@ data class MacroWordsLeft(
  * A composer's ViewModel: what's typed in one [field], what Swift says it comes to, and logging it.
  *
  * The words are asked about twice for each key: at once, for what's known already, and once more [SEARCH_AFTER_MILLIS] after the last
- * one, which searches. Another key drops the ask before it, also when that's still waiting for the Swift thread, so no answer but the one
- * for the words in the field is shown. It asks only while its page is shown, which is while [state] is collected, and only with
- * something typed or the keyboard up.
+ * one, which searches; when there are other lists to look in than before ([MacroAppModel.catalogs]), at once. Another key drops the ask
+ * before it, also when that's still waiting for the Swift thread, so no answer but the one for the words in the field is shown. It asks
+ * only while its page is shown, which is while [state] is collected, and only with something typed or the keyboard up.
  *
  * One log at a time goes out, be it for the first time or again, and until the field has given up the words of the last, nothing else
  * does: they'd be logged twice. Words typed meanwhile are kept: Swift says what's left ([MacroComposerRequest.submitted]). A log that
@@ -99,18 +99,28 @@ class MacroComposerViewModel(
     private var hasTiles = false
 
     /** What there's an answer for already: a page shown again with nothing new has nothing to ask. */
-    private var answered: Pair<Typed, MacroAppStatus>? = null
+    private var answered: Triple<Typed, MacroAppStatus, Int>? = null
+
+    /** [MacroAppModel.catalogs] as it was when it last asked. */
+    private var searched = model.catalogs.value
 
     init {
         viewModelScope.launch {
-            combine(typed, model.state, mutableState.subscriptionCount.map { it > 0 }) { typed, app, shown ->
-                (app as? MacroAppState.Ready)?.takeIf { shown }?.let { typed to it.status }
+            combine(
+                typed,
+                model.state,
+                model.catalogs,
+                mutableState.subscriptionCount.map { it > 0 },
+            ) { typed, app, catalogs, shown ->
+                (app as? MacroAppState.Ready)?.takeIf { shown }?.let { Triple(typed, it.status, catalogs) }
             }.distinctUntilChanged().collectLatest { newest ->
                 // Shown again later, it would open the logger by itself, on whatever the person has come back for.
                 if (newest == null) mutableState.value.find?.let { found(it, opened = false) }
                 if (newest == null || newest == answered) return@collectLatest
                 answered = null
-                if (follow(newest.first)) answered = newest
+                val atOnce = newest.third != searched
+                searched = newest.third
+                if (follow(newest.first, atOnce)) answered = newest
             }
         }
     }
@@ -127,8 +137,11 @@ class MacroComposerViewModel(
     /** The day the field logs to; null is today, whichever day that is by now. */
     fun show(day: String?) = typed.update { it.copy(day = day) }
 
-    /** Whether there's an answer to it now. */
-    private suspend fun follow(typed: Typed): Boolean {
+    /** Whether there's an answer to it now. [atOnce] is without the beat before the search: there are other lists to find it in. */
+    private suspend fun follow(
+        typed: Typed,
+        atOnce: Boolean,
+    ): Boolean {
         if (typed.logged != null && typed.text == typed.logged.submitted) {
             // Nothing was typed on, and there's nothing to ask.
             leave(typed.text, typed.logged.keeping)
@@ -139,7 +152,7 @@ class MacroComposerViewModel(
             mutableState.update { it.copy(screen = null, problem = null, tiles = emptyList(), goesWith = null) }
             return true
         }
-        val first = ask(typed, search = false) ?: return false
+        val first = ask(typed, search = atOnce) ?: return false
         if (!first.searching) return true
         delay(SEARCH_AFTER_MILLIS)
         return ask(typed, search = true) != null

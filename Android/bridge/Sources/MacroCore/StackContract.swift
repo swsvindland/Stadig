@@ -40,17 +40,56 @@ struct MacroSchedule: Codable, Equatable {
     var days: String?
 }
 
+// MARK: - Finding one
+
+/// What's typed to find a bottle by, of its name or its brand.
+struct MacroSupplementSearch: Codable, Equatable {
+    var text: String
+}
+
+struct MacroSupplementMatches: Codable, Equatable {
+    /// Whether the label database was there to look in. Without it, and when it couldn't be read just now, only the person's own are here, and
+    /// "no labels match" would be saying too much.
+    var isHere: Bool
+    /// The person's own first, and then the database's, 30 at most.
+    var matches: [MacroSupplementMatch]
+}
+
+struct MacroSupplementMatch: Codable, Equatable {
+    /// Of one of the person's: its id, to open. Nil for a label that isn't in the stack.
+    var stack: String?
+    /// Of a label that isn't: "dsld:12345", to open the editor on. Nil for one of the person's.
+    var label: String?
+    var name: String
+    var brand: String?
+    var serving: MacroServing
+    /// Two at most: caffeine before all, and then what gives the most of a day's need.
+    var highlights: [MacroNutrientAmount]
+}
+
 // MARK: - The editor
 
 /// The editor as it opens, or what's to be said of what has been typed in it by now, with an `edit` done to it.
 struct MacroSupplementEditorRequest: Codable, Equatable {
     /// The supplement to open. Nil for a new one, and with a `draft`, which has its own.
     var id: String?
+    /// What's known of a new one as it opens. Nil for a blank one, and with an `id` or a `draft`.
+    var start: MacroSupplementStart?
     /// Nil as it opens.
     var draft: MacroSupplementDraft?
     var edit: MacroSupplementEdit?
     /// The phone's decimal mark, as it is now. The editor opens with it, and a draft with another has its numbers written anew.
     var mark: String
+}
+
+/// What a new supplement opens with: a label of the database's, or else what the person has typed in looking for one.
+struct MacroSupplementStart: Codable, Equatable {
+    /// "dsld:12345". Of one that's in the stack already, that one opens. Nothing else goes with it.
+    var label: String?
+    /// The bottle's, which nothing knew: it's kept with what's typed in, and known the next time.
+    var barcode: String?
+    /// What was searched for.
+    var name: String?
 }
 
 /// A supplement as it's being typed. It's the page's own: Swift keeps nothing of it, and an answer has what the page sent, but for what an

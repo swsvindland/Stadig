@@ -2,6 +2,12 @@
   "add" : {
     "mark" : "."
   },
+  "label" : {
+    "mark" : ".",
+    "start" : {
+      "label" : "dsld:12345"
+    }
+  },
   "more" : {
     "draft" : {
       "brand" : "Own",
@@ -231,6 +237,13 @@
       "serving" : "2.5",
       "showsAll" : false,
       "unit" : "wafer"
+    }
+  },
+  "typed" : {
+    "mark" : ".",
+    "start" : {
+      "barcode" : "2000000008882",
+      "name" : "Fish oil"
     }
   }
 }

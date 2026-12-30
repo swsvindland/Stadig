@@ -25,6 +25,13 @@ interface MacroStackBridge {
         zoneId: String,
     ): BridgeResult<MacroSupplementEditorScreen>
 
+    /** The person's bottles and the label database's that have what's typed. */
+    suspend fun supplementMatches(
+        search: MacroSupplementSearch,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementMatches>
+
     /** Saves a supplement, one however often it's sent. A new one turns supplements on. */
     suspend fun saveSupplement(
         save: MacroSupplementSave,
@@ -85,6 +92,16 @@ internal class RealMacroStackBridge(
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
             bridgeJson<MacroSupplementEditorScreen>(app.use { it.supplementEditorJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun supplementMatches(
+        search: MacroSupplementSearch,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementMatches> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(search)
+            bridgeJson<MacroSupplementMatches>(app.use { it.supplementMatchesJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun saveSupplement(

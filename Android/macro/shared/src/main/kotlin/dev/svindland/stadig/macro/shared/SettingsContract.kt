@@ -50,6 +50,8 @@ data class MacroFoodData(
     val sources: List<MacroFoodSource>,
     /** Whether packaged foods are among them. */
     val packagedFoods: Boolean,
+    /** The database of supplements' labels, when it's here. */
+    val labels: MacroLabelSource?,
 )
 
 /** A food list, in its own words. */
@@ -62,6 +64,17 @@ data class MacroFoodSource(
     /** Its whole notice. */
     val attribution: String,
     /** The addresses in the notice, to open. */
+    val links: List<MacroLink>,
+)
+
+/** The label database, in its own words, as a food list is. */
+@Serializable
+data class MacroLabelSource(
+    val name: String,
+    /** How many labels it has. */
+    val labels: Int,
+    val license: String,
+    val attribution: String,
     val links: List<MacroLink>,
 )
 

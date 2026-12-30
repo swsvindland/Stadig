@@ -573,6 +573,7 @@ extension MacroCoreSuites {
             try check(editor, against: "macro-supplement-editor.json")
             try check(MacroSupplementEditorScreen(), against: "macro-supplement-editor-gone.json")
             try check(MacroSupplementRequests.contractEach, against: "macro-supplement-requests.json")
+            try check(MacroSupplementLabelContract.contractEach, against: "macro-supplement-labels.json")
             // One of each note, and of each kind of days but rest days, which are said as training days are.
             let open = try #require(editor.editor)
             #expect(Set(open.lineNotes.map(\.kind)) == Set(MacroLineNoteKind.allCases.map(\.rawValue)))
@@ -1763,7 +1764,10 @@ extension MacroFoodData {
                     MacroLink(title: "Licence", url: "https://example.org/licence"),
                 ]),
         ],
-        packagedFoods: true)
+        packagedFoods: true,
+        labels: MacroLabelSource(
+            name: "NIH Dietary Supplement Label Database", labels: 127_659, license: "Public domain", attribution: "Labels of supplements.",
+            links: [MacroLink(title: "Labels", url: "https://example.org/labels")]))
 }
 
 extension SourcesView {

@@ -158,6 +158,37 @@ class MacroComposerViewModelTest {
             assertEquals("eggs" to false, asked.last(), "there was nothing to search for")
         }
 
+    /** Return logs the best match of the lists there are by then, so the page has theirs before anything else, and nothing in between. */
+    @Test
+    fun otherListsAreSearchedAtOnce() =
+        runTest {
+            fake.composerOf = { screen(it.text, searching = !it.search) }
+            val model = model()
+            val viewModel = composer(model)
+            val seen = show(viewModel)
+            viewModel.type("egg")
+            advanceTimeBy(91)
+            var before = asked.size
+
+            suspend fun open(changed: Boolean): List<Pair<String, Boolean>> {
+                before = asked.size
+                fake.catalogAnswers += BridgeResult.Ok(MacroCatalogsOpened(foods = true, supplements = false, changed))
+                val _ = model.openCatalogs()
+                return asked.drop(before)
+            }
+            assertEquals(emptyList(), open(changed = false), "the same lists")
+            assertEquals(listOf("egg" to true), open(changed = true))
+            advanceTimeBy(1_000)
+            assertEquals(before + 1, asked.size)
+            viewModel.type("eggs")
+            assertEquals("eggs" to false, asked.last(), "A key has its beat again")
+            advanceTimeBy(91)
+            seen.cancel()
+            assertEquals(emptyList(), open(changed = true), "Nobody sees it")
+            val _ = show(viewModel)
+            assertEquals(listOf("eggs" to true), asked.drop(before))
+        }
+
     /** Neither the beat nor a call still waiting for its turn, as one does behind a search: that never reaches Swift. */
     @Test
     fun aNewKeyDropsTheSearchBefore() =

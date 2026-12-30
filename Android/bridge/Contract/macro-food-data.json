@@ -1,4 +1,16 @@
 {
+  "labels" : {
+    "attribution" : "Labels of supplements.",
+    "labels" : 127659,
+    "license" : "Public domain",
+    "links" : [
+      {
+        "title" : "Labels",
+        "url" : "https:\/\/example.org\/labels"
+      }
+    ],
+    "name" : "NIH Dietary Supplement Label Database"
+  },
   "packagedFoods" : true,
   "sources" : [
     {

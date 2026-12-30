@@ -43,6 +43,8 @@ struct MacroFoodData: Codable, Equatable {
     var sources: [MacroFoodSource]
     /// Whether packaged foods are among them.
     var packagedFoods: Bool
+    /// The database of supplements' labels, when it's here.
+    var labels: MacroLabelSource?
 }
 
 /// A food list, in its own words.
@@ -54,6 +56,16 @@ struct MacroFoodSource: Codable, Equatable {
     /// Its whole notice.
     var attribution: String
     /// The addresses in the notice, to open.
+    var links: [MacroLink]
+}
+
+/// The label database, in its own words, as a food list is.
+struct MacroLabelSource: Codable, Equatable {
+    var name: String
+    /// How many labels it has.
+    var labels: Int
+    var license: String
+    var attribution: String
     var links: [MacroLink]
 }
 

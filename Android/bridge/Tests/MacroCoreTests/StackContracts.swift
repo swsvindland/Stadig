@@ -65,6 +65,8 @@ extension MacroSupplementEditorScreen {
 struct MacroSupplementRequests: Codable, Equatable {
     var open: MacroSupplementEditorRequest
     var add: MacroSupplementEditorRequest
+    var label: MacroSupplementEditorRequest
+    var typed: MacroSupplementEditorRequest
     var more: MacroSupplementEditorRequest
     var save: MacroSupplementSave
     var pause: MacroSupplementPause
@@ -72,11 +74,37 @@ struct MacroSupplementRequests: Codable, Equatable {
 
     static let contractEach = MacroSupplementRequests(
         open: MacroSupplementEditorRequest(id: contractID(1).uuidString, mark: ","), add: MacroSupplementEditorRequest(mark: "."),
+        label: MacroSupplementEditorRequest(start: MacroSupplementStart(label: "dsld:12345"), mark: "."),
+        typed: MacroSupplementEditorRequest(start: MacroSupplementStart(barcode: "2000000008882", name: "Fish oil"), mark: "."),
         more: MacroSupplementEditorRequest(
             draft: .contractTyped, edit: MacroSupplementEdit(kind: "more", id: contractID(42).uuidString), mark: "."),
         save: MacroSupplementSave(action: contractAction, draft: .contractTyped),
         pause: MacroSupplementPause(action: contractAction, id: contractID(2).uuidString, paused: true),
         remove: MacroSupplementRemove(action: contractAction, id: contractID(3).uuidString))
+}
+
+/// A search for a bottle and what it finds, one of theirs and one of the database's, and nothing while that isn't here:
+/// `macro-supplement-labels.json`, and Kotlin's fixture too.
+struct MacroSupplementLabelContract: Codable, Equatable {
+    var search: MacroSupplementSearch
+    var found: MacroSupplementMatches
+    var notHere: MacroSupplementMatches
+
+    static let contractEach = MacroSupplementLabelContract(
+        search: MacroSupplementSearch(text: "energy"),
+        found: MacroSupplementMatches(
+            isHere: true,
+            matches: [
+                MacroSupplementMatch(
+                    stack: contractID(1).uuidString, name: "Energy bites", serving: MacroServing(1, of: "capsule"),
+                    highlights: [
+                        MacroNutrientAmount(amount: MacroQuantity(value: 100, unit: "mg"), name: "caffeine"),
+                        MacroNutrientAmount(amount: MacroQuantity(value: 1.1, unit: "g"), name: "omega-3"),
+                    ]),
+                MacroSupplementMatch(
+                    label: "dsld:12345", name: "Energy shot", brand: "Made Up Labs", serving: MacroServing(2, of: "capsule"), highlights: []),
+            ]),
+        notHere: MacroSupplementMatches(isHere: false, matches: []))
 }
 
 extension MacroCaffeineScreen {

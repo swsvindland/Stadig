@@ -373,7 +373,7 @@ class MacroContractTest {
     @Test
     fun theFoodDataMatches() {
         assertMatches("macro-food-data.json", SettingsFixtures.FOOD_DATA)
-        assertMatches("macro-food-data-none.json", MacroFoodData(sources = emptyList(), packagedFoods = false))
+        assertMatches("macro-food-data-none.json", MacroFoodData(emptyList(), packagedFoods = false, labels = null))
     }
 
     @Test
@@ -425,6 +425,7 @@ class MacroContractTest {
         assertMatches("macro-supplement-editor.json", StackFixtures.EDITOR)
         assertMatches("macro-supplement-editor-gone.json", MacroSupplementEditorScreen(editor = null))
         assertMatches("macro-supplement-requests.json", StackFixtures.REQUESTS)
+        assertMatches("macro-supplement-labels.json", StackFixtures.LABELS)
     }
 
     @Test
@@ -890,6 +891,7 @@ class MacroContractTest {
                 "macro-supplement-editor.json" to typeOf<MacroSupplementEditorScreen>(),
                 "macro-supplement-editor-gone.json" to typeOf<MacroSupplementEditorScreen>(),
                 "macro-supplement-requests.json" to typeOf<MacroSupplementRequests>(),
+                "macro-supplement-labels.json" to typeOf<MacroSupplementLabelContract>(),
                 "macro-caffeine.json" to typeOf<MacroCaffeineScreen>(),
                 "macro-caffeine-running.json" to typeOf<MacroCaffeineScreen>(),
                 "macro-tracking.json" to typeOf<MacroTracking>(),

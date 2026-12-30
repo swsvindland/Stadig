@@ -43,11 +43,43 @@ data class MacroSchedule(
     val days: String?,
 )
 
+/** What's typed to find a bottle by, of its name or its brand. */
+@Serializable
+data class MacroSupplementSearch(
+    val text: String,
+)
+
+@Serializable
+data class MacroSupplementMatches(
+    /**
+     * Whether the label database was there to look in. Without it, and when it couldn't be read just now, only the person's own are here, and
+     * "no labels match" would be saying too much.
+     */
+    val isHere: Boolean,
+    /** The person's own first, and then the database's, 30 at most. */
+    val matches: List<MacroSupplementMatch>,
+)
+
+@Serializable
+data class MacroSupplementMatch(
+    /** Of one of the person's: its id, to open. Null for a label that isn't in the stack. */
+    val stack: String?,
+    /** Of a label that isn't: "dsld:12345", to open the editor on. Null for one of the person's. */
+    val label: String?,
+    val name: String,
+    val brand: String?,
+    val serving: MacroServing,
+    /** Two at most: caffeine before all, and then what gives the most of a day's need. */
+    val highlights: List<MacroNutrientAmount>,
+)
+
 /** The editor as it opens, or what's to be said of what has been typed in it by now, with an [edit] done to it. */
 @Serializable
 data class MacroSupplementEditorRequest(
     /** The supplement to open. Null for a new one, and with a [draft], which has its own. */
     val id: String?,
+    /** What's known of a new one as it opens. Null for a blank one, and with an [id] or a [draft]. */
+    val start: MacroSupplementStart?,
     /** Null as it opens. */
     val draft: MacroSupplementDraft?,
     val edit: MacroSupplementEdit?,
@@ -56,6 +88,17 @@ data class MacroSupplementEditorRequest(
      * phone's language was changed, has its numbers written anew in the answer.
      */
     val mark: String,
+)
+
+/** What a new supplement opens with: a label of the database's, or else what the person has typed in looking for one. */
+@Serializable
+data class MacroSupplementStart(
+    /** "dsld:12345", from a [MacroSupplementMatch] or a [MacroScannedSupplement]. Of one in the stack, that one opens. Nothing goes with it. */
+    val label: String?,
+    /** The bottle's, which nothing knew: it's kept with what's typed in, and known the next time. */
+    val barcode: String?,
+    /** What was searched for. */
+    val name: String?,
 )
 
 /**

@@ -1,0 +1,52 @@
+{
+  "found" : {
+    "isHere" : true,
+    "matches" : [
+      {
+        "highlights" : [
+          {
+            "amount" : {
+              "unit" : "mg",
+              "value" : 100
+            },
+            "name" : "caffeine"
+          },
+          {
+            "amount" : {
+              "unit" : "g",
+              "value" : 1.1
+            },
+            "name" : "omega-3"
+          }
+        ],
+        "name" : "Energy bites",
+        "serving" : {
+          "count" : 1,
+          "unit" : "capsule"
+        },
+        "stack" : "00000000-0000-0000-0000-000000000001"
+      },
+      {
+        "brand" : "Made Up Labs",
+        "highlights" : [
+
+        ],
+        "label" : "dsld:12345",
+        "name" : "Energy shot",
+        "serving" : {
+          "count" : 2,
+          "unit" : "capsules"
+        }
+      }
+    ]
+  },
+  "notHere" : {
+    "isHere" : false,
+    "matches" : [
+
+    ]
+  },
+  "search" : {
+    "text" : "energy"
+  }
+}

@@ -97,6 +97,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The process may be from days ago, and the phone's languages others by now, or the catalogs in another place.
+        lifecycleScope.launch { val _ = model.openCatalogs() }
+    }
+
     override fun onResume() {
         super.onResume()
         // A night in the background moves today on, and a flight the zone, whose broadcast only reaches a running process. The

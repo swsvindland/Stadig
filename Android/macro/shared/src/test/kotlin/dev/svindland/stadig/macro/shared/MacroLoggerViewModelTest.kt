@@ -103,6 +103,37 @@ class MacroLoggerViewModelTest {
             )
         }
 
+    /** Return logs the best match of the lists there are by then, so the page has theirs before anything else, and nothing in between. */
+    @Test
+    fun otherListsAreSearchedAtOnce() =
+        runTest {
+            fake.loggerOf = { LoggerFixtures.TYPED.copy(text = it.text, searching = !it.search) }
+            val model = model()
+            val viewModel = logger(model)
+            val seen = show(viewModel)
+            viewModel.open(words = "ban")
+            advanceTimeBy(91)
+            var before = asked.size
+
+            suspend fun open(changed: Boolean): List<Pair<String, Boolean>> {
+                before = asked.size
+                fake.catalogAnswers += BridgeResult.Ok(MacroCatalogsOpened(foods = true, supplements = false, changed))
+                val _ = model.openCatalogs()
+                return asked.drop(before).map { it.text to it.search }
+            }
+            assertEquals(emptyList(), open(changed = false), "the same lists")
+            assertEquals(listOf("ban" to true), open(changed = true))
+            advanceTimeBy(1_000)
+            assertEquals(before + 1, asked.size)
+            viewModel.type("bana")
+            assertEquals(false, asked.last().search, "A key has its beat again")
+            advanceTimeBy(91)
+            seen.cancel()
+            assertEquals(emptyList(), open(changed = true), "Nobody sees it")
+            val _ = show(viewModel)
+            assertEquals(listOf("bana" to true), asked.drop(before).map { it.text to it.search })
+        }
+
     /** What's there can still be logged. */
     @Test
     fun anAskThatFailsKeepsTheRows() =

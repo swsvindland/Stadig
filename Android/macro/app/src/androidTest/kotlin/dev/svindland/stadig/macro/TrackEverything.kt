@@ -18,7 +18,7 @@ suspend fun MacroStackBridge.trackEverything(
         val on = MacroTrackingChange(UUID.randomUUID().toString(), kind, on = true, value = null, goal = null)
         check(changeTracking(on, nowMillis, zoneId).answer().kind == MacroReceipts.SAVED)
     }
-    val new = MacroSupplementEditorRequest(id = null, draft = null, edit = null, mark = ".")
+    val new = MacroSupplementEditorRequest(id = null, start = null, draft = null, edit = null, mark = ".")
     val draft = checkNotNull(supplementEditor(new, nowMillis, zoneId).answer().editor).draft
     val save = MacroSupplementSave(UUID.randomUUID().toString(), draft.copy(name = "Fish oil", unit = "softgel"))
     check(saveSupplement(save, nowMillis, zoneId).answer().status.supplements)

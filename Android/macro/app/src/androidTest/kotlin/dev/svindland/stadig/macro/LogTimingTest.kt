@@ -383,12 +383,13 @@ class LogTimingTest {
         for (run in 0 until RUNS) {
             val at = now + (run + 1) * 60_000L
             val kept = time(STACK) { bridge.supplements(at, OSLO) }
-            val opened = MacroSupplementEditorRequest(kept.active.first().id, draft = null, edit = null, mark = ",")
+            val first = kept.active.first().id
+            val opened = MacroSupplementEditorRequest(first, start = null, draft = null, edit = null, mark = ",")
             val draft =
                 checkNotNull(
                     bridge.supplementEditor(opened, at, OSLO).ok().editor,
                 ).draft.copy(brand = "Own $run")
-            val typed = MacroSupplementEditorRequest(id = null, draft, edit = null, mark = ",")
+            val typed = MacroSupplementEditorRequest(id = null, start = null, draft, edit = null, mark = ",")
             check(checkNotNull(time(EDITOR) { bridge.supplementEditor(typed, at, OSLO) }.editor).canSave)
             val save = MacroSupplementSave(newAction(), draft)
             check(time(SUPPLEMENT) { bridge.saveSupplement(save, at, OSLO) }.kind == MacroReceipts.SAVED)

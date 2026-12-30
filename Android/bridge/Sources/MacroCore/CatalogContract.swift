@@ -6,7 +6,7 @@ import Foundation
 /// Where the packaged foods and the supplements' labels are now, for `MacroApp.openCatalogsJSON`. Android can move them from one launch to
 /// the next, and brings them a while after the app itself.
 struct MacroCatalogsOpen: Codable, Equatable {
-    /// The packaged foods' file, `off.db`. Nil when it isn't here.
+    /// The packaged foods' file, `off.db`. Nil when it isn't here. The first that's opened is the process's only one.
     var foods: String?
     /// The labels', `supplements.db`.
     var supplements: String?

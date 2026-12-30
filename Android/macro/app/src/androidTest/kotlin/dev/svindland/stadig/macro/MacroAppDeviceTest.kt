@@ -405,7 +405,13 @@ class MacroAppDeviceTest {
                     draft: MacroSupplementDraft? = null,
                     edit: MacroSupplementEdit? = null,
                     mark: String = ",",
-                ) = bridge.supplementEditor(MacroSupplementEditorRequest(id, draft, edit, mark), NOW, OSLO).ok().editor
+                ) = bridge
+                    .supplementEditor(
+                        MacroSupplementEditorRequest(id, start = null, draft, edit, mark),
+                        NOW,
+                        OSLO,
+                    ).ok()
+                    .editor
 
                 val typed = editor()!!.draft.copy(name = "Vitamin D", brand = "", unit = "tablet")
                 val lined =

@@ -71,6 +71,9 @@ class MacroLoggerViewModel(
     private val asked = MutableStateFlow(Asked())
     private var openings = 0
 
+    /** [MacroAppModel.catalogs] as it was when it last asked. */
+    private var searched = model.catalogs.value
+
     /** The tap that's out. */
     private var logging = false
     private val lost = MacroLostTaps(model, MacroLoggerAdd::action) { it.copy(action = "", row = null) }
@@ -85,11 +88,21 @@ class MacroLoggerViewModel(
             open(saved[DAY], saved[PICKED], words = "", today = saved[TODAY])
         }
         viewModelScope.launch {
-            combine(asked, model.state, mutableState.subscriptionCount.map { it > 0 }) { asked, app, shown ->
-                (app as? MacroAppState.Ready)?.takeIf { shown && asked.opening != null }?.let { asked to it.status }
+            combine(
+                asked,
+                model.state,
+                model.catalogs,
+                mutableState.subscriptionCount.map { it > 0 },
+            ) { asked, app, catalogs, shown ->
+                (app as? MacroAppState.Ready)
+                    ?.takeIf { shown && asked.opening != null }
+                    ?.let { Triple(asked, it.status, catalogs) }
             }.distinctUntilChanged().collectLatest { newest ->
-                val (asked, status) = newest ?: return@collectLatest
-                if (!turned(asked, status.today)) follow(asked)
+                val (asked, status, catalogs) = newest ?: return@collectLatest
+                if (turned(asked, status.today)) return@collectLatest
+                val atOnce = catalogs != searched
+                searched = catalogs
+                follow(asked, atOnce)
             }
         }
     }
@@ -170,8 +183,12 @@ class MacroLoggerViewModel(
     /** Asks once more, after a [MacroLoggerState.problem]. */
     fun retry() = asked.update { it.copy(again = it.again + 1) }
 
-    private suspend fun follow(asked: Asked) {
-        val first = ask(asked, search = false) ?: return
+    /** What's known already, and what a search finds a beat later. [atOnce] is without the beat: there are other lists to find it in. */
+    private suspend fun follow(
+        asked: Asked,
+        atOnce: Boolean,
+    ) {
+        val first = ask(asked, search = atOnce) ?: return
         if (!first.searching) return
         delay(SEARCH_AFTER_MILLIS)
         ask(asked, search = true)

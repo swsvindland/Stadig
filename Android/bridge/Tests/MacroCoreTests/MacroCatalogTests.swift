@@ -180,6 +180,37 @@ extension MacroCoreSuites {
             #expect(try Hand.names(HandLog.logger(app, "greek yog")).contains("Yogurt, Greek, plain, lowfat"), "USDA's are there still")
         }
 
+        /// An update of the app brings another, and ends the process. In one process a food keeps the numbers that a sheet has shown of it,
+        /// which are the ones Save logs.
+        @Test func anotherFoodsFileWaitsForTheNextProcess() throws {
+            let folder = try Hand.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let app = try Hand.app(in: folder)
+            let (first, labels) = (app.openCatalogs.foods, app.openCatalogs.supplements)
+            let other = try Hand.write([.init(code: Hand.oatBar, name: "Quillon bar", kcal: 210)], in: folder, as: "other.db")
+            var sheet = try AmountSheet(app, food: Hand.id(Hand.oatBar))
+            try sheet.type("2")
+            let shown = sheet.amount.kcal
+            try #require(shown > 0)
+
+            #expect(try Hand.open(app, foods: other, labels: labels) == MacroCatalogsOpened(foods: true, supplements: true, changed: false))
+            #expect(try sheet.save(record: UUID().uuidString).kcal == shown)
+            #expect(try Hand.open(app, foods: other, labels: labels, region: "no").changed, "the first, for another region")
+            #expect(try sheet.save(record: UUID().uuidString).kcal == shown)
+            // Nor by way of none.
+            #expect(try !Hand.open(app).foods && sheet.save(record: UUID().uuidString).kind == "tooLate")
+            #expect(try Hand.open(app, foods: other).foods && sheet.save(record: UUID().uuidString).kcal == shown)
+            _ = try Hand.open(app)
+            try FileManager.default.removeItem(atPath: try #require(first))
+            #expect(try Hand.open(app, foods: other) == MacroCatalogsOpened(foods: false, supplements: false, changed: false))
+
+            let next = try HandLog.app(catalog: HandLog.usda)
+            #expect(try Hand.open(next, foods: other).foods)
+            sheet = try AmountSheet(next, food: Hand.id(Hand.oatBar))
+            try sheet.type("2")
+            #expect(sheet.amount.kcal == shown / 2)
+        }
+
         /// What a page has offered was the food, and is logged as it was though the catalog it's from is another by the tap.
         @Test func whatWasOfferedStaysGood() throws {
             let folder = try Hand.folder()
@@ -243,6 +274,7 @@ extension MacroCoreSuites {
             #expect(try Hand.names(HandLog.logger(app, "quillon")).isEmpty && !HandLog.logger(app).packagedFoods)
             #expect(try Hand.ask(app, Hand.oatBar).missing == ["foods", "supplements"])
             // Moved, and gone from where it's said to be.
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("off.db"))
             let gone = folder.appendingPathComponent("gone/off.db").path
             #expect(try Hand.open(app, foods: gone) == MacroCatalogsOpened(foods: false, supplements: false, changed: false))
         }

@@ -7,11 +7,11 @@ import kotlinx.serialization.Serializable
 
 /**
  * Where the packaged foods and the supplements' labels are now. Android can move them from one launch to the next, and brings them a
- * while after the app itself, so this is asked for at each launch and never kept.
+ * while after the app itself, so this is asked for at each start of the activity and never kept.
  */
 @Serializable
 data class MacroCatalogsOpen(
-    /** The packaged foods' file, `off.db`. Null when it isn't here. */
+    /** The packaged foods' file, `off.db`. Null when it isn't here. The first that's opened is the process's only one. */
     val foods: String?,
     /** The labels', `supplements.db`. */
     val supplements: String?,

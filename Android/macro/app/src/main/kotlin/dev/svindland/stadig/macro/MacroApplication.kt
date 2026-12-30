@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.catalog.phoneRegion
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroCatalogsOpen
 import dev.svindland.stadig.macro.shared.MacroModels
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
 import dev.svindland.stadig.macro.shared.PutAwayPreferences
@@ -48,6 +49,8 @@ class MacroApplication : Application() {
                     } else {
                         PutAwayPreferences(getSharedPreferences("main", MODE_PRIVATE))
                     },
+                // Neither file comes with this version, and USDA's foods are looked for by the region too.
+                bigCatalogs = { MacroCatalogsOpen(foods = null, supplements = null, region = phoneRegion()) },
             )
         }
 

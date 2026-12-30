@@ -137,6 +137,10 @@ class FakeMacroAppBridge : MacroAppBridge {
     val trackingAnswers = ArrayDeque<BridgeResult<MacroTracking>>()
     val supplementsCalls = mutableListOf<CallMoment>()
     val supplementEditorCalls = mutableListOf<Pair<MacroSupplementEditorRequest, CallMoment>>()
+
+    /** The answers of [supplementMatches], in the order they're called, and what was searched for. */
+    val supplementMatchesAnswers = ArrayDeque<BridgeResult<MacroSupplementMatches>>()
+    val supplementMatchesCalls = mutableListOf<Pair<MacroSupplementSearch, CallMoment>>()
     val caffeineCalls = mutableListOf<Pair<MacroCaffeineRequest, CallMoment>>()
     val trackingCalls = mutableListOf<CallMoment>()
 
@@ -662,6 +666,15 @@ class FakeMacroAppBridge : MacroAppBridge {
     ): BridgeResult<MacroSupplementEditorScreen> {
         supplementEditorCalls += request to CallMoment(nowMillis, zoneId)
         return checkNotNull(supplementEditorAnswers.removeFirstOrNull()) { "No editor queued" }
+    }
+
+    override suspend fun supplementMatches(
+        search: MacroSupplementSearch,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementMatches> {
+        supplementMatchesCalls += search to CallMoment(nowMillis, zoneId)
+        return checkNotNull(supplementMatchesAnswers.removeFirstOrNull()) { "No search queued" }
     }
 
     override suspend fun saveSupplement(

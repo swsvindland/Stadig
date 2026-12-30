@@ -26,7 +26,10 @@ extension MacroApp {
 
     /// The food lists' names, sizes and licences, as `BridgeJSON` of a `MacroFoodData`. They're the catalog's own, so there's no moment to it.
     public func foodDataJSON() -> String {
-        BridgeJSON.string(MacroFoodData(sources: catalog.sources.map(MacroFoodSource.init), packagedFoods: catalog.hasPackagedFoods))
+        BridgeJSON.string(
+            MacroFoodData(
+                sources: catalog.sources.map(MacroFoodSource.init), packagedFoods: catalog.hasPackagedFoods,
+                labels: supplementCatalog.map(MacroLabelSource.init)))
     }
 
     /// Changes the settings on the store's own copy of them, whoever asks: the Settings page, a plan that starts, a check-in put away. More
@@ -76,6 +79,19 @@ extension MacroFoodSource {
     init(_ catalog: CatalogInfo) {
         self.init(
             name: catalog.name, foods: catalog.foods, license: catalog.license, attribution: catalog.attribution,
-            links: catalog.links.map { MacroLink(title: $0.title, url: $0.url.absoluteString) })
+            links: catalog.links.map(MacroLink.init))
     }
+}
+
+extension MacroLabelSource {
+    /// Its file says neither its name nor its licence apart, so they're as the iPhone's Settings has them.
+    init(_ catalog: SupplementCatalog) {
+        self.init(
+            name: "NIH Dietary Supplement Label Database", labels: catalog.count, license: "Public domain", attribution: catalog.attribution,
+            links: catalog.links.map(MacroLink.init))
+    }
+}
+
+extension MacroLink {
+    init(_ link: CatalogLink) { self.init(title: link.title, url: link.url.absoluteString) }
 }

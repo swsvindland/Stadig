@@ -227,17 +227,53 @@ object StackFixtures {
                 ),
         )
 
+    private val BLANK = MacroSupplementEditorRequest(id = null, start = null, draft = null, edit = null, mark = ".")
+
+    /** A search for a bottle, and what it finds or doesn't (`macro-supplement-labels.json`). */
+    val LABELS =
+        MacroSupplementLabelContract(
+            search = MacroSupplementSearch("energy"),
+            found =
+                MacroSupplementMatches(
+                    isHere = true,
+                    matches =
+                        listOf(
+                            MacroSupplementMatch(
+                                stack = TrackerFixtures.id(1),
+                                label = null,
+                                name = "Energy bites",
+                                brand = null,
+                                serving = MacroServing(1.0, "capsule"),
+                                highlights =
+                                    listOf(
+                                        MacroNutrientAmount(MacroQuantity(100.0, "mg"), "caffeine"),
+                                        MacroNutrientAmount(MacroQuantity(1.1, "g"), "omega-3"),
+                                    ),
+                            ),
+                            MacroSupplementMatch(
+                                stack = null,
+                                label = "dsld:12345",
+                                name = "Energy shot",
+                                brand = "Made Up Labs",
+                                serving = MacroServing(2.0, "capsules"),
+                                highlights = emptyList(),
+                            ),
+                        ),
+                ),
+            notHere = MacroSupplementMatches(isHere = false, matches = emptyList()),
+        )
+
     /** What the stack's pages ask for (`macro-supplement-requests.json`). */
     val REQUESTS =
         MacroSupplementRequests(
-            open = MacroSupplementEditorRequest(id = TrackerFixtures.id(1), draft = null, edit = null, mark = ","),
-            add = MacroSupplementEditorRequest(id = null, draft = null, edit = null, mark = "."),
+            open = BLANK.copy(id = TrackerFixtures.id(1), mark = ","),
+            add = BLANK,
+            label = BLANK.copy(start = MacroSupplementStart(label = "dsld:12345", barcode = null, name = null)),
+            typed = BLANK.copy(start = MacroSupplementStart(label = null, "2000000008882", "Fish oil")),
             more =
-                MacroSupplementEditorRequest(
-                    id = null,
+                BLANK.copy(
                     draft = DRAFT,
                     edit = MacroSupplementEdit(kind = "more", id = TrackerFixtures.id(42)),
-                    mark = ".",
                 ),
             save =
                 MacroSupplementSave(
@@ -359,10 +395,20 @@ object StackFixtures {
 data class MacroSupplementRequests(
     val open: MacroSupplementEditorRequest,
     val add: MacroSupplementEditorRequest,
+    val label: MacroSupplementEditorRequest,
+    val typed: MacroSupplementEditorRequest,
     val more: MacroSupplementEditorRequest,
     val save: MacroSupplementSave,
     val pause: MacroSupplementPause,
     val remove: MacroSupplementRemove,
+)
+
+/** `macro-supplement-labels.json`. */
+@Serializable
+data class MacroSupplementLabelContract(
+    val search: MacroSupplementSearch,
+    val found: MacroSupplementMatches,
+    val notHere: MacroSupplementMatches,
 )
 
 /** `macro-tracking-requests.json`. */

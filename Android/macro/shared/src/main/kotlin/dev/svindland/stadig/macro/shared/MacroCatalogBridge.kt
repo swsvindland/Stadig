@@ -11,7 +11,8 @@ import dev.svindland.stadig.swift.swiftCall
 interface MacroCatalogBridge {
     /**
      * Opens the packaged foods and the supplements' labels where they are now, and lets go of one that isn't given any more. One that can't
-     * be opened is left out, and the app works without it. The same again changes nothing.
+     * be opened is left out, and the app works without it. The same again changes nothing. The app opens
+     * them by [MacroAppModel.openCatalogs], which has the pages that search ask again.
      */
     suspend fun openCatalogs(request: MacroCatalogsOpen): BridgeResult<MacroCatalogsOpened>
 

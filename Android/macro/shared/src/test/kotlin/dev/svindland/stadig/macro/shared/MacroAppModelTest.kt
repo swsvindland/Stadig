@@ -125,6 +125,53 @@ class MacroAppModelTest {
             assertEquals("2026-12-14", model.today)
         }
 
+    /** By the count of it the pages that search ask again, so it moves for other lists and for nothing else. */
+    @Test
+    fun otherListsAreCounted() =
+        runTest {
+            answerTheDay()
+            val model = model()
+            val nothing = MacroCatalogsOpened(foods = false, supplements = false, changed = false)
+            for ((answer, count) in listOf(
+                BridgeResult.Ok(nothing) to 0,
+                BridgeResult.Ok(nothing.copy(foods = true, changed = true)) to 1,
+                BridgeResult.Failed(BridgeProblem.Storage) to 1,
+                BridgeResult.Ok(nothing.copy(foods = true)) to 1,
+                BridgeResult.Ok(nothing.copy(changed = true)) to 2,
+            )) {
+                fake.catalogAnswers += answer
+                val given = async { model.openCatalogs() }
+                advanceUntilIdle()
+                assertEquals(answer, given.await())
+                assertEquals(count, model.catalogs.value, "after $answer")
+            }
+        }
+
+    /** A process can live for days: the phone may have another language by the next start, and the files another place. */
+    @Test
+    fun whereTheCatalogsAreIsAskedAtEachOpening() =
+        runTest {
+            answerTheDay()
+            var now = MacroCatalogsOpen(foods = null, supplements = null, region = "NO")
+            val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+            val model = MacroAppModel(fake, { base }, zone, { checkZone() }, scope, bigCatalogs = { now })
+            val opened = MacroCatalogsOpened(foods = false, supplements = false, changed = true)
+            repeat(2) { fake.catalogAnswers += BridgeResult.Ok(opened) }
+            launch { val _ = model.openCatalogs() }
+            advanceUntilIdle()
+            val turn = CompletableDeferred<Unit>()
+            checkZone = { turn.await() }
+            launch { val _ = model.openCatalogs() }
+            advanceUntilIdle()
+            // Until the call goes, and not only until it's asked for.
+            val later = MacroCatalogsOpen("/packs/2/off.db", "/packs/2/supplements.db", region = "GB")
+            now = later
+            turn.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(MacroCatalogsOpen(null, null, region = "NO"), later), fake.catalogCalls)
+            assertEquals(2, model.catalogs.value)
+        }
+
     /** The zone can change between the first read taking it and the model starting to follow it. */
     @Test
     fun aZoneThatChangedDuringTheFirstReadIsNotMissed() =

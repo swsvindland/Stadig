@@ -88,20 +88,23 @@ extension MacroApp {
 
     // MARK: - The editor
 
+    /// The editor on one that's in the stack.
+    func editor(on stored: Supplement, mark: Character, _ moment: Moment) throws(MacroCoreError) -> MacroSupplementEditor {
+        let draft = MacroSupplementDraft(SupplementDraft(stored), isNew: false, mark: mark)
+        return MacroSupplementEditor(draft, try ReadSupplement(draft, over: stored, today: moment.today, now: moment.now))
+    }
+
     private func editor(_ request: MacroSupplementEditorRequest, _ moment: Moment) throws(MacroCoreError) -> MacroSupplementEditor? {
         func read(_ draft: MacroSupplementDraft, _ stored: Supplement?) throws(MacroCoreError) -> ReadSupplement {
             try ReadSupplement(draft, over: stored, today: moment.today, now: moment.now)
         }
         let mark = try Self.decimalMark(request.mark)
-        switch (request.id, request.draft, request.edit) {
-        case (nil, nil, nil):
-            let draft = MacroSupplementDraft(.new(id: UUID(), now: moment.now), isNew: true, mark: mark)
-            return MacroSupplementEditor(draft, try read(draft, nil))
-        case (let id?, nil, nil):
+        switch (request.id, request.start, request.draft, request.edit) {
+        case (nil, let start, nil, nil): return try newSupplement(start, mark: mark, moment)
+        case (let id?, nil, nil, nil):
             guard let stored = try get(Supplement.self, id: try Self.recordID(id)) else { return nil }
-            let draft = MacroSupplementDraft(SupplementDraft(stored), isNew: false, mark: mark)
-            return MacroSupplementEditor(draft, try read(draft, stored))
-        case (nil, var draft?, let edit):
+            return try editor(on: stored, mark: mark, moment)
+        case (nil, nil, var draft?, let edit):
             let stored = try get(Supplement.self, id: try Self.recordID(draft.id))
             guard stored != nil || draft.isNew else { return nil }
             try draft.write(with: mark)

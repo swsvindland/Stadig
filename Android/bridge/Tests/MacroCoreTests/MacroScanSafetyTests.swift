@@ -145,7 +145,7 @@ extension MacroCoreSuites {
         /// S9: nor for a list that couldn't be read just now.
         @Test func aReadThatFailedIsntUnknown() throws {
             try folder { folder in
-                let app = try HandLog.app(catalog: HandLog.usda)
+                var app = try HandLog.app(catalog: HandLog.usda)
                 let good = try (foods: Hand.write(in: folder), labels: Hand.write(Hand.labels, in: folder))
                 let foods = try Hand.write(in: folder, as: "foods-broken.db", then: "ALTER TABLE foods RENAME COLUMN popularity TO gone;")
                 let labels = try Hand.write(
@@ -156,6 +156,8 @@ extension MacroCoreSuites {
                     #expect(try Hand.ask(app, Hand.unknown) == MacroBarcodeAnswer(.notHereYet, Hand.unknown, missing: [.foods]))
                 }
                 #expect(try Hand.ask(app, Hand.unknown, "supplement").meaning == "unknown", "the food list isn't asked about a bottle")
+                // One process has one file of foods.
+                app = try HandLog.app(catalog: HandLog.usda)
                 _ = try Hand.open(app, foods: good.foods, labels: labels)
                 try #require(app.supplementCatalog != nil)
                 #expect(try Hand.ask(app, Hand.unknown) == MacroBarcodeAnswer(.notHereYet, Hand.unknown, missing: [.supplements]))
@@ -187,13 +189,12 @@ extension MacroCoreSuites {
                 #expect(try HandScan(app: app).hold([], [Hand.unknown]).missing == ["foods", "supplements"])
                 #expect(try HandScan(app: app, kind: "supplement").hold([], [Hand.unknown]).missing == ["supplements"])
                 let foods = try Hand.write(in: folder, as: "broken.db", then: "ALTER TABLE foods RENAME COLUMN popularity TO gone;")
-                _ = try Hand.open(app, foods: foods, labels: Hand.write(Hand.labels, in: folder))
+                _ = try Hand.open(app, foods: foods, labels: Hand.write(Hand.labels, in: folder, as: "first.db"))
                 let scan = HandScan(app: app)
                 #expect(try scan.hold([], [Hand.unknown]).missing == ["foods"], "it's here, and couldn't be read")
                 #expect(try scan.see([], [Hand.unknown]).missing == ["foods"])
-                _ = try Hand.open(app, foods: Hand.write(in: folder), labels: Hand.write(Hand.labels, in: folder, as: "again.db"))
-                let screen = try scan.see([], [Hand.unknown])
-                #expect(screen.missing.isEmpty && screen.newBarcode == Hand.unknown, "now it is new")
+                let next = try HandScan(app: Hand.app(in: folder)).hold([], [Hand.unknown])
+                #expect(next.missing.isEmpty && next.newBarcode == Hand.unknown, "with both to be read it is new")
             }
         }
 
@@ -485,6 +486,15 @@ extension MacroCoreSuites {
             let kept = try #require(try scan.app.get(Supplement.self, id: id))
             #expect(try HandStack.open(scan.app, kept).source == "label")
             #expect(try HandStack.open(scan.app).source == "custom", "one that's typed in is theirs")
+            // One from the database can have another recipe by now, which its editor says for as long.
+            try folder { folder in
+                let app = try Hand.app(in: folder)
+                let start = MacroSupplementEditorRequest(start: MacroSupplementStart(label: "dsld:1"), mark: ".")
+                let listed = try #require(try HandStack.editor(app, start))
+                #expect(try listed.source == "dsld" && HandStack.read(app, listed.draft, "addTime").source == "dsld")
+                try HandStack.save(app, listed.draft)
+                #expect(try HandStack.editor(app, start)?.source == "dsld")
+            }
         }
 
         // MARK: What a card says

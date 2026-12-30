@@ -14,6 +14,10 @@ import dev.svindland.stadig.macro.shared.MacroCatalogNames
 import dev.svindland.stadig.macro.shared.MacroCatalogsOpen
 import dev.svindland.stadig.macro.shared.MacroCatalogsOpened
 import dev.svindland.stadig.macro.shared.MacroPackageKinds
+import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementMatches
+import dev.svindland.stadig.macro.shared.MacroSupplementSearch
+import dev.svindland.stadig.macro.shared.MacroSupplementStart
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
@@ -93,6 +97,10 @@ class CatalogDeviceTest {
             val none = open(foods = gone, supplements = gone)
             val opened = open(foods = null, supplements = labels.path)
             val after = listOf(ask("2 000000-007779"), ask("2000000008882"), ask("2000000007778"))
+            val start = MacroSupplementStart(label = "dsld:4", barcode = null, name = null)
+            val request = MacroSupplementEditorRequest(id = null, start, draft = null, edit = null, mark = ".")
+            val editor = bridge.supplementEditor(request, NOW, "Europe/Oslo")
+            val found = bridge.supplementMatches(MacroSupplementSearch("magnesium"), NOW, "Europe/Oslo")
             withContext(SwiftThread.dispatcher) { bridge.close() }
 
             val missing = listOf(MacroCatalogNames.SUPPLEMENTS)
@@ -110,6 +118,10 @@ class CatalogDeviceTest {
                 )
             assertEquals(meanings, answers.map { it.meaning })
             assertEquals("dsld:4" to "Made up magnesium", answers.first().supplement?.let { it.label to it.name })
+            val filled = checkNotNull((editor as BridgeResult.Ok).value.editor)
+            assertEquals("Made up magnesium" to "dsld", filled.draft.name to filled.source)
+            val unread = MacroSupplementMatches(isHere = false, matches = emptyList())
+            assertEquals("This file has no search to read", BridgeResult.Ok(unread), found)
         }
     }
 
@@ -124,7 +136,7 @@ class CatalogDeviceTest {
         }
     }
 
-    /** The labels' file as `Scripts/build-catalogs.py` writes it, with one made-up label. Its search is left out: nothing here asks it. */
+    /** The labels' file as `Scripts/build-catalogs.py` writes it, with one made-up label. Its search is left out: not every Android can write one. */
     private fun writeLabels(file: File) {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             db.disableWriteAheadLogging()

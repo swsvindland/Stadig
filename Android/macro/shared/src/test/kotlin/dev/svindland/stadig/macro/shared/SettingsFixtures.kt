@@ -49,5 +49,13 @@ object SettingsFixtures {
                     ),
                 ),
             packagedFoods = true,
+            labels =
+                MacroLabelSource(
+                    name = "NIH Dietary Supplement Label Database",
+                    labels = 127_659,
+                    license = "Public domain",
+                    attribution = "Labels of supplements.",
+                    links = listOf(MacroLink("Labels", "https://example.org/labels")),
+                ),
         )
 }

@@ -76,6 +76,8 @@ class MacroAppModel(
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val putAwayStore: PutAwayStore = PutAwayStore.NONE,
+    /** Where the big catalogs are and the phone's region, as they are when it's asked: at each [openCatalogs], and never kept. */
+    private val bigCatalogs: suspend () -> MacroCatalogsOpen = { MacroCatalogsOpen(null, null, region = "") },
 ) {
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
     val state: StateFlow<MacroAppState> = current.asStateFlow()
@@ -238,6 +240,27 @@ class MacroAppModel(
     fun endLogVisit() {
         logVisit += 1
     }
+
+    private val otherCatalogs = MutableStateFlow(0)
+
+    /**
+     * How many times the big catalogs have come or gone while the app was open. A page that searches asks again at once when it moves:
+     * Return logs the best match of the lists there are by then, and that's to be the one the page shows.
+     */
+    val catalogs: StateFlow<Int> = otherCatalogs.asStateFlow()
+
+    /**
+     * Opens the big catalogs where they are now and for the region the phone has now, and says so to the pages that search ([catalogs]).
+     * With both as before it opens nothing. It's called each time the activity starts, as the process can live for days, and runs in the
+     * model's own scope.
+     */
+    suspend fun openCatalogs(): BridgeResult<MacroCatalogsOpened> =
+        scope
+            .async {
+                val result = ask { _, _ -> openCatalogs(bigCatalogs()) }
+                if (result is BridgeResult.Ok && result.value.changed && !closed) otherCatalogs.value += 1
+                result
+            }.await()
 
     private val erased = MutableStateFlow(0)
 
