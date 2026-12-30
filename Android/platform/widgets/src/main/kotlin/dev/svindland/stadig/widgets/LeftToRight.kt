@@ -15,8 +15,8 @@ import androidx.glance.text.TextStyle
 import java.util.Locale
 
 // The apps are in English alone, and read from left to right on an Arabic or a Hebrew phone too. A home screen there mirrors a widget, and
-// nothing in it can say not to: each of Glance's layouts follows the phone's language. So what would be turned round is handed over the other
-// way round.
+// nothing in it can say not to: each of Glance's layouts follows the phone's language from Android 13, and before that the home screen it's in,
+// which follows it too. So what would be turned round is handed over the other way round.
 
 /** A mark that's never seen: what stands between two of them is read from left to right, whatever it begins and ends with. */
 private const val MARK = '\u200E'

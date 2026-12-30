@@ -175,6 +175,8 @@ class NextSessionWidgetTest {
             home.createView(context, id, manager.getAppWidgetInfo(id)).also { view ->
                 // A home screen has its own room around a widget, and gives it the whole of what it says.
                 view.setPadding(0, 0, 0, 0)
+                // And goes in the direction of the phone's language, which is all that turns a widget round before Android 13.
+                view.layoutDirection = View.LAYOUT_DIRECTION_LOCALE
                 view.layOut((width * density).toInt(), (height * density).toInt())
             }
         }
