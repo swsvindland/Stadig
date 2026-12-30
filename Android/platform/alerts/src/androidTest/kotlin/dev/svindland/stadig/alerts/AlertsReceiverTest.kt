@@ -11,24 +11,37 @@ import org.junit.runner.RunWith
 /** What an app's own receiver is told of. */
 @RunWith(AndroidJUnit4::class)
 class AlertsReceiverTest {
-    private var told = 0
+    private val told = mutableListOf<String>()
 
-    private val receiver =
-        object : AlertsReceiver() {
-            override fun onRestart(context: Context) {
-                told += 1
-            }
+    /** As Stadig Lift's, which has nothing by the clock. */
+    private open inner class Restarts : AlertsReceiver() {
+        override fun onRestart(context: Context) {
+            told += "restart"
         }
+    }
+
+    private inner class RestartsAndTimes : Restarts() {
+        override fun onNewTime(context: Context) {
+            told += "time"
+        }
+    }
+
+    private val restarts = listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
+    private val times = listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
+    private val others = listOf(Intent.ACTION_DATE_CHANGED, null)
+
+    private fun send(receiver: AlertsReceiver) =
+        (restarts + times + others).forEach { receiver.onReceive(context, Intent(it)) }
 
     @Test
     fun aRestartAndAnUpdateAreToldAndNothingElse() {
-        receiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
-        assertEquals(1, told)
-        receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        assertEquals(2, told)
-        for (other in listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, null)) {
-            receiver.onReceive(context, Intent(other))
-        }
-        assertEquals(2, told)
+        send(Restarts())
+        assertEquals(listOf("restart", "restart"), told)
+    }
+
+    @Test
+    fun aNewClockAndZoneAreToldToOneThatListens() {
+        send(RestartsAndTimes())
+        assertEquals(listOf("restart", "restart", "time", "time"), told)
     }
 }
