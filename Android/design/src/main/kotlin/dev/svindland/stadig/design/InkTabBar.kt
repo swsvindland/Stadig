@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -52,17 +50,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -330,8 +324,8 @@ private fun Bar(
             unselectedIconColor = ink,
             unselectedTextColor = ink,
         )
-    val measurer = rememberTextMeasurer()
-    val fit = remember(tabs, measurer) { FitTogether(tabs.map { it.label }, measurer) }
+    // Bold, as the one shown is, so that none changes size as it's picked. Four on the narrowest phone get to about half again.
+    val fit = rememberFitTogether(tabs.map { it.label }, TextStyle(fontSize = LABEL_SIZE, fontWeight = FontWeight.Bold))
     NavigationBar(
         // A card scrolled down to the bar is its own colour, so a line parts them.
         Modifier.drawWithContent {
@@ -368,41 +362,6 @@ private fun Bar(
 }
 
 private val LABEL_SIZE = 12.sp
-
-/**
- * The size of the bar's words: they grow with the text size until the longest is as wide as its tab, and all stop there, so that they
- * stay whole, on one line and of one size. (Four on the narrowest phone get to about half again.) The words are measured bold, as the
- * one shown is, so none changes size as it's picked. They are measured here, since a text's own `performLayout` lays out that text
- * whichever it's given.
- */
-private class FitTogether(
-    private val words: List<String>,
-    private val measurer: TextMeasurer,
-) : TextAutoSize {
-    override fun TextAutoSizeLayoutScope.getFontSize(
-        constraints: Constraints,
-        text: AnnotatedString,
-    ): TextUnit {
-        val widest = widest(LABEL_SIZE, this)
-        if (widest <= constraints.maxWidth) return LABEL_SIZE
-        var pixels = LABEL_SIZE.toPx() * constraints.maxWidth / widest
-        // Letters are placed on whole pixels, so a word's width isn't quite its size's.
-        while (pixels > 1 && widest(pixels.toSp(), this) > constraints.maxWidth) pixels -= 0.5f
-        return pixels.toSp()
-    }
-
-    private fun widest(
-        size: TextUnit,
-        density: Density,
-    ): Int {
-        val style = TextStyle(fontSize = size, fontWeight = FontWeight.Bold)
-        return words.maxOf { measurer.measure(it, style, maxLines = 1, density = density).size.width }
-    }
-
-    override fun equals(other: Any?) = other is FitTogether && other.words == words && other.measurer == measurer
-
-    override fun hashCode() = 31 * words.hashCode() + measurer.hashCode()
-}
 
 /**
  * Whether the keyboard is all the way up: not on its way there, nor on its way down, which begins with where it's headed.

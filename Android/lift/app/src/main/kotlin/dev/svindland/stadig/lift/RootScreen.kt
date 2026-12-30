@@ -192,7 +192,7 @@ internal fun AppProblem.wordsRes(): Int =
     }
 
 /**
- * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
+ * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's or the steps' over it, with `-tab plan`
  * Plan (and `-planPage`'s page over it, or `-exercise`'s), with `-tab progress` Progress (and Your shape or History) or with `-tab body`
  * Body (and Proportions), with `-openSettings` Settings (and `-settingsPage`'s) over Today, and with `-startSession` the session's page
  * over them all. A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open: the summary
@@ -202,6 +202,7 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
         add(TodayKey)
         if (todayPage == "assessment") add(AssessmentKey)
+        if (todayPage == "steps") add(StepsKey)
         if (opensPlan) {
             add(PlanKey)
             // A day opens from Plan itself, once that has been read and knows which.

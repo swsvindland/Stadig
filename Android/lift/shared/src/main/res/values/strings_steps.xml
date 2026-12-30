@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS's words (Today/TodayView.swift: StepsLine, StepsCard, StepsWaitingCard), with Health Connect's name. Every count is written for the
+         phone's region: "6,500". -->
+    <string name="steps">Steps</string>
+    <!-- Today's row: "3,000 of 6,500". -->
+    <string name="steps_so_far">%1$s of %2$s</string>
+    <string name="steps_aim">Aim %1$s a day</string>
+    <!-- After the count: "3,000 today". -->
+    <string name="steps_today">today</string>
+    <string name="steps_to_go">%1$s to go</string>
+    <string name="steps_reached">Aim reached</string>
+    <string name="steps_on_track">%1$s a day over the last week: on track</string>
+    <string name="steps_short">%1$s a day over the last week, %2$s short</string>
+    <string name="steps_too_few">Too few days with your phone or watch to judge the week yet</string>
+    <string name="steps_heading">Heading for %1$s a day.</string>
+
+    <!-- Why there's no aim yet. -->
+    <string name="steps_wait_week">A daily aim comes once Health Connect has a week of steps from your phone or watch. It starts from your usual count, not a universal 10,000.</string>
+    <string name="steps_wait_connect">Stadig Lift sets a daily step aim from your usual count, read from Health Connect.</string>
+    <string name="steps_wait_not_allowed">Stadig Lift sets a daily step aim from your usual count, read from Health Connect. Steps aren\'t allowed for Stadig Lift there.</string>
+</resources>

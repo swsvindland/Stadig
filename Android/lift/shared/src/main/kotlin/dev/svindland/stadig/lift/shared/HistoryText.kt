@@ -41,7 +41,7 @@ object HistoryText {
         locale: Locale,
     ): String = DayText.written(month.month, patterns.month, locale)
 
-    /** Under a row's title: "17:30 · 62 min · 14 sets · Apple Watch", "18:00 · 60 min · effort 7 · Rock Log". */
+    /** Under a row's title: "17:30 · 62 min · 14 sets · Apple Watch", "18:00 · 60 min · effort 7 · Health Connect (Rock Log)". */
     fun row(
         row: HistoryRowView,
         patterns: HistoryPatterns,
@@ -74,8 +74,14 @@ object HistoryText {
             row.sets?.let { strings.plural(R.plurals.history_sets, it, it) },
             row.effort?.let { strings.get(R.string.history_effort, it) },
             row.device,
-            row.source,
+            row.source?.let { source(it, strings) },
         )
+
+    /** Not every app has a name there: one that has been taken off the phone since hasn't. */
+    private fun source(
+        app: String,
+        strings: Strings,
+    ): String = if (app.isBlank()) strings.get(R.string.health) else strings.get(R.string.history_from_health, app)
 
     /** Over a session's title: "History · Thu 12 Nov". */
     fun eyebrow(

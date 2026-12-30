@@ -222,6 +222,8 @@ data class MeasurementScreen(
     val weightUnit: String,
     /** The last day there is to pick: today. */
     val latestDay: String,
+    /** Whether Health Connect gives the app a weight, or would. */
+    val weightFromHealth: Boolean,
     /** There's something in it. */
     val canSave: Boolean,
     /** The status after a save: the sheet closes. */

@@ -962,6 +962,23 @@ extension LiftCoreSuites {
             }
         }
 
+        /// The tape's sheet says where a weight comes from, by whether Health Connect may give one.
+        @Test func theTapeKnowsWhereAWeightComesFrom() throws {
+            let phone = try Self.setUp()
+            func comes() throws -> Bool { try MeasurementTests.open(phone.app).weightFromHealth }
+            #expect(try !comes(), "nobody knows yet")
+            try phone.ask(granted: [])
+            #expect(try !comes())
+            try phone.ask(granted: [.sleep, .weight])
+            #expect(try comes(), "before there is one")
+            #expect(try MeasurementTests.typed(phone.app, "80", "weightKg", MeasurementTests.open(phone.app).draft).weightFromHealth)
+            try phone.ask(granted: Kind.allCases.filter { $0 != .weight })
+            #expect(try !comes())
+            try phone.ask()
+            try phone.ask("disconnect")
+            #expect(try !comes())
+        }
+
         /// And here it's all there.
         @Test func liftsOwnScreensHaveIt() throws {
             let phone = try Self.setUp()

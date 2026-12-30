@@ -16,7 +16,9 @@
     <string name="history_empty">Nothing yet</string>
     <string name="history_empty_detail">Sessions and outside activities show here.</string>
 
-    <!-- A row: "17:30 · 62 min · 14 sets · Apple Watch", "18:00 · 60 min · effort 7 · Rock Log". -->
+    <!-- Where an activity came from, at the end of its row: the app that recorded it, where Health Connect knows its name. -->
+    <string name="history_from_health">Health Connect (%1$s)</string>
+    <!-- A row: "17:30 · 62 min · 14 sets · Apple Watch", "18:00 · 60 min · effort 7 · Health Connect (Rock Log)". -->
     <string name="history_minutes">%1$d min</string>
     <plurals name="history_sets">
         <item quantity="one">%1$d set</item>

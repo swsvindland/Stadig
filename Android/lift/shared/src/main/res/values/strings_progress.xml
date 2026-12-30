@@ -90,6 +90,12 @@
     <!-- Endurance's page. A test's result with its change since the one before: "24:10 (+4%)". -->
     <string name="endurance_title">Endurance</string>
     <string name="endurance_score_spoken">Score %1$d</string>
+    <string name="endurance_vo2_max">VO₂ max</string>
+    <!-- In its place while there's none. -->
+    <string name="endurance_from_watch">From your watch</string>
+    <string name="endurance_resting">Resting HR</string>
+    <string name="endurance_bpm">%1$d bpm</string>
+    <string name="endurance_none">—</string>
     <string name="endurance_cardio">Cardio a week</string>
     <string name="endurance_minutes">%1$d min</string>
     <string name="endurance_recovery">Between-set recovery</string>

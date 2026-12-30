@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,18 +36,24 @@ import dev.svindland.stadig.design.OpensMark
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.nameAndHint
+import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
+import dev.svindland.stadig.lift.settings.Shut
 import dev.svindland.stadig.lift.shared.ActionView
 import dev.svindland.stadig.lift.shared.AssessmentView
 import dev.svindland.stadig.lift.shared.DeclaredView
 import dev.svindland.stadig.lift.shared.LoggedView
 import dev.svindland.stadig.lift.shared.QuestView
+import dev.svindland.stadig.lift.shared.StepsText
+import dev.svindland.stadig.lift.shared.StepsView
 import dev.svindland.stadig.lift.shared.TodayReplanView
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.lift.shared.TodayText
+import dev.svindland.stadig.lift.shared.isReached
+import dev.svindland.stadig.lift.shared.share
 import dev.svindland.stadig.lift.shared.R as SharedR
 
 /** A row of the card, and what it's about, so that a row that goes doesn't leave its press on the next. */
@@ -57,8 +64,9 @@ private class NextRow(
 
 /**
  * The few things worth doing next, as rows in one card: the assessment ([onAssessment] opens its page), the next steps ([onAction] does
- * one), that the plan is out of step ([onReplan] rebuilds it), the gym's sauna question ([onRooms]), what's later today, and outside the
- * gym the classes declared for today ([onLog] logs one) and what's logged. Nothing to show is no card.
+ * one), that the plan is out of step ([onReplan] rebuilds it), the gym's sauna question ([onRooms]), what's later today, the steps or why
+ * there's no aim for them ([steps]), and outside the gym the classes declared for today ([onLog] logs one) and what's logged. Nothing to
+ * show is no card.
  */
 @Composable
 internal fun NextRows(
@@ -67,6 +75,7 @@ internal fun NextRows(
     onAction: (ActionView) -> Unit,
     onReplan: () -> Unit,
     onRooms: (List<String>) -> Unit,
+    steps: OnSteps,
     onLog: (DeclaredView) -> Unit,
 ) {
     val rows =
@@ -78,6 +87,8 @@ internal fun NextRows(
             screen.replan?.let { add(NextRow("replan") { ReplanRow(it, onReplan) }) }
             screen.recovery?.let { add(NextRow("recovery") { RecoveryQuestionRow(it, onRooms) }) }
             for (quest in screen.quests) add(NextRow("quest ${quest.id}") { QuestRow(quest) })
+            screen.steps?.let { add(NextRow("steps") { StepsRow(it, steps.onOpen) }) }
+            screen.stepsWaiting?.let { add(NextRow("steps waiting") { StepsWaitingRow(it, steps) }) }
             for (declared in screen.declared) {
                 add(NextRow("declared ${declared.recurringID}") { DeclaredRow(declared) { onLog(declared) } })
             }
@@ -181,6 +192,63 @@ private fun QuestRow(quest: QuestView) {
         TodayText.questMinutes(quest, strings)?.let { RowCaption(it, Ink.text2.resolve()) }
     }
 }
+
+/** The day's steps against its aim, over how far along they are. */
+@Composable
+private fun StepsRow(
+    steps: StepsView,
+    onOpen: () -> Unit,
+) {
+    CardRow(Modifier.testTag("today.steps").clickable(role = Role.Button, onClick = onOpen)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                RowTitle(stringResource(SharedR.string.steps))
+                RowCaption(StepsText.soFar(steps, strings(), numberLocale()))
+            }
+            // The count over it says how far along.
+            val ink = if (steps.isReached) Ink.good else Ink.text2
+            ThinRuler(steps.share, ink.resolve(), Modifier.clearAndSetSemantics {})
+        }
+        OpensMark()
+    }
+}
+
+/** Why there's no aim for the steps, and the way to one where there's something to do about it. */
+@Composable
+private fun StepsWaitingRow(
+    why: String,
+    steps: OnSteps,
+) {
+    val strings = strings()
+    CardRow(Modifier.testTag("today.stepsWaiting")) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RowWords(
+                stringResource(SharedR.string.steps),
+                StepsText.waiting(why, strings),
+                Modifier.semantics(mergeDescendants = true) {},
+                captionInk = Ink.text2.resolve(),
+            )
+            StepsText.way(why, strings)?.let {
+                InkSmallButton(it, "today.stepsWay", if (why == "connect") steps.onConnect else steps.onChoose)
+                if (steps.isShut) Shut(stringResource(SharedR.string.health_no_page), "today.stepsShut")
+            }
+        }
+    }
+}
+
+/** What there is to do with Today's steps: open their page, and, while there's no aim, connect Health Connect or choose what's shared there. */
+@Immutable
+class OnSteps(
+    val onOpen: () -> Unit,
+    val onConnect: () -> Unit,
+    val onChoose: () -> Unit,
+    /** The phone had nothing for the last of the two. */
+    val isShut: Boolean,
+)
 
 /** A class the person said they go to today: Log until it's logged, and then the dot. */
 @Composable

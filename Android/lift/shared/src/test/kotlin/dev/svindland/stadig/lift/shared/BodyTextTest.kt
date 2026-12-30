@@ -148,7 +148,7 @@ class BodyTextTest {
         assertEquals("on target", BodyText.caption(ratio.copy(caption = "onTarget", target = null), strings))
         assertEquals("1.18", BodyText.ratio(ratio.value, uk))
         assertEquals(
-            listOf("from Health", "entered", "tape estimate, a soft signal"),
+            listOf("from Health Connect", "entered", "tape estimate, a soft signal"),
             listOf("health", "entered", "tape").map { BodyText.source(BodyFatView(22.5, it), strings) },
         )
         val ffmi = checkNotNull(proportions.ffmi)

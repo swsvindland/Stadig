@@ -1841,7 +1841,8 @@ extension MeasurementScreen {
             MeasurementFieldView(field: "neckCm", value: nil, refused: false), MeasurementFieldView(field: "waistCm", value: 85.6, refused: true),
             MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
         ],
-        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
+        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", weightFromHealth: true, canSave: true,
+        done: .contractOnboarded)
 }
 
 extension SettingsScreen {

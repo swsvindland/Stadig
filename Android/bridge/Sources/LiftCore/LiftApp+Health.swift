@@ -186,6 +186,14 @@ extension LiftApp {
         }
     }
 
+    /// Whether the kind comes from Health Connect as things stand.
+    func readsFromHealth(_ kind: HealthKind) -> Bool {
+        switch health.standing?.state {
+        case .connected, .savingOff: health.allowed.contains(kind)
+        case nil, .unavailable, .missing, .disconnected, .notAsked, .refused: false
+        }
+    }
+
     /// What a screen shows by Health Connect.
     private struct HealthShown {
         var values: HealthValues
