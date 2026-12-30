@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,10 +40,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -72,7 +79,7 @@ import kotlin.math.abs
  * A finger on a page that moves: `pageScroll` and `PageList`. The app moves it for a third of a second to have a row far down in sight, and
  * whoever taps meanwhile means what's under their finger. Frame by frame, since it was lost in some of them and not in others.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalTestApi::class)
 class PageScrollTest {
     /** How long motion takes: 0 is what "Remove animations" makes it. */
     private class Motion : MotionDurationScale {
@@ -575,6 +582,131 @@ class PageScrollTest {
     }
 
     /**
+     * A field that's cut at the foot of a page at rest, with its caret in sight, is tapped twice. The second touch stops the page before the
+     * field is whole, and nothing asks for it again: it has the focus already. The keyboard comes up from so many frames after that.
+     */
+    @Test
+    fun aFieldTappedTwiceEndsOverItsKeyboard() {
+        page()
+        val row = HEIGHT / ROW
+        onTap = {
+            if (taps[it] == 1) {
+                fields[it].requestFocus()
+                scope.launch { places[it].bringIntoView(Rect(0f, 4f, 1f, 16f)) }
+            }
+        }
+        val behind = mutableListOf<String>()
+        for (second in 1..12) {
+            for (start in listOf(0, 12)) {
+                taps.fill(0)
+                rule.runOnUiThread { height = HEIGHT }
+                rule.runOnIdle { focus.clearFocus() }
+                rule.runOnIdle { scope.launch { (state as ScrollState).scrollTo(CUT) } }
+                rule.waitForIdle()
+                rule.letADoubleTapPass()
+                rule.mainClock.autoAdvance = false
+                val at = Offset(100f, HEIGHT - CUT / 2f)
+                rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+                frames(3)
+                rule.onNodeWithTag(PAGE).performTouchInput { up() }
+                frames(second)
+                rule.onNodeWithTag(PAGE).performTouchInput { down(at) }
+                frames(3)
+                rule.onNodeWithTag(PAGE).performTouchInput { up() }
+                keyboardAsOnAPhone(List(start) { 0 } + SLOW_KEYBOARD + List(40) { 0 })
+                rule.mainClock.autoAdvance = true
+                rule.waitForIdle()
+                assertEquals("Tapped twice", 2, taps[row])
+                rule.onNodeWithTag("row.$row").assertIsFocused()
+                if (!isInSight(row)) behind += "second $second, $start"
+            }
+        }
+        assertEquals("Behind the keyboard, so many frames after each lift", emptyList<String>(), behind)
+    }
+
+    /**
+     * What's under 48 dp is tapped a little beside where it's drawn, too. The page has moved by a few dp between the two, as where a line over
+     * it has gone, and the second is beside it.
+     */
+    @Test
+    fun bothTapsCountBesideWhatsSmall() {
+        var tapped = 0
+        rule.setContent {
+            val scroll = rememberScrollState().also { state = it }
+            MacroTheme {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(HEIGHT.dp)
+                        .testTag(PAGE)
+                        .pageScroll(scroll),
+                ) {
+                    Spacer(Modifier.height(100.dp))
+                    Box(
+                        Modifier.size(100.dp, 32.dp).clickable {
+                            tapped++
+                            state.dispatchRawDelta(6f)
+                        },
+                    )
+                    Spacer(Modifier.height((2 * HEIGHT).dp))
+                }
+            }
+        }
+        rule.waitForIdle()
+        tapTwice(Offset(50f, 130f))
+        assertEquals(2, tapped)
+    }
+
+    /** A mouse's press alone puts the caret in a field that has text, so its release is no use to take. The first click has the page move. */
+    @Test
+    fun aMousesSecondClickIsInNoOtherField() {
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            val scroll = rememberScrollState().also { state = it }
+            MacroTheme {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(HEIGHT.dp)
+                        .testTag(PAGE)
+                        .pageScroll(scroll),
+                ) {
+                    repeat(ROWS) { index ->
+                        val place = Modifier.fillMaxWidth().height(ROW.dp).testTag("row.$index")
+                        when (index) {
+                            FIELD -> Box(place.clickable { scope.launch { far.bringIntoView() } })
+                            else -> BasicTextField("$index", {}, place.bringIntoViewRequester(places[index]))
+                        }
+                    }
+                }
+            }
+        }
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        val at = Offset(4f, top(FIELD) + ROW / 2)
+        rule.onNodeWithTag(PAGE).performMouseInput {
+            moveTo(at)
+            press()
+        }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performMouseInput { release() }
+        frames(5)
+        val row = (0 until ROWS).single { at.y >= top(it) && at.y < top(it) + ROW }
+        assertNotEquals("Another row is there", FIELD, row)
+        rule.onNodeWithTag(PAGE).performMouseInput { press() }
+        frames(3)
+        rule.onNodeWithTag(PAGE).performMouseInput { release() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("row.$row").assertIsNotFocused()
+        // By itself a click there does put the caret in it.
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("row.$row").performScrollTo().performMouseInput { click(Offset(4f, ROW / 2f)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("row.$row").assertIsFocused()
+    }
+
+    /**
      * What's under a field can be asked for with it, and the keyboard is half way up when a double tap's time is over. The page follows the
      * field from then on, and nothing else: it goes on only once it's known how much room there is, and both fit in that.
      */
@@ -983,6 +1115,9 @@ class PageScrollTest {
         const val ROW = 48
         const val HEIGHT = 480
         const val DOCK = 120
+
+        /** What a page is scrolled by to have the row at its foot cut, with this much of it in sight. */
+        const val CUT = 20
 
         /** The last that's whole in sight, and one a long way down. */
         const val FIELD = 9

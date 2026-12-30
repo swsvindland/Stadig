@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -338,7 +339,11 @@ private class HoldsStillNode(
                 if (pointerEvent.changes.none { it.pressed }) {
                     leaves(touch)
                 } else {
-                    if (touch.changedToDown() && isASecondTapElsewhere(touch)) second = touch.id
+                    if (touch.changedToDown() && isASecondTapElsewhere(touch)) {
+                        second = touch.id
+                        // A mouse's press alone puts the caret in a field.
+                        if (touch.type == PointerType.Mouse) touch.consume()
+                    }
                     Fingers.comesDown(this)
                 }
             }
@@ -383,7 +388,7 @@ private class HoldsStillNode(
      * drags is no tap, and goes on.
      *
      * That the page has moved isn't enough. One at its foot is lowered by a line that goes from it, and somebody who taps + twice has it
-     * under the finger both times. Where it can't be told what the first was on, or that has gone since, the second counts.
+     * under the finger both times. Where it can't be told what either is on, or the first's has gone since, the second counts.
      */
     private fun isASecondTapElsewhere(touch: PointerInputChange): Boolean {
         val first = lift ?: return false
@@ -392,7 +397,9 @@ private class HoldsStillNode(
             touch.uptimeMillis - first.touch.uptimeMillis < how.doubleTapTimeoutMillis &&
                 (touch.position - first.touch.position).getDistance() < 2 * how.touchSlop &&
                 byHand.times == first.times && stands() != first.stood
-        if (!isSecond || first.on == null || first.on == whatsAt(touch.position)?.id) return false
+        if (!isSecond || first.on == null) return false
+        val on = whatsAt(touch.position)?.id ?: return false
+        if (on == first.on) return false
         return screen()?.last { it.id == first.on } != null
     }
 
@@ -427,9 +434,22 @@ private class HoldsStillNode(
     fun letGo() {
         // A drag has the page from then on, and there's nothing to wait for.
         if (byHand.times != timesBefore) owed = null
-        val place = owed?.whereItIs()
-        if (place == null || distance(place, room) == 0f) owed = null else goOnLater()
+        if (goesTo().all { it.isInSight() }) owed = null else goOnLater()
     }
+
+    /**
+     * Where the page goes on to, one after the other. A field asks for all of itself and then for its caret, and only the last is kept: with
+     * the caret the field is owed too. And if the keyboard has come meanwhile it's for the field, whatever else was asked for since. What was
+     * asked for last comes last, so that's what is in sight where the two don't both fit.
+     */
+    private fun goesTo(): List<Place> {
+        val place = owed ?: return emptyList()
+        val field = focus.getFocusedRect() ?: return listOf(place)
+        val isTheFields = room.height < roomBefore || place.whereItIs()?.isIn(field) == true
+        return if (isTheFields) listOf({ focus.getFocusedRect() }, place) else listOf(place)
+    }
+
+    private fun Place.isInSight() = whereItIs().let { it == null || distance(it, room) == 0f }
 
     /**
      * Not before a second tap can't come any more: it's one on what the first was on. Nor while the keyboard is on its way up, which has the
@@ -445,14 +465,10 @@ private class HoldsStillNode(
                     val now = withFrameMillis { it }
                 } while (now - from < time || room != before)
                 wait = null
-                val place = owed
+                val places = goesTo()
                 owed = null
                 if (byHand.times != timesBefore) return@launch
-                val field = focus.getFocusedRect()
-                // A field asks for all of itself first and then for its caret, and only the last is kept. And if the keyboard has come
-                // meanwhile it's for the field, whatever else was asked for since.
-                if (field != null && (room.height < roomBefore || place?.whereItIs()?.isIn(field) == true)) bring(field)
-                place?.whereItIs()?.let(::bring)
+                for (place in places) place.whereItIs()?.let(::bring)
             }
     }
 
