@@ -421,7 +421,7 @@ A session on Android is `LiftApp`'s too, so Kotlin holds no number of it. The ru
 
 What isn't about a rest in it is in [`:alerts`](#alarms-and-ongoing-notifications). After each answer, `LiftAppModel` makes the alarm match the screen: it sets one for the rest's end if a rest runs, and cancels it when the screen shows none because the person cut the rest short (`RestAlarm`, `AlarmManagerRestAlarm` in `:lift:app`'s `rest/`). The screen asks again just after a rest's end and finds no rest; that is the rest running out, not a cut. If the app is in the background then (`AppForeground`, passed in as `inFront`), the alarm is left to ring and stays armed through every later answer with no rest, mobility's minute re-ask and a re-pull among them (cancelling there lost the notification whenever the app was still alive in the background and the alarm inexact); if the app is in front the person watched the rest end, and the alarm is cancelled, so a stale "Rest's up" can't post mid-set when the screen sleeps. A rest watched out in the bar asks nothing of the session, so leaving the front cancels an alarm whose end has passed too (`LiftAppModel.leavesTheFront`). One set before the app was closed is known by the bar's first answer: it's that rest's if one goes on, and otherwise it's cancelled. Coming to the front takes down a "Rest's up" that's in the shade (`RestAlarmReceiver.takeBack`). An inexact alarm left after a background run-out can come late (P69). Finish and discard cancel before Swift's call and set the alarm again if the call fails. It's two alarms for one time (`RestAlarmClock`, an `OnTimeAlarm`): a listener's, exact without anybody's leave while the [session's service](#the-running-sessions-notification) keeps the process, and a broadcast to `RestAlarmReceiver` (not exported) for when the process is gone, exact if the person allows it and else as late as Android likes. The countdown on screen is Swift's `endsAtMillis` minus now, right either way. Both come to one function, `restEnded`: it posts "Rest's up" with "Next: <exercise>" only when the alarm's session id and end match the one record it left in `rest_alarm` preferences, and no activity is resumed (`AppForeground`); then it takes back the other alarm and moves the session's notification on. A stale or late one posts nothing and leaves the running rest's record alone. The channel is `rest`.
 
-Permissions: `POST_NOTIFICATIONS` is asked once, at the first Start on API 33 and later (never under `-uiTesting`), and a no changes nothing else. `SCHEDULE_EXACT_ALARM` is declared and `USE_EXACT_ALARM` isn't (Play keeps that one for alarm and calendar apps), and the app doesn't send the person to the alarms setting. On Android 14 and later the exact-alarm permission starts off, so once Android has ended the process "Rest's up" can come well over a minute late. The device tests allow no exact alarms, so that they hold the listener's to the second. To try the other, `appops set <package> SCHEDULE_EXACT_ALARM allow` gives the permission; taking it back stops the app.
+Permissions: `POST_NOTIFICATIONS` is asked once, at the first Start on API 33 and later (never under `-uiTesting`), and a no changes nothing else. `SCHEDULE_EXACT_ALARM` is declared and `USE_EXACT_ALARM` isn't (Play keeps that one for alarm and calendar apps), and the app doesn't send the person to the alarms setting. On Android 14 and later the exact-alarm permission starts off, so once Android has ended the process "Rest's up" comes late: 34 to 40 seconds in five rests at the gate, 67 in one before, and it can be more. The device tests allow no exact alarms, so that they hold the listener's to the second. To try the other, `appops set <package> SCHEDULE_EXACT_ALARM allow` gives the permission; taking it back stops the app. So does somebody who turns "Alarms & reminders" off for the app in Android's settings: the process, the service, the session's notification, the rest's alarm and the one for a session that's left all go at once, and that rest ends without a word. The session is kept, and the app puts the notification and the alarms back when it's opened.
 
 ### The running session's notification
 
@@ -826,6 +826,49 @@ What sharing with Stadig Macro may cost, and what it does:
 
 Memory (`dumpsys meminfo`, the release build, the sample lifter): 54 MB on Today just opened, and 62 MB after a walk through the pages, of which Java 10, native 16 and code 24.
 
+### Without the window
+
+What Android starts Stadig Lift for when nobody has it open, taken on 2026-12-30 at `52310eb2` with the release build on the phone emulator (API 37, a Mac with ten cores). The process had been ended before each. The goals are the plan's own (M3a), and only "no Swift" was a condition.
+
+| What starts it | Goal | Measured | Load |
+|---|---|---|---|
+| A rest's end (`RestAlarmReceiver`), to "Rest's up" | 250 ms, no Swift | 190 ms (94 to 404) after the process began in ten, and 217 ms (104 to 464) after the rest's end, with exact alarms allowed; no Swift | 14 to 59 |
+| An update of the app (`LiftAlertsReceiver`), to the session's notification | the same | 0.8, 1.1 and 1.9 s after the process began; no Swift | 45 to 54 |
+| Another time zone (`NextSessionRefreshReceiver`), to the widget's new face | 500 ms, 80 MB, and gone afterwards | 568 ms (471 to 637) after the process began in six; no Swift | 19 to 20 |
+| The shortcut, to a session that runs | no more than the icon and Start | 1.4, 2.0, 2.6 and 4.0 s | 19 to 34 |
+| The widget's tap, to the same | the same | 1.4, 1.8, 2.5 and 2.5 s | 18 to 59 |
+| The icon, to Today's first frame | | 0.9 to 1.2 s in four, and Start pressed there has the session's notification up 0.1 to 0.25 s later | 18 to 37 |
+
+- **The update is over its goal** and is the one that can't be had quiet: Android has just put the app down anew and runs it uncompiled, with its own work on the package going on beside it. Nobody waits for it.
+- **The widget is just over at that load.** At a load of 50 to 60 it took 1.5 to 2 s: a quarter for the process, half for WorkManager with its database, a quarter for Glance's drawing. All of it is the libraries'.
+- **The shortcut and the widget are over too,** if the icon's first frame and Start are only added up (1.0 to 1.4 s). Their first frame comes as soon, 0.8 to 1.4 s after the tap, and the session half a second to a second after it, once the store is read and analysed. With the icon that goes on while somebody looks for Start, and isn't counted. One of the four shortcuts had its first frame only after 3.1 s; why isn't known.
+- **Memory.** An alarm's process has 15 MB of its own (PSS) and a widget's 19. Resident they're 129 and 141 MB, since every app's process on this Android counts some 110 MB there that it shares with the others, so the plan's 80 MB can't be met by any. Swift's library isn't in them: Android's log names it only when a page opens in the same process later, half a minute to three minutes on, and of libraries they have 0.5 MB in memory against 2.0. Android keeps the process afterwards, cached, as it does any; Glance's work in it ends after 45 seconds.
+- **WorkManager's part of a start of the app is nothing.** It's set up when the widget is first drawn, or its job runs.
+- **What's left waiting.** With no session and no widget: no alarm, no service, and one job of Glance's with ten years to go (`SessionWorker`), which is there so that WorkManager needn't switch its receivers off and on, since each switch would have Android ask every widget for a drawing. A widget adds one alarm, for a minute past midnight, that doesn't wake the phone. A session adds its service, its notification and the two alarms for a session that's left, and a rest two more. After Finish and after Discard those are gone.
+- **Swift's part of an answer.** `recompute`, which scores everything anew after a change and at each start, takes some 40 ms for two years of training (400 sessions, Swift compiled as a release's, a load of 11 to 15: 26 to 77 in 17 of 18, and 288 once). 13 of them are the second analysis, the one without Health Connect's values, which is what Stadig Macro may read. It's made for anybody whose records have a weight or a workout that was read, those in an iPhone's backup included. For the sample lifter's 12 sessions it's 13 to 15 ms, with 1 to 3 for the second.
+
+### What the libraries bring
+
+The release build's merged manifest, read by name on 2026-12-30. Nothing here is Stadig's own, and none of it is open to another app but as it says.
+
+| From | What | |
+|---|---|---|
+| WorkManager 2.12 | `WAKE_LOCK` | Kept: a drawing goes on when the screen goes off |
+| | `ACCESS_NETWORK_STATE` | Taken out: nothing waits for a network |
+| | `WorkManagerInitializer` | Taken out, so that an alarm's process doesn't open its database |
+| | `SystemJobService` | Kept, for Android's own scheduler alone (`BIND_JOB_SERVICE`): it finishes a drawing whose process was ended |
+| | `SystemForegroundService`, `RescheduleReceiver` | Kept. The first is never started, the second is off |
+| | `ForceStopRunnable$BroadcastReceiver`, `DiagnosticsReceiver` | Kept. The second is for adb (`DUMP`) |
+| Glance 1.2 | `GlanceRemoteViewsService` | Kept, for the home screen alone (`BIND_REMOTEVIEWS`) |
+| | Two trampoline activities, `ActionCallbackBroadcastReceiver`, `UnmanagedSessionReceiver` | Kept, not exported. The widget's own tap is an activity's and goes through none of them |
+| | `MyPackageReplacedReceiver` | Kept: draws the widgets again after an update |
+| core-remoteviews 1.1 | `RemoteViewsCompatService` | Kept, for the home screen alone |
+| core 1.18 | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | The app's own, for receivers it registers |
+| Health Connect's client 1.1 | `HealthDataSdkService` | Kept. It's exported without a permission, as Health Connect's app on Android 12 and 13 binds it; it hands out nothing of Stadig's |
+| Room 2.7, profileinstaller | `MultiInstanceInvalidationService`, `ProfileInstallReceiver` | Kept. Not exported, and for adb |
+
+`apkanalyzer manifest print`, or `Android/lift/app/build/outputs/logs/manifest-merger-release-report.txt` for where each came from, says it again after a library's update.
+
 ## Portability notes
 
 What didn't compile or didn't work on Android in the shared packages, and what replaced it or will. One line each.
@@ -839,5 +882,6 @@ What didn't compile or didn't work on Android in the shared packages, and what r
 
 ## Known gaps
 
+- **A failure in Swift is logged with its words,** and four of those have an exercise's id in them, one each in `LiftApp+Session.swift`, `LiftApp+Sheets.swift`, `LiftApp+Gym.swift` and `PlanAnswers.swift`. `GuideDrawings` names a drawing that's missing. They refuse what no page sends. Nothing else in the log names an exercise or a weight: a session of 80 minutes left none.
 - **Wear OS 3 watches can't install it.** `minSdk` is 31 (Android 12): the Swift is built for API 31, the floor swift-java's generated code is reported to need, and Wear OS 3 is API 30. Wear OS 4 (API 33) and later can, which is every Pixel Watch (the first one's last update left it on Wear OS 5.1) and Samsung's from the Galaxy Watch4 on (Wear OS 5 since late 2024). Fossil's Gen 6 and Skagen's Falster Gen 6 stayed on Wear OS 3.5; Michael Kors's Gen 6 and Mobvoi's TicWatches before the Pro 5 are unconfirmed. The foundation report names its sources (news reports, checked 2026-12-11).
 - **Siri and Shortcuts have no counterpart.** Android's route for voice into apps is limited and in flux, and Gemini Nano won't run in the background, so "log this description" from a voice assistant can't carry over. The widgets, launcher shortcuts and Quick Settings tiles will cover the quick ways in.
