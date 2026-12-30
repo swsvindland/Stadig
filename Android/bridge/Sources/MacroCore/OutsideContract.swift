@@ -15,16 +15,21 @@ struct MacroOutside: Codable, Equatable {
 
 // MARK: - Reminders
 
-/// The reminders still to come. One whose time has come isn't here any more, given or not: a phone that's late with it goes by what it was
-/// told before.
+/// The reminders. One whose time has come isn't among those to come any more, given or not: a phone that's late with it knows by what it was
+/// told before, and gives it only if it's still true.
 struct MacroReminders: Codable, Equatable {
-    /// Today's and the next two days', soonest first. Empty while they're off.
+    /// Those still to come, today's and the next two days', soonest first. Empty while they're off.
     var doses: [MacroDoseReminder]
-    /// The running fast's, soonest first. Empty while they're off.
+    /// The running fast's still to come, soonest first. Empty while they're off.
     var fast: [MacroFastReminder]
-    /// The ids of yesterday's and today's dose reminders that have something open still. One that's in the shade and isn't here is taken
-    /// down, and one that's late and isn't here isn't given.
-    var open: [String]
+    /// Yesterday's and today's that have something open still, come or not, with what's open now. One that's in the shade and isn't here is
+    /// taken down. One that's late is given as it is here, never naming a dose that's been marked, and not at all when it isn't here.
+    var open: [MacroDoseReminder]
+    /// Whether they're on. `doses` can't say it, being empty as well with nothing to come, and `open` is as full while they're off: one
+    /// that's late isn't given any more once they've been turned off.
+    var saysDoses: Bool
+    /// The same of the fast's.
+    var saysFast: Bool
 }
 
 struct MacroDoseReminder: Codable, Equatable {
@@ -56,8 +61,8 @@ struct MacroReminderDose: Codable, Equatable {
 struct MacroFastReminder: Codable, Equatable {
     /// As on iOS, with its time in it.
     var id: String
-    /// The fast, and which of its hours it is, whatever time that comes to: "phase-12", "goal-16". It's said once by these two together, as
-    /// the id is another once the fast's start or its goal has moved.
+    /// The fast, and which of its hours it is: "phase-12", "goal-16". It's by these two together that a phone knows it's been said, as the id
+    /// is another once the fast's start has moved. One that's here is still to come, so it's said again if it was said at an earlier start.
     var fast: String
     var hour: String
     var atMillis: Int64

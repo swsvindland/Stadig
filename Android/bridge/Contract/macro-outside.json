@@ -112,10 +112,66 @@
       }
     ],
     "open" : [
-      "dose-2026-12-14-morning",
-      "dose-2026-12-14-midday",
-      "dose-2026-12-14-evening"
-    ]
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000B",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 2,
+              "unit" : "softgels"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000001"
+          }
+        ],
+        "id" : "dose-2026-12-14-morning",
+        "minutes" : 480,
+        "time" : "morning",
+        "title" : "Morning supplements",
+        "untilMinutes" : 750
+      },
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-000000000015",
+            "name" : "Vitamin D 2.5",
+            "serving" : {
+              "count" : 0.5,
+              "unit" : "tablet"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000002"
+          }
+        ],
+        "id" : "dose-2026-12-14-midday",
+        "minutes" : 750,
+        "time" : "midday",
+        "title" : "Midday supplements",
+        "untilMinutes" : 900
+      },
+      {
+        "day" : "2026-12-14",
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000C",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 1,
+              "unit" : "softgel"
+            },
+            "supplement" : "00000000-0000-0000-0000-000000000001"
+          }
+        ],
+        "id" : "dose-2026-12-14-evening",
+        "minutes" : 1140,
+        "time" : "evening",
+        "title" : "Evening supplements",
+        "untilMinutes" : 1350
+      }
+    ],
+    "saysDoses" : true,
+    "saysFast" : true
   },
   "revision" : 3,
   "widgets" : {

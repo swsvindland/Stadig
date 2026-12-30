@@ -15,18 +15,22 @@ data class MacroOutside(
     val widgets: MacroWidgetReadings,
 )
 
-/** The reminders still to come. One whose time has come isn't here any more, given or not. */
+/** The reminders. One whose time has come isn't among those to come any more, given or not. */
 @Serializable
 data class MacroReminders(
-    /** Today's and the next two days', soonest first. Empty while they're off. */
+    /** Those still to come, today's and the next two days', soonest first. Empty while they're off. */
     val doses: List<MacroDoseReminder>,
-    /** The running fast's, soonest first. Empty while they're off. */
+    /** The running fast's still to come, soonest first. Empty while they're off. */
     val fast: List<MacroFastReminder>,
     /**
-     * The ids of yesterday's and today's dose reminders that have something open still. One that's in the shade and isn't here is taken
-     * down, and one that's late and isn't here isn't given.
+     * Yesterday's and today's that have something open still, come or not, with what's open now. One that's in the shade and isn't here is
+     * taken down. One that's late is given as it is here, never naming a dose that's been marked, and not at all when it isn't here.
      */
-    val open: List<String>,
+    val open: List<MacroDoseReminder>,
+    /** Whether they're on, which neither [doses] nor [open] says: one that's late isn't given once they've been turned off. */
+    val saysDoses: Boolean,
+    /** The same of the fast's. */
+    val saysFast: Boolean,
 )
 
 @Serializable
@@ -61,8 +65,9 @@ data class MacroFastReminder(
     /** It has its time in it. */
     val id: String,
     /**
-     * The fast, and which of its hours it is, whatever time that comes to: "phase-12", "goal-16". It's said once by these two together, as
-     * the [id] is another once the fast's start or its goal has moved.
+     * The fast, and which of its hours it is: "phase-12", "goal-16". It's by these two together that it's known to have been said, as the
+     * [id] is another once the fast's start has moved. One that's here is still to come, so it's said again if it was said at an earlier
+     * start.
      */
     val fast: String,
     val hour: String,
