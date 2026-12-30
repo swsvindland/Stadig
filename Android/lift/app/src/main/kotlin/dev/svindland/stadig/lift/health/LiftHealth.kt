@@ -62,6 +62,8 @@ class LiftHealth(
     private inner class Core : HealthCore {
         override suspend fun opened() = model.opened()
 
+        override suspend fun started() = model.started()
+
         override suspend fun look(request: String): BridgeResult<String> =
             when (val answer = model.health(request)) {
                 is BridgeResult.Ok -> BridgeResult.Ok(answer.value.json)

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -161,6 +162,30 @@ class SharedReadingTest {
             assertEquals(1, link.asked)
             comesToFront()
             assertEquals(2, link.asked)
+        }
+
+    /** By the same screen and the same two seconds, with a Stadig Macro on the phone or not, and with nobody set up. */
+    @Test
+    fun soDoesTheFirstRoundWithHealthConnect() =
+        runTest(dispatcher) {
+            for (onboarded in listOf(true, false)) {
+                opened(onboarded, there = false, reads = onboarded, drawn = false)
+                val round = launch { model.started() }
+                advanceTimeBy(1_999)
+                assertTrue(round.isActive, "Set up: $onboarded")
+                model.firstScreenIsDrawn()
+                runCurrent()
+                assertTrue(round.isCompleted, "Set up: $onboarded")
+                // What a later one is for has its start behind it.
+                val later = launch { model.started() }
+                runCurrent()
+                assertTrue(later.isCompleted, "Set up: $onboarded")
+                model.close()
+            }
+            opened(onboarded = true, reads = false, drawn = false)
+            val round = launch { model.started() }
+            advanceTimeBy(2_001)
+            assertTrue(round.isCompleted, "There may be no first screen")
         }
 
     /** A start the system restored onto another tab than Today never says it's drawn. */

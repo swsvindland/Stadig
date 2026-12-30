@@ -40,9 +40,10 @@ import dev.svindland.stadig.health.core.HealthPlan as SwiftPlan
  * An app's rounds with Health Connect. One is: look what's there and allowed, have Swift say how things stand ([HealthCore.look]), save and delete
  * there what Swift has on its list, read what Swift asked for, and hand it over as it came. Nothing is decided here but when.
  *
- * A round runs once the person's data is read, on each return to the app ([look]), on a pull ([pull]), and once Health Connect's sheet has been
- * answered ([answered]); after something was saved or deleted in the app ([changed]), only the part that writes. There's one at a time, in the
- * application's scope, so it outlives a page and a rotation. What's asked for while one runs is the next, and all of it is one round.
+ * A round runs once the app's start is over ([HealthCore.started]), on each return to the app ([look]), on a pull ([pull]), and once Health
+ * Connect's sheet has been answered ([answered]); after something was saved or deleted in the app ([changed]), only the part that writes. There's
+ * one at a time, in the application's scope, so it outlives a page and a rotation. What's asked for while one runs is the next, and all of it is
+ * one round.
  *
  * Health Connect answers from another process, so each question has a limit: one that never answers costs its round and not the next. What
  * the person chooses ([disconnect], [saves]) asks Health Connect nothing and waits for no round.
@@ -97,6 +98,9 @@ class HealthSync(
     private var next: Round? = null
     private val bell = Channel<Unit>(Channel.CONFLATED)
 
+    /** The start is over, or the person has asked for a round by then and waits for it. */
+    private val mayBegin = CompletableDeferred<Unit>()
+
     /** One at a time asks Swift with the kept line and keeps the new one, or a look that began before a disconnect would undo it. */
     private val asking = Mutex()
 
@@ -126,6 +130,11 @@ class HealthSync(
 
     init {
         this.scope.launch {
+            core.started()
+            mayBegin.complete(Unit)
+        }
+        this.scope.launch {
+            mayBegin.await()
             while (true) {
                 bell.receive()
                 val round = next ?: continue
@@ -145,6 +154,7 @@ class HealthSync(
     private fun ask(add: Round.() -> Unit): Round {
         val round = next ?: Round().also { next = it }
         round.add()
+        if (round.forces) mayBegin.complete(Unit)
         bell.trySend(Unit)
         return round
     }

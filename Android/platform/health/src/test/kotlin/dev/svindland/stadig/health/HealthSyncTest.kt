@@ -45,6 +45,7 @@ class HealthSyncTest {
     /** As an app's Swift answers, with more in it than the rounds read. */
     private inner class FakeCore : HealthCore {
         var opened = CompletableDeferred(Unit)
+        var started = CompletableDeferred(Unit)
         val requests = mutableListOf<HealthRequest>()
         val readings = mutableListOf<SwiftReading>()
         val became = mutableListOf<HealthWritesRequest>()
@@ -66,6 +67,8 @@ class HealthSyncTest {
         private var ticket = 0
 
         override suspend fun opened() = opened.await()
+
+        override suspend fun started() = started.await()
 
         override suspend fun look(request: String): BridgeResult<String> {
             val asked = BridgeJson.decodeFromString<HealthRequest>(request)
@@ -184,6 +187,54 @@ class HealthSyncTest {
             advanceUntilIdle()
             assertEquals(emptyList<Any>(), gateway.plans + gateway.writes)
             assertEquals(emptyList<String>(), log.filter { it != "look" && it != "look!" })
+        }
+
+    /** On the cores that make the first screen, and on the one Swift thread, it would be in the way. */
+    @Test
+    fun theFirstRoundWaitsForTheStartToBeOver() =
+        runTest {
+            swift.started = CompletableDeferred()
+            val asked = mutableListOf<String>()
+            val sync =
+                sync(
+                    object : HealthGateway by gateway {
+                        override suspend fun availability() = gateway.availability().also { asked += "availability" }
+                    },
+                )
+            sync.look()
+            // What's saved by then is written with it.
+            sync.changed()
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), asked + log)
+            swift.started.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("One round, with all of it", listOf("look", "writes?", "read", "take"), log)
+            log.clear()
+            sync.look()
+            advanceUntilIdle()
+            assertEquals("A return waits for nothing", listOf("look", "writes?"), log)
+        }
+
+    /** A start on another page than the first never says that it's over: only the time there is for it ends that. */
+    @Test
+    fun aPullWaitsForNoStart() =
+        runTest {
+            swift.started = CompletableDeferred()
+            val sync = sync()
+            launch { sync.pull() }
+            advanceUntilIdle()
+            assertEquals(listOf("look!", "writes?", "read", "take"), log)
+        }
+
+    @Test
+    fun theSheetsAnswerWaitsForNoStart() =
+        runTest {
+            swift.started = CompletableDeferred()
+            val sync = sync()
+            sync.answered()
+            advanceUntilIdle()
+            assertEquals(listOf("asked", "look!", "writes?", "read", "take"), log)
+            assertEquals("available", sync.link.value?.state)
         }
 
     @Test
