@@ -661,7 +661,8 @@ for file in files:
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
         why = said.splitlines()[0].strip()
         why = why if len(why) <= 200 else why[:197] + "..."
-        ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
+        # The hyphen is Kotlin's: a function that takes a Dp is waitForTheKeyboard-wH6b6FI in a trace.
+        ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$-]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
         at = [line for _, line in ours[:1]] + [line for method, line in ours if method.startswith(name)][:1]
         print(f"  {module} {name}: {why}" + (f" ({' from '.join(dict.fromkeys(at))})" if at else ""))
 PYTHON

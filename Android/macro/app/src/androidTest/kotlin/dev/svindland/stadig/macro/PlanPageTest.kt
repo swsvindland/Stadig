@@ -627,7 +627,8 @@ class PlanPageTest {
         show(page, direction = LayoutDirection.Rtl)
         val year = namesInTheYear()
         assertEquals(listOf("Cut", "Lean bulk", "Cut"), year.map(::words))
-        val rights = year.map { it.boundsInRoot.right }
+        // Where they stand, whether they're in sight or not: on a low phone they're further down the page.
+        val rights = year.map { it.positionInRoot.x + it.size.width }
         assertEquals("From the right, as it's read", rights.sortedDescending(), rights)
         assertTrue(rights.distinct().size == rights.size)
     }
