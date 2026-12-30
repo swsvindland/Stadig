@@ -55,6 +55,7 @@ import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.standsAtTheFoot
+import dev.svindland.stadig.design.standsHere
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.Controls
@@ -518,6 +519,7 @@ private fun RatingButton(
             .clip(RoundedCornerShape(16.dp))
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
+            .standsHere()
             .clickable(role = Role.Button) { onRate(rating) }
             .spokenAs(spoken)
             .padding(horizontal = 6.dp, vertical = 8.dp),

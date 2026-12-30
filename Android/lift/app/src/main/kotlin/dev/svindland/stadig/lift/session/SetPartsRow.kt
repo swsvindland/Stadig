@@ -47,6 +47,7 @@ import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsHere
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -122,6 +123,7 @@ internal fun SetPartsRow(
                     Modifier
                         .size(PART_HEIGHT)
                         .testTag("${target.tagPrefix}.removeBurst")
+                        .standsHere()
                         .clickable(role = Role.Button) { send(request(target, SessionActions.REMOVE_BURST)) }
                         .semantics { contentDescription = description },
                     contentAlignment = Alignment.Center,
@@ -134,6 +136,7 @@ internal fun SetPartsRow(
                     Modifier
                         .heightIn(min = PART_HEIGHT)
                         .testTag("${target.tagPrefix}.addBurst")
+                        .standsHere()
                         .clickable(role = Role.Button) { send(request(target, SessionActions.ADD_BURST)) }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -275,6 +278,7 @@ private fun PartControl(
                 Modifier
                     .heightIn(min = PART_HEIGHT)
                     .testTag("${target.tagPrefix}.part.$number.weight")
+                    .standsHere()
                     .clickable(role = Role.Button, onClickLabel = change, onClick = onWeight)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,

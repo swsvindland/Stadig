@@ -28,7 +28,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,6 +36,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -71,7 +72,9 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.InkSecondaryButton
+import dev.svindland.stadig.design.LocalPressPlaces
 import dev.svindland.stadig.design.LocalWindow
+import dev.svindland.stadig.design.PressPlaces
 import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.nameAndHint
@@ -336,8 +339,8 @@ internal fun Modifier.comesInSight(): Modifier {
  * both, as iOS's cardio ratings do at its largest text sizes: nobody should have to guess that there's a third answer. All of it scrolls
  * where that would leave too little for the first number, and from when a number is [refused] until the next set: that number comes before
  * the answers, and once + has put it right a second tap has to find + where it was. While the keyboard is up all of it does too, also where
- * the answers would fit over it, so that what scrolls is the same from its first step to its last. Where the numbers scroll by themselves
- * once it has gone, the answers have come up under a finger meant for something else, and take no tap for a double tap's time.
+ * the answers would fit over it, so that what scrolls is the same from its first step to its last. An answer that comes up where a number's
+ * button or another answer was, as what scrolls changes, takes no tap for a double tap's time.
  */
 @Composable
 internal fun AnsweredDock(
@@ -351,20 +354,28 @@ internal fun AnsweredDock(
     val over = remember { DockNumbers() }
     var wasRefused by remember { mutableStateOf(false) }
     if (refused.all.isNotEmpty()) wasRefused = true
-    LaunchedEffect(over) {
+    // Known by the window they're in: in another they'd say nothing.
+    val places = remember(LocalWindow.current) { PressPlaces() }
+    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    LaunchedEffect(over, places) {
         snapshotFlow { over.scrollWhole.value }.drop(1).collectLatest {
             val latest = over.latest
             over.latest = over.typing
-            latest?.bringIntoView()
+            if (latest != null) {
+                latest.bringIntoView()
+                places.move()
+            }
+            delay(doubleTap)
+            places.rest()
         }
     }
-    // Not at every change of the rule: where all of it shows nothing jumps, and an answer right after Done is meant.
-    val jumped by remember { derivedStateOf { !over.scrollWhole.value && scroll.maxValue in 1 until Int.MAX_VALUE } }
     val answering: @Composable () -> Unit = {
-        Box(Modifier.ignoringSecondTap(jumped, fromTheFirst = false)) { answers() }
+        CompositionLocalProvider(LocalPressPlaces provides places) {
+            Box(Modifier.ignoringSecondTap(places.moves.intValue, fromTheFirst = false, places)) { answers() }
+        }
     }
     val scrolling: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalDockNumbers provides over) {
+        CompositionLocalProvider(LocalDockNumbers provides over, LocalPressPlaces provides places) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -381,6 +392,7 @@ internal fun AnsweredDock(
         val gap = DOCK_GAP.roundToPx()
         val left = room.intValue - gap - foot.height
         val whole = wasRefused || keyboard.getBottom(this) > 0 || left < maxOf(over.firstEnds.intValue, 1)
+        if (Snapshot.withoutReadObservation { over.scrollWhole.value } != whole) places.move()
         over.scrollWhole.value = whole
         val top = above.single().measure(page.copy(minHeight = 0, maxHeight = if (whole) NO_END else left))
         layout(page.maxWidth, top.height + gap + foot.height) {

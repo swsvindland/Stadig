@@ -855,6 +855,7 @@ private fun StepperValue(
         Modifier
             .heightIn(min = TOUCH_TARGET)
             .testTag("$tag.entry")
+            .standsHere()
             .clickable(role = Role.Button, onClickLabel = type) { typing = true }
             .spokenAs(spoken) { if (error != null) error(error) },
         contentAlignment = Alignment.Center,
@@ -931,6 +932,7 @@ private fun StepperEntry(
             Modifier
                 .widthIn(min = 96.dp)
                 .heightIn(min = TOUCH_TARGET)
+                .standsHere()
                 .focusRequester(focus)
                 .onFocusChanged {
                     if (it.isFocused) {
