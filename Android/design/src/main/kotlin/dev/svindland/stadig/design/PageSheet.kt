@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -44,8 +42,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -300,6 +305,7 @@ fun SheetFrame(
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
+                .pulledByAFingerOnly()
                 .sheetKeys(back)
                 .onKeyEvent(onKey)
                 .navigationBarsPadding(),
@@ -328,6 +334,54 @@ fun SheetFrame(
                 }
             }
         }
+    }
+}
+
+/**
+ * Goes round what a sheet holds. Material has the sheet follow what's left of any scroll once a page is at its end, and settle as the finger
+ * lets go. A screen reader scrolls without one, a page at a time, and so do a wheel and, from Android 14 on, two fingers on a touchpad: the
+ * sheet would stay where that had pulled it, with its foot out of sight. So it only follows what's touching the screen.
+ */
+@Composable
+internal fun Modifier.pulledByAFingerOnly(): Modifier {
+    val pull = remember { Pull() }
+    return nestedScroll(pull).pointerInput(pull) {
+        coroutineScope {
+            var lifting: Job? = null
+            awaitPointerEventScope {
+                while (true) {
+                    val isDown = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    if (isDown) {
+                        lifting?.cancel()
+                        pull.isTouched = true
+                    } else if (pull.isTouched && lifting?.isActive != true) {
+                        // The last of a drag is made after the finger has lifted, and before the next frame.
+                        lifting =
+                            launch {
+                                withFrameNanos {}
+                                pull.isTouched = false
+                            }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Takes what the sheet would be pulled down by. What's left at a page's foot isn't that, and whoever scrolls there is told that nothing moved:
+ * Android's long screenshot goes on until it hears so. Nor is a fling: Material has it settle the sheet, and is told of its speed as before.
+ */
+private class Pull : NestedScrollConnection {
+    var isTouched = false
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (isTouched || source != NestedScrollSource.UserInput) return Offset.Zero
+        return Offset(0f, available.y.coerceAtLeast(0f))
     }
 }
 
@@ -408,7 +462,7 @@ fun SheetColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
     modifier
-        .verticalScroll(rememberScrollState())
+        .pageScroll()
         .padding(horizontal = 16.dp)
         .padding(bottom = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),

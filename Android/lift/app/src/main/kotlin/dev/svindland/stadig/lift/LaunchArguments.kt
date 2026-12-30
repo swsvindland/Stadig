@@ -51,7 +51,7 @@ data class LaunchArguments(
      * (`measurements`), or over any tab (`nextBlock`, `replan`; see [nextBlockReplans]).
      */
     val sheet: String? = null,
-    /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
+    /** `-todayPage <page>`: open that page over Today (`assessment`, `steps`), which Today reads. */
     val todayPage: String? = null,
     /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`) over Plan; see [planSheet]. */
     val lifeMode: String? = null,
@@ -83,7 +83,20 @@ data class LaunchArguments(
     val macro: String? = null,
     /** `-sharedProfile`: Stadig Macro has set the profile up already, for a setup that goes on from it. Only where nothing is kept. */
     val sharedProfile: Boolean = false,
+    /** `-liveNotice`: the running session's notification, which `-inMemoryStore` and `-uiTesting` go without. */
+    val liveNotice: Boolean = false,
+    /** `-widgetFile`: the next session on the home screen is this launch's, though its lifter is made up or nothing of theirs is kept. */
+    val widgetFile: Boolean = false,
+    /**
+     * `-health <state>`: a made-up Health Connect in the place of the phone's (`off`, `missing`, `unavailable`, `notAsked`, `refused`, `noSteps`,
+     * `connected`, `slow`, `failing`). What was chosen for the phone's own is left as it is. A launch that keeps nothing has none without it.
+     */
+    val health: String? = null,
 ) {
+    /** Whether the home screen's widget is fed: the person's own launch does it, and a made-up lifter's only when it's asked for. */
+    val feedsTheWidget: Boolean
+        get() = widgetFile || (!inMemoryStore && !skipsOnboarding && debugSession == null)
+
     /** What to have Swift move the app to before the first screen; null when nothing here asks for it. */
     val debugSession: DebugSession?
         get() {
@@ -209,6 +222,9 @@ data class LaunchArguments(
                 addActivity = "-addActivity" in args,
                 macro = valueAfter("-macro", args),
                 sharedProfile = "-sharedProfile" in args,
+                liveNotice = "-liveNotice" in args,
+                widgetFile = "-widgetFile" in args,
+                health = valueAfter("-health", args),
             )
         }
 

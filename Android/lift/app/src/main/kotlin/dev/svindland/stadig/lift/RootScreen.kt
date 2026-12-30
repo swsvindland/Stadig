@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import androidx.activity.compose.ReportDrawn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -37,8 +37,10 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.exercise.ExerciseKey
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.onboarding.OnboardingFlow
 import dev.svindland.stadig.lift.settings.FocusKey
 import dev.svindland.stadig.lift.settings.GymKey
@@ -48,9 +50,11 @@ import dev.svindland.stadig.lift.settings.SettingsKey
 import dev.svindland.stadig.lift.settings.SourcesKey
 import dev.svindland.stadig.lift.shared.AppState
 import dev.svindland.stadig.lift.shared.LiftAppModel
+import dev.svindland.stadig.lift.shared.LiftLinks
 import dev.svindland.stadig.lift.shared.OnboardingViewModel
 import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeProblem
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -63,16 +67,20 @@ internal val LocalMessageHeight = compositionLocalOf { 0 }
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never onboarding laid over it); a person who hasn't set up gets onboarding, and one who
- * has gets the main screen. Test tags are exposed as resource ids here, for UI automation.
+ * has gets the main screen, which follows [links], and whose pull on Today is [onPull]. [health] is the rounds with Health Connect, for setup
+ * and Settings; without them neither speaks of it. Test tags are exposed as resource ids here, for UI automation.
  */
 @Composable
 fun RootScreen(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks? = null,
+    onPull: suspend () -> Unit = {},
+    health: LiftHealth? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state)
+        RootContent(model, arguments, links, onPull, health, state)
     }
 }
 
@@ -80,6 +88,9 @@ fun RootScreen(
 private fun RootContent(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks?,
+    onPull: suspend () -> Unit,
+    health: LiftHealth?,
     state: AppState,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
@@ -111,7 +122,7 @@ private fun RootContent(
     val root = Modifier.background(Ink.ground.resolve()).semantics { testTagsAsResourceId = true }
     RootPage(said, undo, root) { problemHeight ->
         CompositionLocalProvider(LocalMessageHeight provides problemHeight) {
-            Page(model, arguments, state)
+            Page(model, arguments, links, onPull, health, state)
         }
     }
 }
@@ -121,6 +132,9 @@ private fun RootContent(
 private fun Page(
     model: LiftAppModel,
     arguments: LaunchArguments,
+    links: LiftLinks?,
+    onPull: suspend () -> Unit,
+    health: LiftHealth?,
     state: AppState,
 ) {
     when (state) {
@@ -129,6 +143,8 @@ private fun Page(
         }
 
         is AppState.Failed -> {
+            // As on Today: a start that ends here has ended.
+            ReportDrawn()
             Problem(state.problem, onRetry = model::refresh)
         }
 
@@ -143,8 +159,13 @@ private fun Page(
                         initial = arguments.firstPages(),
                         sessionSheet = arguments.sessionSheet,
                         sessionLook = arguments.sessionLook,
+                        links = links,
+                        onPull = onPull,
+                        health = health,
                     )
                 } else {
+                    // There's nothing to start yet, and the end of setup isn't to start what was asked for before it.
+                    LaunchedEffect(links) { links?.each {} }
                     // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
                     val onboarding =
                         viewModel {
@@ -152,9 +173,10 @@ private fun Page(
                                 model,
                                 arguments.onboardingStep,
                                 { Locale.getDefault().toLanguageTag() },
+                                health?.sync?.canBeHad ?: MutableStateFlow(false),
                             )
                         }
-                    OnboardingFlow(onboarding)
+                    OnboardingFlow(onboarding, health = health)
                 }
             }
         }
@@ -172,7 +194,7 @@ internal fun AppProblem.wordsRes(): Int =
     }
 
 /**
- * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's over it, with `-tab plan`
+ * The pages a launch starts on, for [MainScreen] to put on its stacks: Today, with `-todayPage` the assessment's or the steps' over it, with `-tab plan`
  * Plan (and `-planPage`'s page over it, or `-exercise`'s), with `-tab progress` Progress (and Your shape or History) or with `-tab body`
  * Body (and Proportions), with `-openSettings` Settings (and `-settingsPage`'s) over Today, and with `-startSession` the session's page
  * over them all. A debug launch that goes on to `-sessionAt summary` has finished its session, so there is no page to open: the summary
@@ -182,6 +204,7 @@ internal fun LaunchArguments.firstPages(): List<NavKey> =
     buildList {
         add(TodayKey)
         if (todayPage == "assessment") add(AssessmentKey)
+        if (todayPage == "steps") add(StepsKey)
         if (opensPlan) {
             add(PlanKey)
             // A day opens from Plan itself, once that has been read and knows which.
@@ -225,7 +248,7 @@ private fun Problem(
             Modifier
                 .safeDrawingPadding()
                 .widthIn(max = MAX_CONTENT_WIDTH)
-                .verticalScroll(rememberScrollState())
+                .pageScroll()
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

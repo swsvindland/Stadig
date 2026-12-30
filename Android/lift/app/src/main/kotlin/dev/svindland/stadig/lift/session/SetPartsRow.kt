@@ -19,7 +19,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +46,7 @@ import dev.svindland.stadig.design.InkStepper
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.standsHere
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.EditNumber
@@ -89,7 +92,8 @@ private val PART_HEIGHT = 48.dp
  * drop's weight and reps. − and + change the reps, a tap on a drop's weight opens its stepper, and bursts are added or taken
  * off the end. A drop's reps read "about 8" until they're changed. Every number is Swift's: a tap sends what it did, to the
  * set this was drawn from, and the answer redraws the row. A drop's weight that was [refused] says so under its stepper, which stays open
- * for as long.
+ * for as long. A burst more or less moves what's around the row, and once there are as many as can be, what takes one off stands where "Add a
+ * burst" was. The dock or the sheet this is in holds a second tap back from what has moved ([placesThatMoveWith]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +106,10 @@ internal fun SetPartsRow(
     val strings = strings()
     // The weight being changed: the part's place from 0, kept through a recreate.
     var changing by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The one a tap has opened, and how many parts there were before any was added: what's new comes into view, and only as it comes.
+    var opened by remember { mutableStateOf<Int?>(null) }
+    var had by remember { mutableIntStateOf(parts.parts.size) }
+    if (parts.parts.size < had) had = parts.parts.size
     val burst = parts.style == SetStyle.RestPause
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -115,6 +123,7 @@ internal fun SetPartsRow(
                     Modifier
                         .size(PART_HEIGHT)
                         .testTag("${target.tagPrefix}.removeBurst")
+                        .standsHere()
                         .clickable(role = Role.Button) { send(request(target, SessionActions.REMOVE_BURST)) }
                         .semantics { contentDescription = description },
                     contentAlignment = Alignment.Center,
@@ -127,6 +136,7 @@ internal fun SetPartsRow(
                     Modifier
                         .heightIn(min = PART_HEIGHT)
                         .testTag("${target.tagPrefix}.addBurst")
+                        .standsHere()
                         .clickable(role = Role.Button) { send(request(target, SessionActions.ADD_BURST)) }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -171,12 +181,15 @@ internal fun SetPartsRow(
                         style = parts.style,
                         target = target,
                         send = send,
-                        onWeight = { changing = if (changing == index) null else index },
+                        onWeight = {
+                            changing = if (changing == index) null else index
+                            opened = changing
+                        },
                         modifier =
                             Modifier
-                                .weight(
-                                    1f,
-                                ).then(if (burst) Modifier else Modifier.widthIn(min = DROP_MIN_WIDTH)),
+                                .weight(1f)
+                                .then(if (burst) Modifier else Modifier.widthIn(min = DROP_MIN_WIDTH))
+                                .then(if (index >= had) Modifier.comesInSight() else Modifier),
                     )
                 }
             }
@@ -195,7 +208,10 @@ internal fun SetPartsRow(
                                     send(it)
                                 },
                                 error = isRefused,
-                                modifier = Modifier.refusedStepper(refused, EditNumber.Load, index),
+                                modifier =
+                                    Modifier
+                                        .refusedStepper(refused, EditNumber.Load, index)
+                                        .then(if (index == opened) Modifier.comesInSight() else Modifier),
                             )
                         }
                     }
@@ -261,6 +277,7 @@ private fun PartControl(
                 Modifier
                     .heightIn(min = PART_HEIGHT)
                     .testTag("${target.tagPrefix}.part.$number.weight")
+                    .standsHere()
                     .clickable(role = Role.Button, onClickLabel = change, onClick = onWeight)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The permissions are the app's to declare, for what it does with this: POST_NOTIFICATIONS, POST_PROMOTED_NOTIFICATIONS for a Live
+         Update, SCHEDULE_EXACT_ALARM, and RECEIVE_BOOT_COMPLETED with the AlertsReceiver of its own. -->
+    <application>
+        <!-- Told of a notification that was swiped away, by Android, on the app's own behalf: nobody else can call it. -->
+        <receiver
+            android:name=".NoticeDismissedReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

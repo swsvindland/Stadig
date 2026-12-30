@@ -21,6 +21,9 @@ class TrendLineTest {
         assertEquals(44f, trendMarkTop(0.5f, 100f, 12f))
         assertEquals(0f, trendMarkTop(1f, 100f, 12f))
         assertEquals(88f, trendMarkTop(0f, 100f, 12f))
+        assertEquals(6.5f, trendMarkTop(0.875f, 100f, 12f), "Near the top and whole: on its line")
+        assertEquals(0f, trendMarkTop(0.95f, 100f, 12f), "It would be cut: moved as far as the top")
+        assertEquals(88f, trendMarkTop(0.05f, 100f, 12f), "And up from the foot")
         assertEquals(0f, trendMarkTop(0.5f, 10f, 12f), "One that's higher than the plot")
     }
 

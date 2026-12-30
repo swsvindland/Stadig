@@ -169,6 +169,7 @@ private fun MealHeader(
     Row(
         modifier
             .testTag("log.meal")
+            .readersPlace(meal.headPlace)
             .clickable(onClickLabel = pick, onClick = onPick)
             .clearAndSetSemantics {
                 text = AnnotatedString(spoken)

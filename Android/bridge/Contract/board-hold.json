@@ -1,0 +1,86 @@
+{
+  "board" : {
+    "pane" : "set",
+    "sessionID" : "8D1E6A42-5B73-4C09-9F2D-71A0C4E8B35D",
+    "set" : {
+      "block" : "Mobility",
+      "count" : 1,
+      "exercise" : 2,
+      "exercises" : 2,
+      "fast" : false,
+      "holdSeconds" : 45,
+      "itemID" : "0A7C4E19-D3B6-4F28-8512-B6E9F0D47A3C",
+      "name" : "Couch stretch",
+      "number" : 1,
+      "placeBlock" : "Mobility",
+      "prompt" : "hold",
+      "setID" : "7E2D95B0-F1A3-4C68-B07E-94C6D1A8E235",
+      "strip" : [
+
+      ],
+      "superset" : false,
+      "warmup" : false
+    },
+    "tape" : {
+      "checkIn" : false,
+      "doneByMillis" : 1792425060000,
+      "resting" : false,
+      "rows" : [
+        {
+          "current" : false,
+          "done" : true,
+          "itemID" : "E90B3D7F-2846-4A1C-9D53-8F6A70C1B2E5",
+          "line" : {
+            "fast" : false,
+            "kind" : "cardio",
+            "warmup" : false,
+            "words" : "20 min · 58 floors"
+          },
+          "name" : "Stair climber, zone 2",
+          "shown" : false,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "done"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        },
+        {
+          "current" : true,
+          "done" : false,
+          "itemID" : "0A7C4E19-D3B6-4F28-8512-B6E9F0D47A3C",
+          "line" : {
+            "count" : 1,
+            "fast" : false,
+            "kind" : "set",
+            "number" : 1,
+            "target" : {
+              "kind" : "duration",
+              "parts" : [
+
+              ],
+              "plus" : false,
+              "reps" : 1,
+              "seconds" : 45
+            },
+            "warmup" : false
+          },
+          "name" : "Couch stretch",
+          "shown" : true,
+          "ticks" : [
+            {
+              "fast" : false,
+              "state" : "now"
+            }
+          ],
+          "warmups" : [
+
+          ]
+        }
+      ]
+    }
+  }
+}

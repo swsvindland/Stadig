@@ -69,7 +69,7 @@ extension MacroOutside {
         guard status.onboarded, let profile = records.profile, let analysis else {
             // Nobody to remind of anything, and the widgets read as iOS's do before the app has written what they show.
             self.init(
-                revision: status.revision, reminders: MacroReminders(doses: [], fast: [], open: []),
+                revision: status.revision, reminders: .empty,
                 widgets: MacroWidgetReadings(.empty, nil, moment))
             return
         }
@@ -90,16 +90,23 @@ extension MacroRecords {
 }
 
 extension MacroReminders {
+    /// For somebody who isn't reminded of anything.
+    static let empty = MacroReminders(doses: [], fast: [], open: [], saysDoses: false, saysFast: false)
+
     fileprivate init(_ records: MacroRecords, _ profile: SharedProfile, _ outlook: FastOutlook?, _ moment: MacroApp.Moment) {
         let (settings, tracks) = (records.settings, records.tracksSupplements)
         let doses = { (day: Day) in records.doses(on: day, profile, moment.calendar) }
         let wanted = DoseReminders.wanted(
             tracks: tracks, settings: settings, today: moment.today, now: moment.now, timeZone: moment.zone, doses: doses)
+        // One that was given at half past eleven is still there past midnight. With the reminders turned off since, too, as on iOS.
+        let open = [moment.today.adding(days: -1), moment.today].flatMap {
+            DoseReminders.open(on: $0, settings: settings, timeZone: moment.zone, doses: doses($0))
+        }
+        let saysFast = settings.mealTiming && settings.remindsOfFasts
         self.init(
             doses: wanted.map { MacroDoseReminder($0, settings) },
-            fast: settings.remindsOfFasts ? (outlook?.reminders ?? []).map(MacroFastReminder.init) : [],
-            // One that was given at half past eleven is still there past midnight. With the reminders turned off since, too, as on iOS.
-            open: tracks ? [moment.today.adding(days: -1), moment.today].flatMap { DoseReminders.open(on: $0, doses: doses($0)) } : [])
+            fast: saysFast ? (outlook?.reminders ?? []).map(MacroFastReminder.init) : [],
+            open: tracks ? open.map { MacroDoseReminder($0, settings) } : [], saysDoses: tracks && settings.remindsOfDoses, saysFast: saysFast)
     }
 }
 

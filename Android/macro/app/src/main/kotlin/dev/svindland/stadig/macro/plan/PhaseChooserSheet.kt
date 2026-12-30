@@ -65,6 +65,7 @@ internal fun PhaseChooserSheet(
         step = listOf(screen?.over, state.problem, sheet.unread, sheet.hasChanged),
         page = if (sheet.asksLength) "miniCut" else "phases",
         onBack = if (sheet.asksLength) model::backToPhases else null,
+        title = stringResource(if (sheet.asksLength) R.string.mini_cut_title else R.string.chooser_title),
         foot = {
             if (sheet.asksLength) {
                 InkButton(

@@ -8,7 +8,9 @@
     ],
     "open" : [
 
-    ]
+    ],
+    "saysDoses" : false,
+    "saysFast" : false
   },
   "revision" : 0,
   "widgets" : {

@@ -68,15 +68,10 @@ struct SlotInspector: View {
 
     /// "Upper A · Tonight · 3 × 6 at 42.5 kg", or the day and what the exercise is.
     private func eyebrowLine(_ exercise: Exercise) -> String {
-        if current, let plan = model.plan(), plan.dayID == day.id, let item = plan.items.first(where: { $0.slotID == slot.id }),
-            let first = item.workSets.first
-        {
-            let when = model.analysis?.next?.scheduledToday == true ? "Today" : "Next"
-            let load = first.loadKg.map { " at \(Format.load($0, unit: model.gym.unit, basis: exercise.loadBasis))" } ?? ""
-            // A rest-pause or drop set counted as the two sets it stands in for, as the desk's cell
-            // for tonight counts it; the line under the weeks says which it is.
-            let sets = item.workSets.reduce(0) { $0 + $1.volumeSets }
-            return "\(day.name) · \(when) · \(sets) × \(first.targetReps)\(load)"
+        if let next = SlotFacts.next(slot, day: day, current: current, in: model.knownNow) {
+            let load = next.loadKg.map { " at \(Format.load($0, unit: model.gym.unit, basis: exercise.loadBasis))" } ?? ""
+            // The line under the weeks says which sets count as two.
+            return "\(day.name) · \(next.today ? "Today" : "Next") · \(next.sets) × \(next.reps)\(load)"
         }
         return "\(day.name) · \(exercise.kindLine)"
     }
@@ -130,15 +125,12 @@ struct SlotInspector: View {
 
     @ViewBuilder
     private var restLines: some View {
-        // The day as every screen shows it: while supersets are off, it has no partners.
-        let slots = model.inSessionOrder(day, minutes: mesocycle.minutesPerSession).slots
-        let group = slots.first { $0.id == slot.id }?.supersetGroup
-        let partners = group == nil ? [] : slots.filter { $0.id != slot.id && $0.supersetGroup == group }
+        let rests = SlotFacts.rests(slot, day: day, of: mesocycle, in: model.knownNow)
         RowCard(minHeight: 40) {
-            InspectorLine(title: "Rest", value: Format.duration(slot.startingRest(model.catalog.resolve(slot.exerciseID))))
-            if let filler = slot.restFiller { InspectorLine(title: "In the rests", value: model.catalog.resolve(filler).name) }
-            if !partners.isEmpty {
-                InspectorLine(title: "Superset with", value: partners.map { model.catalog.resolve($0.exerciseID).name }.joined(separator: ", "))
+            InspectorLine(title: "Rest", value: Format.duration(rests.seconds))
+            if let filler = rests.filler { InspectorLine(title: "In the rests", value: filler.name) }
+            if !rests.partners.isEmpty {
+                InspectorLine(title: "Superset with", value: rests.partners.map(\.name).joined(separator: ", "))
             }
         }
     }

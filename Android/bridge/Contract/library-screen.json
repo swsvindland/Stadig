@@ -1,0 +1,68 @@
+{
+  "equipment" : [
+    {
+      "id" : "barbell",
+      "label" : "Barbell"
+    }
+  ],
+  "joints" : [
+    {
+      "detail" : "knee",
+      "id" : "knee",
+      "label" : "Knee"
+    }
+  ],
+  "kinds" : [
+    {
+      "id" : "strength",
+      "label" : "Strength"
+    },
+    {
+      "id" : "conditioning",
+      "label" : "Conditioning"
+    }
+  ],
+  "muscles" : [
+    {
+      "id" : "chest",
+      "label" : "Chest"
+    }
+  ],
+  "patterns" : [
+    {
+      "id" : "horizontalPress",
+      "label" : "Horizontal press"
+    }
+  ],
+  "rows" : [
+    {
+      "action" : "setAside",
+      "aside" : false,
+      "id" : "barbell-bench-press",
+      "inBlock" : true,
+      "kindLine" : "Barbell · Horizontal press",
+      "name" : "Barbell Bench Press",
+      "ruledOut" : false
+    },
+    {
+      "action" : "allowBack",
+      "aside" : true,
+      "id" : "dip",
+      "inBlock" : false,
+      "kindLine" : "Bodyweight · Dip",
+      "name" : "Dip",
+      "ruledOut" : true
+    },
+    {
+      "aside" : false,
+      "id" : "bike-zone-2",
+      "inBlock" : false,
+      "kindLine" : "Bike · Conditioning",
+      "name" : "Bike",
+      "ruledOut" : false
+    }
+  ],
+  "selectedIsShown" : true,
+  "shown" : 3,
+  "total" : 214
+}

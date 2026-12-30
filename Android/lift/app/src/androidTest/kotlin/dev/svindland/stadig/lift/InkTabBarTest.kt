@@ -87,6 +87,7 @@ class InkTabBarTest {
         fontScale: Float? = null,
         width: Int? = null,
         dark: Boolean = false,
+        tabs: List<InkTab> = TABS,
         page: @Composable () -> Unit = { Page() },
         under: @Composable () -> Unit = {},
     ) {
@@ -111,7 +112,7 @@ class InkTabBarTest {
                 ) {
                     StadigTheme(accent = Ink.lift) {
                         Column(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
-                            InkTabBar(TABS, selected, { taps += it }, atRoot, Modifier.weight(1f), page)
+                            InkTabBar(tabs, selected, { taps += it }, atRoot, Modifier.weight(1f).testTag("bar"), page)
                             under()
                         }
                     }
@@ -301,6 +302,21 @@ class InkTabBarTest {
         val large = TABS.map { height(it.label) }
         assertEquals("One size: $large", large.min(), large.max(), 0.5f)
         assertTrue("$large is larger than $normal", large.min() > normal.max() * 1.25f)
+    }
+
+    /** The longest word is as wide as its tab there. In Stadig Lift it's the third, and with a fourth tab Stadig Macro has it last. */
+    @Test
+    fun aWordAtTheBarsEndKeepsClearOfTheScreensEdge() {
+        val long = TABS.first { it.label == "Progress" }
+        for (tabs in listOf(TABS - long + long, listOf(long) + (TABS - long))) {
+            scenario?.close()
+            host(fontScale = 2f, width = 320, tabs = tabs)
+            val bar = node("bar").boundsInRoot
+            val word = unclipped(rule.onNodeWithText(long.label, useUnmergedTree = true).fetchSemanticsNode())
+            val clear = minOf(word.left - bar.left, bar.right - word.right)
+            val asked = with(rule.density) { 8.dp.toPx() }
+            assertTrue("$clear px beside ${tabs.map { it.label }}", clear >= asked - 1)
+        }
     }
 
     private companion object {

@@ -106,5 +106,5 @@ fun Modifier.repeatingClickable(onClick: () -> Unit): Modifier {
                     }
                 }
         }
-    }
+    }.standsHere()
 }

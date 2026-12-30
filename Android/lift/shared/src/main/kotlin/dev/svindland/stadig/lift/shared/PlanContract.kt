@@ -372,18 +372,21 @@ data class NextBlockDayView(
 )
 
 /**
- * A tap on Plan or an exercise's page that writes. Each action takes the fields it names, and the rest are null. It says what
- * should be true, so the same one twice changes nothing more.
+ * A tap on Plan, Program or an exercise's page that writes. Each action takes the fields it names, and the rest are null. It says
+ * what should be true, so the same one twice changes nothing more.
  */
 @Serializable
 data class PlanAnswer(
-    /** swap, prioritise, startAssessment, setAside, allowBack, ruleOut or allow. */
+    /** swap, unswap, prioritise, startAssessment, setAside, allowBack, ruleOut or allow. unswap is a swap's Undo. */
     val action: String,
-    /** swap: which slot, as [ProgramSwapRequest] names it. */
+    /** swap and unswap: which slot, as [ProgramSwapRequest] names it. */
     val mesocycleID: String?,
     val dayID: String?,
     val slotID: String?,
-    /** swap: the exercise to have there. setAside, allowBack, ruleOut and allow: which one. */
+    /**
+     * swap: the exercise to have there. unswap: the one to take out again, which is all it does. setAside, allowBack, ruleOut and
+     * allow: which one.
+     */
     val exerciseID: String?,
     /** ruleOut and allow: the injury that has a say about it. */
     val periodID: String?,

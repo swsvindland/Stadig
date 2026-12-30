@@ -133,6 +133,7 @@ internal fun WeighInSheet(
         onDismiss = model::close,
         done = state.done,
         step = listOf(state.problem, ofARow, comesTo?.recent?.map { it.id }),
+        title = stringResource(R.string.weight_weigh_in),
         foot = { if (!short) save() },
     ) { close ->
         // Out here, since the last of the rows takes what they're in along.

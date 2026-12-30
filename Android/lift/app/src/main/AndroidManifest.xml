@@ -8,6 +8,42 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- The running session's notification is a Live Update on Android 16 and later. Nobody is asked for this one: Android has a switch for
+         it on the app's notification page. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
+    <!-- A workout the person started is running; between sets the phone is locked, and their rest's end has to reach them on the second. A
+         service of the type health has to have one of a few permissions beside its own. This one says nothing about the person and is
+         asked of nobody: it's for sensors read more than 200 times a second, and the app reads none. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission
+        android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"
+        tools:ignore="HighSamplingRate" />
+
+    <!-- A restart of the phone clears the session's notification and the rest's alarm. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- WorkManager's, which the widget is drawn in. It looks at the network only for work that waits for one, and nothing here does. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
+    <!-- Health Connect: ten kinds to read and two to save, each a line on its sheet and each asked for in Play's form (HealthKind). Nothing is
+         read with the app closed, nor what's older than thirty days before the first yes: those would be permissions of their own. -->
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_VO2_MAX" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_BODY_FAT" />
+
     <!-- Stadig Macro's shared files (:sharing, which has this app's own provider and permission too). Android hides an app that isn't
          named here. -->
     <uses-permission android:name="dev.svindland.stadig.macro.permission.READ_SHARED" />
@@ -30,10 +66,12 @@
         <!-- It takes a turn, another size, a fold, another screen's touch or colours and a keyboard put on or taken off itself: Compose lays
              all of it out again. Made again for each it would lose the phone's keyboard, and at every step of a window's edge that's dragged.
              Another language, text size or density, and the night, still have it made again. -->
+        <!-- singleTop: a tap on the notification, the widget or the icon's shortcut is told to the app that's open (MainActivity.onNewIntent). -->
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|touchscreen|colorMode|keyboard|keyboardHidden|navigation"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!-- A desktop's window, as it opens. No least size: phones with Android 12 to 16 can refuse a split screen to an app that has one. -->
             <layout
@@ -43,7 +81,41 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- In a task of its own, which Android empties for it, and not in the list of recent apps. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- What Stadig Lift uses of Health Connect and what for: Health Connect gives nothing to an app without such a page. It has one address up
+             to Android 13, and another from 14, which only Android itself may open. In a task of its own: an app that opens it with NEW_TASK would
+             else make it the first page of this one's, and the icon then shows it until Back. -->
+        <activity
+            android:name=".health.HealthReasonsActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".health.HealthReasonsFrom14"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".health.HealthReasonsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- What's shared is read through it, and nothing else can be (shared_files). It runs before Application.onCreate, and calls no Swift. -->
         <provider
@@ -56,9 +128,61 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
+        <service
+            android:name=".session.SessionService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
         <receiver
             android:name=".rest.RestAlarmReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".session.SessionOverReceiver"
+            android:exported="false" />
+
+        <!-- WorkManager starts at the widget's first drawing (LiftApplication.workManagerConfiguration), and not with every process: a rest's
+             alarm and a shared file have no use for its database. The others the provider starts stay. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+
+        <!-- The next session's widget. Android's own broadcasts reach both all the same, and the alarm for the next day is the app's. -->
+        <receiver
+            android:name=".widget.NextSessionWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_session_widget" />
+        </receiver>
+        <receiver
+            android:name=".widget.NextSessionRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Android's own broadcasts reach it all the same. -->
+        <receiver
+            android:name=".LiftAlertsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

@@ -21,8 +21,11 @@ struct BoardSet: View {
         let liveItem = live.items[item]
         let liveSet = liveItem.sets[set]
         let exercise = model.catalog.resolve(liveItem.exerciseID)
+        let facts = BoardFacts.of(
+            live, item: item, set: set, kind: kind, exercise: exercise, loadKg: draft.load, timing: draft.timerStart != nil,
+            increments: model.gymForToday.increments(for: exercise), lastTime: { model.lastTime(exercise, setNumber: $0) })
         VStack(alignment: .leading, spacing: 0) {
-            Text(eyebrow(liveItem, exercise)).font(.headline.weight(.semibold)).textCase(.uppercase).tracking(1.4)
+            Text(Self.eyebrow(facts)).font(.headline.weight(.semibold)).textCase(.uppercase).tracking(1.4)
                 .foregroundStyle(Ink.text3)
             Text(exercise.name)
                 .font(.system(size: 60, weight: .heavy)).tracking(-2.4)
@@ -30,17 +33,15 @@ struct BoardSet: View {
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
                 .howToBeside(exercise)
-            position(liveItem, exercise)
+            position(facts, exercise)
                 .padding(.top, 8)
             Spacer(minLength: 12)
             hero(exercise)
             Spacer(minLength: 12)
-            if let plates = model.boardPlates(item: liveItem, exercise: exercise, load: draft.load) {
-                BoardPlates(plates: plates, scale: 1)
-            }
+            if let plates = facts.plates { BoardPlates(plates: plates, scale: 1) }
             Spacer(minLength: 16)
             HStack(alignment: .firstTextBaseline) {
-                Text(prompt(liveSet)).font(.title2.weight(.semibold)).foregroundStyle(Ink.text2)
+                Text(Self.words(facts.prompt)).font(.title2.weight(.semibold)).foregroundStyle(Ink.text2)
                 Spacer()
                 if editable(exercise) {
                     Text("Tap the numbers to change them").font(.title3).foregroundStyle(Ink.text3)
@@ -70,35 +71,32 @@ struct BoardSet: View {
 
     // MARK: Pieces
 
-    /// "Main lift · Chest · Exercise 1 of 6"; "Drop set · …" while the exercise has one to do, which
+    /// "Main lifts · Chest · Exercise 1 of 6"; "Drop set · …" while the exercise has one to do, which
     /// says more about the set in front of you than that it's paired.
-    private func eyebrow(_ item: LiveItem, _ exercise: Exercise) -> String {
-        var parts = [item.openStyle?.label ?? (item.plan.supersetGroup != nil ? "Superset" : item.plan.block.label)]
-        if let muscle = exercise.primaryMuscles.first, exercise.kind == .strength { parts.append(muscle.label) }
-        parts.append("Exercise \(self.item + 1) of \(live.items.count)")
-        return parts.joined(separator: " · ")
+    static func eyebrow(_ facts: BoardFacts) -> String {
+        let lead =
+            switch facts.lead {
+            case .style(let style): style.label
+            case .superset: "Superset"
+            case .block(let block): block.label
+            }
+        return [lead, facts.muscle, "Exercise \(facts.exercise) of \(facts.exercises)"].compactMap(\.self).joined(separator: " · ")
     }
 
     /// "Set 2 of 3", a strip of the sets, and last time.
-    private func position(_ item: LiveItem, _ exercise: Exercise) -> some View {
-        let place = SetPosition(set, in: item.sets)
-        let indices = SetPosition.group(of: set, in: item.sets)
-        let label = place.count <= 1 && !item.plan.isStrength ? item.plan.block.label : place.title
-        let last =
-            !item.sets[set].prescription.kind.countsAsWork || !item.plan.isStrength
-            ? nil : model.lastTime(exercise, setNumber: place.number).map { Format.logged($0, exercise: exercise, unit: model.gym.unit) }
+    private func position(_ facts: BoardFacts, _ exercise: Exercise) -> some View {
+        let label = facts.block?.label ?? facts.place.title
+        let last = facts.lastTime.map { Format.logged($0, exercise: exercise, unit: model.gym.unit) }
         let strip = HStack(spacing: 16) {
             Text(label).font(.system(size: 32, weight: .bold)).tracking(-0.8).foregroundStyle(Ink.text).fixedSize()
-            if indices.count > 1 {
+            if !facts.strip.isEmpty {
                 HStack(spacing: 5) {
-                    ForEach(indices, id: \.self) { index in
-                        SetSegment(state: index == set ? .now : (item.sets[index].isOpen ? .pending : .done))
-                    }
+                    ForEach(Array(facts.strip.enumerated()), id: \.offset) { _, segment in SetSegment(state: segment) }
                 }
             }
         }
         return Group {
-            if let line = live.supersetWarmupLine(item: self.item) {
+            if let line = facts.supersetLine {
                 // A superset's warm-ups have no last time to show: how the pair goes is said there, or
                 // under a heavy lift's five warm-ups on an upright iPad, which leave it no room.
                 let words = aside(line)
@@ -234,14 +232,16 @@ struct BoardSet: View {
         return line.isEmpty ? nil : String(line.dropFirst())
     }
 
-    private func prompt(_ set: LiveSet) -> String {
-        switch kind {
-        case .rated: "How did it feel?"
+    static func words(_ prompt: BoardFacts.Prompt) -> String {
+        switch prompt {
+        case .rate: "How did it feel?"
         case .warmup: "Warm-up: log it when it's done"
         case .fast: "Lift it as fast as you can with good form. It should feel easy."
-        case .repOut: set.prescription.stopAtFormBreakdown ? "Stop when your form slips" : "As many as you can"
-        case .timed(let seconds): draft.timerStart == nil ? "Hold for \(Format.duration(seconds))" : "Holding"
-        case .done: "Log it when it's done"
+        case .stopAtFormBreakdown: "Stop when your form slips"
+        case .asManyAsYouCan: "As many as you can"
+        case .hold(let seconds): "Hold for \(Format.duration(seconds))"
+        case .holding: "Holding"
+        case .logWhenDone: "Log it when it's done"
         }
     }
 
@@ -362,8 +362,7 @@ struct BoardZone: View {
 
 /// One set in the strip under the exercise: filled once done, outlined for the one in front of you.
 private struct SetSegment: View {
-    enum State { case done, now, pending }
-    let state: State
+    let state: BoardFacts.Segment
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -371,7 +370,7 @@ private struct SetSegment: View {
             switch state {
             case .done: shape.fill(Color.accentColor)
             case .now: shape.strokeBorder(Color.accentColor, lineWidth: 2)
-            case .pending: shape.fill(Ink.track)
+            case .open: shape.fill(Ink.track)
             }
         }
         .frame(width: 34, height: 12)

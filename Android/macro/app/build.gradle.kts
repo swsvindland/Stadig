@@ -97,6 +97,7 @@ androidComponents {
 testsReadTheMergedManifest()
 
 dependencies {
+    implementation(project(":alerts"))
     implementation(project(":design"))
     implementation(project(":macro:shared"))
     implementation(project(":sharing"))

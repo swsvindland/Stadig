@@ -140,6 +140,9 @@ public struct SessionPlan: Codable, Hashable, Sendable, Identifiable {
             })
     }
 
+    /// What the session asks of a slot's own exercise. Nil when another stands in for it: that one's sets and load aren't the lift's.
+    public func item(for slot: SlotPlan) -> PlannedItem? { items.first { $0.slotID == slot.id && $0.exerciseID == slot.exerciseID } }
+
     /// A superset runs as the live session runs it: the walk to the partner after each set it
     /// answers, the full rest after the pair, and one setup for the pair, as `SessionTimeline` counts.
     static func minutes(of items: [PlannedItem]) -> Int {

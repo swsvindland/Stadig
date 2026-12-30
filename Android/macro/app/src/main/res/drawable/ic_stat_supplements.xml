@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The supplements' reminder's small icon: a capsule, as the iPhone's tab has, white on clear as the status bar wants it. One half is open. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.7,4.21A5,5 0 0 1 19.79,11.3L15.54,15.54L8.46,8.46Z" />
+    <path
+        android:pathData="M15.54,15.54L11.3,19.79A5,5 0 0 1 4.21,12.7L8.46,8.46"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

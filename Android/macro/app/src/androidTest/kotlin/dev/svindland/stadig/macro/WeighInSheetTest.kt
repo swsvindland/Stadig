@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -140,11 +142,14 @@ class WeighInSheetTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { exists(tag) }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { exists(tag) }
 
-    private fun waitUntilGone(tag: String) = waitUntil { !exists(tag) }
+    private fun waitUntilGone(tag: String) = waitUntil("$tag has gone") { !exists(tag) }
 
     private fun press(tag: String) = rule.onNodeWithTag(tag).performScrollTo().performClick()
 
@@ -195,6 +200,10 @@ class WeighInSheetTest {
     @Test
     fun aStepAndSaveIsTodaysWeight() {
         open()
+        rule
+            .onNodeWithTag(
+                "weighIn.sheet",
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Weigh in"))
         val last = checkNotNull(sheet().text)
         assertEquals(last, typed)
         val before = recent
@@ -618,9 +627,13 @@ class WeighInSheetTest {
         rule.letADoubleTapPass()
         useTheKeys()
 
+        // The window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
         fun enter(tag: String) {
             val node = rule.onNodeWithTag(tag)
-            node.performSemanticsAction(SemanticsActions.RequestFocus)
+            waitUntil("$tag has the focus") {
+                node.performSemanticsAction(SemanticsActions.RequestFocus)
+                node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+            }
             rule.letADoubleTapPass()
             node.performKeyInput { pressKey(Key.Enter) }
         }

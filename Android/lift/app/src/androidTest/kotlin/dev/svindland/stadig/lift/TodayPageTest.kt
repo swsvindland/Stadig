@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -61,10 +63,12 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
 import dev.svindland.stadig.lift.today.AssessmentCard
+import dev.svindland.stadig.lift.today.OnSteps
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.DeviceZone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +88,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
@@ -135,6 +140,9 @@ private val REST_DAY =
         replan = null,
         recovery = null,
         quests = emptyList(),
+        steps = null,
+        stepsWaiting = null,
+        stepsPending = false,
         declared = emptyList(),
         logged = emptyList(),
         weekQuestions = null,
@@ -307,6 +315,7 @@ class TodayPageTest {
         onOpenBody = {},
         onReplan = {},
         onSettings = {},
+        steps = OnSteps({}, {}, {}, isShut = false),
         arguments = LaunchArguments.NONE.copy(uiTesting = true),
         launchSheet = launchSheet,
         onLaunched = onLaunched,
@@ -431,6 +440,34 @@ class TodayPageTest {
         rule.waitForIdle()
         assertTrue("It's at ${scroll().value()}, and was at $before", scroll().value() < before - 100)
         rule.onNodeWithTag("today.week").assertExists()
+    }
+
+    /** Its mark turns until what was asked for is in. */
+    @Test
+    fun aPullTurnsUntilItsIn() {
+        val built = seeded()
+        val pulls = AtomicInteger()
+        val isIn = CompletableDeferred<Unit>()
+        show {
+            MainScreen(
+                built,
+                LaunchArguments.NONE.copy(uiTesting = true),
+                onPull = {
+                    pulls.incrementAndGet()
+                    isIn.await()
+                },
+            )
+        }
+
+        fun marks() =
+            rule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).fetchSemanticsNodes().size
+        assertEquals(0, marks())
+        rule.onNodeWithTag("today.screen").performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.9f) }
+        rule.waitUntil("The pull asks", timeoutMillis = 5_000) { pulls.get() == 1 }
+        rule.waitUntil("Its mark turns", timeoutMillis = 5_000) { marks() == 1 }
+        isIn.complete(Unit)
+        rule.waitUntil("It has gone", timeoutMillis = 5_000) { marks() == 0 }
+        assertEquals(1, pulls.get())
     }
 
     @Test

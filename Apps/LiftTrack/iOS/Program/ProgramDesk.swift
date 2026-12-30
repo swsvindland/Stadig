@@ -24,6 +24,9 @@ struct ProgramDesk: View {
         var sessions: Int
         var latest: Date?
         var today: Day
+        /// When the next session is, and whether today has one: by the training days and the trips, which nothing else here has.
+        var nextSessionOn: Day?
+        var scheduledToday: Bool
         var avoid: Set<String>
         var unit: WeightUnit
         var current: Bool
@@ -70,8 +73,9 @@ struct ProgramDesk: View {
     private var key: Key {
         Key(
             mesocycle: mesocycle, sessions: model.sessions.count, latest: model.sessions.map(\.updatedAt).max(), today: model.today,
-            avoid: model.settings.avoid, unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets,
-            plansSetStyles: model.settings.plansSetStyles, experience: model.profile?.experience)
+            nextSessionOn: model.knownNow.nextSessionOn, scheduledToday: model.analysis?.next?.scheduledToday == true, avoid: model.settings.avoid,
+            unit: model.gym.unit, current: current, pairsSupersets: model.settings.pairsSupersets, plansSetStyles: model.settings.plansSetStyles,
+            experience: model.profile?.experience)
     }
 
     /// The lifts' names in a column of their own; the weeks share the rest evenly.
@@ -141,8 +145,10 @@ struct DeskLayout {
     var rowHeight: CGFloat
 }
 
-/// Everything the desk shows, worked out off `body`: the weeks, and each day with its lifts across them.
+/// Everything the desk shows, worked out off `body`: the block's facts (`ProgramDeskFacts`) and their words.
 struct DeskContent {
+    typealias Lift = ProgramDeskFacts.Lift
+
     struct Week: Identifiable {
         let id: Int
         let title: String
@@ -152,17 +158,6 @@ struct DeskContent {
         let load: Double
         let isNow: Bool
         let isDone: Bool
-    }
-
-    struct Lift: Identifiable {
-        let row: ProgramRow
-        let exercise: Exercise
-        let cells: [ProgramLayout.LedgerCell]
-        /// Each week's working sets against the slot's most: the small bars by the name.
-        let volume: [Double]
-        let score: Double?
-        let estimateKg: Double?
-        var id: UUID { row.id }
     }
 
     struct DeskDay: Identifiable {
@@ -177,11 +172,12 @@ struct DeskContent {
         let weeks: [ProgramLayout.LedgerDayWeek]
         /// "~57 min" for the next session.
         let nextMinutes: Int?
+        let nextIsToday: Bool
         let lifts: [Lift]
         /// Conditioning, its minutes the same every week.
         let conditioning: [ProgramRow]
         /// Warm-ups, drills and stretches, by their block: a quiet line each (the sauna has its own).
-        let extras: [(kind: SessionBlockKind, rows: [ProgramRow])]
+        let extras: [ProgramDeskFacts.Extra]
     }
 
     let weeks: [Week]
@@ -205,87 +201,56 @@ struct DeskContent {
 
     @MainActor
     init(mesocycle: Mesocycle, current: Bool, model: AppModel) {
-        let block = mesocycle.block
-        let today = model.today
-        let weeks = ProgramLayout.weeks(of: block)
-        let loads = ProgramLayout.weekLoads(mesocycle)
-        let nowWeek = current ? block.week(of: today) : nil
-        let reached = block.weeks
-        let heaviest = loads.indices.filter { !weeks[$0].isDeload }.max { loads[$0] < loads[$1] }
-        let style = Date.FormatStyle.dateTime.day()
-        let monthStyle = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        self.weeks = weeks.enumerated().map { index, week in
-            let first = block.start.adding(weeks: index)
-            // A week the block never got to, its deload having come early, still has its column.
-            let range =
-                reached.first { $0.week == week }?.range
-                ?? DayRange(first, min(first.adding(days: 6), block.effectiveDeloadStart.adding(days: -1)))
-            let isNow = week == nowWeek
-            let isDone = current && range.end < today
-            let state =
-                isNow ? "Now" : isDone ? "Done" : week.isDeload ? "Deload" : index == heaviest ? "Heaviest" : ""
-            return Week(
-                id: index, title: week.isDeload ? "Deload" : "Week \(index + 1)",
-                dates: "\(Format.day(range.start, style: style)) – \(Format.day(range.end, style: monthStyle))", state: state, load: loads[index],
-                isNow: isNow, isDone: isDone)
-        }
-        nowIndex = weeks.firstIndex { $0 == nowWeek }
+        let desk = ProgramDeskFacts(mesocycle, current: current, in: model.knownNow, sessions: model.sessions)
+        weeks = desk.weeks.map(Week.init)
+        days = desk.days.map(DeskDay.init)
+        nowIndex = desk.nowIndex
+        order = desk.order
         unit = model.gym.unit
         heat = model.heatOffer(minutes: mesocycle.minutesPerSession)
+    }
+}
 
-        let next = current ? model.plan() : nil
-        let records = current ? model.sessions : []
-        let strength = model.analysis?.strength
-        // Each day as its session will run, as Plan shows it. The ids are kept, so the ledgers below
-        // still find each day's sessions and each slot's sets.
-        let ordered = mesocycle.days.map { model.inSessionOrder($0, minutes: mesocycle.minutesPerSession) }
-        let rows = ProgramRows.days(
-            ordered, of: mesocycle, nextDayID: current ? model.analysis?.next?.day.id : nil, catalog: model.catalog,
-            avoid: model.settings.avoid)
-        var numbers: [String: (score: Double?, estimate: Double?)] = [:]
-        var order: [UUID] = []
-        days = zip(ordered, rows).map { day, laidOut in
-            let slots = Dictionary(uniqueKeysWithValues: day.slots.map { ($0.id, $0) })
-            // The weeks each lift ends in a rest-pause or drop set, once for the day.
-            let styles = model.slotStyles(for: day, of: mesocycle)
-            let lifts: [Lift] = laidOut.rows.filter(\.isStrength).compactMap { row in
-                guard let slot = slots[row.id] else { return nil }
-                let exercise = model.catalog.resolve(slot.exerciseID)
-                if numbers[exercise.id] == nil {
-                    let record = model.record(for: exercise)
-                    numbers[exercise.id] = (
-                        strength.flatMap { record.score(for: exercise, bodyweightKg: $0.bodyweightKg, sex: $0.sex) }, record.current
-                    )
-                }
-                let sets = ProgramLayout.setsByWeek(slot, block: block).map(\.sets)
-                let most = Double(sets.max() ?? 1)
-                return Lift(
-                    row: row, exercise: exercise,
-                    cells: ProgramLayout.ledger(
-                        slot: slot, day: day, of: mesocycle, records: records, next: next, today: today, styles: styles[slot.id] ?? [:]),
-                    volume: sets.map { Double($0) / max(1, most) }, score: numbers[exercise.id]?.score, estimateKg: numbers[exercise.id]?.estimate)
+extension DeskContent.Week {
+    fileprivate init(_ week: ProgramDeskFacts.Week) {
+        id = week.id
+        title =
+            switch week.week {
+            case .loading(let index): "Week \(index + 1)"
+            case .deload: "Deload"
+            // Trained before the block's start or after its end, which a trip moved.
+            case .before: "Before"
+            case .after: "After"
             }
-            let conditioning = laidOut.rows.filter { $0.blockKind == .conditioning }
-            let others = laidOut.rows.filter { !$0.isStrength && $0.blockKind != .conditioning }
-            var extras: [(kind: SessionBlockKind, rows: [ProgramRow])] = []
-            for row in others {
-                if let index = extras.firstIndex(where: { $0.kind == row.blockKind }) {
-                    extras[index].rows.append(row)
-                } else {
-                    extras.append((row.blockKind, [row]))
-                }
+        let start = Format.day(week.range.start, style: .dateTime.day())
+        dates = "\(start) – \(Format.day(week.range.end, style: .dateTime.day().month(.abbreviated)))"
+        state =
+            switch week.state {
+            case .now: "Now"
+            case .done: "Done"
+            case .deload: "Deload"
+            case .heaviest: "Heaviest"
+            case nil: ""
             }
-            order += lifts.map(\.id) + conditioning.map(\.id) + extras.compactMap(\.rows.first?.id)
-            let workSets = day.strengthSlots.map { $0.sets(week: 0) }.reduce(0, +)
-            let isNext = next?.dayID == day.id
-            let caption = "\(lifts.count) \(lifts.count == 1 ? "lift" : "lifts") · \(workSets) sets · ~\(day.minutes) min"
-            return DeskDay(
-                id: day.id, name: day.name, caption: caption, mobility: Format.mobilityExtra(minutes: day.mobilityMinutes),
-                line: caption + Format.mobilityNote(day),
-                weeks: ProgramLayout.ledger(day: day, of: mesocycle, records: records, next: next, today: today),
-                nextMinutes: isNext ? next?.estimatedMinutes : nil, lifts: lifts, conditioning: conditioning, extras: extras)
-        }
-        self.order = order
+        load = week.load
+        isNow = week.isNow
+        isDone = week.isDone
+    }
+}
+
+extension DeskContent.DeskDay {
+    fileprivate init(_ day: ProgramDeskFacts.DeskDay) {
+        id = day.id
+        name = day.name
+        caption = "\(day.lifts.count) \(day.lifts.count == 1 ? "lift" : "lifts") · \(day.workSets) sets · ~\(day.minutes) min"
+        mobility = Format.mobilityExtra(minutes: day.mobilityMinutes)
+        line = [caption, mobility].compactMap(\.self).joined(separator: " · ")
+        weeks = day.weeks
+        nextMinutes = day.nextMinutes
+        nextIsToday = day.nextIsToday
+        lifts = day.lifts
+        conditioning = day.conditioning
+        extras = day.extras
     }
 }
 
@@ -343,7 +308,6 @@ private struct WeekHeader: View {
 /// A day of the block: its name and what's in it, when it was done each week, its lifts across the
 /// weeks, and the rest of the day as quiet lines.
 private struct DaySection<Menu: View>: View {
-    @Environment(AppModel.self) private var model
     let day: DeskContent.DeskDay
     let content: DeskContent
     let layout: DeskLayout
@@ -367,7 +331,7 @@ private struct DaySection<Menu: View>: View {
                     .onTapGesture { selection = row.id }
                     .contextMenu { menu(row) }
             }
-            ForEach(day.extras, id: \.kind) { extra in
+            ForEach(day.extras) { extra in
                 ExtrasLine(kind: extra.kind, rows: extra.rows, selection: $selection)
             }
             if let heat = content.heat { HeatLine(offer: heat) }
@@ -403,15 +367,16 @@ private struct DaySection<Menu: View>: View {
             .frame(width: layout.names, alignment: .leading)
             ForEach(Array(day.weeks.enumerated()), id: \.offset) { _, week in
                 Group {
-                    if let done = week.done {
-                        Label(Format.day(done, style: .dateTime.weekday(.abbreviated).day()), systemImage: "checkmark")
-                            .foregroundStyle(Ink.text3)
-                    } else if week.isNext {
+                    // Before the day it was done: a column can have it done once and coming again.
+                    if week.isNext {
                         HStack(spacing: 6) {
                             Circle().fill(Color.accentColor).frame(width: 7, height: 7)
                             Text(nextLabel).fontWeight(.bold)
                         }
                         .foregroundStyle(Ink.words(.accentColor))
+                    } else if let done = week.done {
+                        Label(Format.day(done, style: .dateTime.weekday(.abbreviated).day()), systemImage: "checkmark")
+                            .foregroundStyle(Ink.text3)
                     } else if week.missed {
                         Text("Not done").foregroundStyle(Ink.text3)
                     }
@@ -432,11 +397,10 @@ private struct DaySection<Menu: View>: View {
         Text(day.name).font(.system(size: 15, weight: .bold)).tracking(-0.2).foregroundStyle(Ink.text).fixedSize()
     }
 
-    /// "Tonight · ~57 min", or "Next · ~57 min" when it isn't today's.
+    /// "Today · ~57 min", or "Next · ~57 min" when it isn't today's.
     private var nextLabel: String {
-        let today = model.analysis?.next?.scheduledToday == true
         let minutes = day.nextMinutes.map { " · ~\($0) min" } ?? ""
-        return (today ? "Today" : "Next") + minutes
+        return (day.nextIsToday ? "Today" : "Next") + minutes
     }
 }
 
@@ -633,21 +597,40 @@ private struct LedgerCellView: View {
             }
             switch cell.state {
             case .done:
-                HStack(spacing: 3) {
-                    ForEach(Array(cell.ratings.enumerated()), id: \.offset) { _, rating in
-                        Circle().fill(rating.color).frame(width: 6, height: 6)
-                    }
-                }
+                ratings
             case .next:
-                if let change = cell.changeKg {
-                    Text(changeText(change)).font(.system(size: 11.5, weight: change == 0 ? .regular : .semibold))
-                        .foregroundStyle(change == 0 ? Ink.text3 : Ink.text2)
+                if let change = cell.change(unit: unit) {
+                    Text(words(change)).font(.system(size: 11.5, weight: cell.changeKg == 0 ? .regular : .semibold))
+                        .foregroundStyle(cell.changeKg == 0 ? Ink.text3 : Ink.text2)
                         .fixedSize()
                 }
             case .planned:
                 EmptyView()
             case .missed:
                 EmptyView()
+            }
+        }
+    }
+
+    /// How each set went. Two sessions in one column can have more ratings than it has room for, and then as many as fit are drawn: the
+    /// cell's label says them all.
+    @ViewBuilder
+    private var ratings: some View {
+        let count = cell.ratings.count
+        if count <= 5 {
+            dots(count)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach((0...count).reversed(), id: \.self) { dots($0) }
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    private func dots(_ count: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(cell.ratings.prefix(count).enumerated()), id: \.offset) { _, rating in
+                Circle().fill(rating.color).frame(width: 6, height: 6)
             }
         }
     }
@@ -661,16 +644,14 @@ private struct LedgerCellView: View {
         }
     }
 
-    private func changeText(_ kg: Double) -> String {
-        if abs(kg) < 0.01 { return "same" }
-        return (kg > 0 ? "+" : "−") + Format.number(unit.fromKilograms(abs(kg)), digits: 2)
+    private func words(_ change: ProgramLayout.LedgerChange) -> String {
+        switch change {
+        case .same: "same"
+        case .by(let amount): (amount > 0 ? "+" : "−") + Format.number(abs(amount), digits: 2)
+        }
     }
 
-    /// The load as a share of the estimated one-rep max, for a lift loaded as the estimate is.
-    private var fraction: Double? {
-        guard let kg = cell.loadKg, let estimateKg, estimateKg > 0, exercise.loadBasis == .external else { return nil }
-        return kg / estimateKg
-    }
+    private var fraction: Double? { cell.share(ofEstimateKg: estimateKg, basis: exercise.loadBasis) }
 
     private var accessibilityText: String {
         var parts: [String] = []
@@ -684,7 +665,7 @@ private struct LedgerCellView: View {
         if let style = cell.style { parts.append(style.label) }
         if let kg = cell.loadKg { parts.append(Format.load(kg, unit: unit, basis: exercise.loadBasis)) }
         if !cell.ratings.isEmpty { parts.append(cell.ratings.map(\.label).joined(separator: ", ")) }
-        if let change = cell.changeKg { parts.append(changeText(change)) }
+        if let change = cell.change(unit: unit) { parts.append(words(change)) }
         return parts.joined(separator: ", ")
     }
 }

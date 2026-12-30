@@ -574,8 +574,6 @@ private struct OutlineRow: View {
 
     var body: some View {
         let exercise = model.catalog.resolve(item.exerciseID)
-        let work = item.sets.filter(\.prescription.kind.countsAsWork)
-        let done = work.filter { !$0.isOpen }.count
         HStack(spacing: 10) {
             Image(systemName: item.plan.block.symbol).foregroundStyle(ink(item.plan.block.color)).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
@@ -584,12 +582,8 @@ private struct OutlineRow: View {
                     if item.plan.supersetGroup != nil { Pill(text: "Superset", color: .accentColor) }
                     if let style = item.openStyle { Pill(text: style.label, color: .accentColor) }
                 }
-                Text(
-                    item.cardioLine(model.units.distance)
-                        ?? (work.isEmpty || item.mobilityTest != nil
-                            ? item.plan.block.label : "\(done) of \(work.count) \(work.count == 1 ? "set" : "sets")")
-                )
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(Format.words(ItemProgress.reached(item, distance: model.units.distance)))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Spacer()
             if item.isDone {
@@ -704,8 +698,8 @@ struct ItemCard: View {
                 .accessibilityLabel("\(exercise.name) options")
                 .accessibilityIdentifier("session.itemOptions")
             }
-            if let replaced = item.plan.substitutedFor {
-                Text("Instead of \(model.catalog.resolve(replaced).name)").font(.caption).foregroundStyle(.secondary)
+            if let replaced = item.instead(catalog: model.catalog) {
+                Text("Instead of \(replaced.name)").font(.caption).foregroundStyle(.secondary)
             }
             if current || !item.isDone {
                 if let reason = item.plan.reason { Text(reason).font(.caption).foregroundStyle(.secondary) }

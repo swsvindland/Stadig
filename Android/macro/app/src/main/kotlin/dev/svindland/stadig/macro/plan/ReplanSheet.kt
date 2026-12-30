@@ -36,6 +36,7 @@ internal fun ReplanSheet(
         done = state.isDone,
         // What's under a finger as the plan comes, is another day's, or goes down for what's said over it.
         step = listOf(offer?.id, state.problem, sheet.unread, sheet.hasChanged),
+        title = stringResource(R.string.replan_title),
         foot = {
             InkButton(
                 stringResource(R.string.replan_use),

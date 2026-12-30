@@ -6,6 +6,14 @@
     <string name="rest_channel_name">Rest timer</string>
     <string name="rest_alarm_title">Rest\'s up</string>
     <string name="rest_alarm_next">Next: %1$s</string>
+    <!-- The running session's notification has its words in :lift:shared's strings_notice.xml. -->
+    <string name="session_channel_name">Session in progress</string>
+    <!-- The icon's shortcut, which iOS has none of. Launchers cut the first at about 10 letters and the second at about 25. -->
+    <string name="shortcut_start">Start</string>
+    <string name="shortcut_start_long">Start today\'s session</string>
+    <!-- The widget in the list it's picked from, in iOS's words. What it says is in :lift:shared's strings_widget.xml. -->
+    <string name="widget_name">Next Session</string>
+    <string name="widget_description">Your next session, one tap from starting.</string>
 
     <!-- Onboarding, in iOS's words (OnboardingView.swift). -->
     <string name="onboarding_get_started">Get started</string>
@@ -69,11 +77,13 @@
     <string name="onboarding_experience_detail">Most people underestimate how many reps they have left, so Stadig Lift checks more often at first. Accurate ratings earn trust, whatever your experience.</string>
 
     <!-- Training outside the gym (OutsideActivitiesEditor in ActivityViews.swift). -->
+    <string name="onboarding_health_detail">Sleep, HRV and resting heart rate shape your recovery budget. Runs and classes other apps record are counted automatically. Sessions are saved as workouts.</string>
     <string name="onboarding_outside_title">Training outside the gym</string>
     <string name="onboarding_outside_detail">Classes and sport you do regularly. Stadig Lift plans around them, because they spend the same recovery.</string>
     <string name="outside_every_week">Every week</string>
     <string name="outside_add">Add an activity</string>
     <string name="outside_none">None? That\'s fine.</string>
+    <string name="outside_none_health">None? That\'s fine. Runs and classes your watch records are picked up from Health Connect anyway.</string>
 
     <!-- The recurring activity's sheet (RecurringEditor). -->
     <string name="recurring_eyebrow">Outside the gym</string>
@@ -294,7 +304,6 @@
 
     <!-- The session's mobility test (MobilityTestControls.swift) and a hold's clock (HoldControls.swift). The test's name, its ratings and
          how it's done are the engine's; the pain's sentences are Format.painNeedsResult's. -->
-    <string name="test_eyebrow">Mobility test</string>
     <string name="test_eyebrow_best">Mobility test · best lately: %1$s</string>
     <string name="test_how">How</string>
     <string name="test_result">Result</string>

@@ -15,17 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
 import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.composer.Marker
@@ -79,12 +82,13 @@ internal fun MealColumn(
     said: Any?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(said) { if (said != null) scroll.animateScrollTo(0) }
+    val top = remember { BringIntoViewRequester() }
+    LaunchedEffect(said) { if (said != null) top.bringIntoView(Rect.Zero) }
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(scroll)
+            .pageScroll()
+            .bringIntoViewRequester(top)
             .padding(horizontal = 16.dp)
             .padding(bottom = 12.dp)
             .padding(roomUnderTheMessage() ?: PaddingValues()),

@@ -75,17 +75,32 @@ class ReaderRule : ExternalResource() {
     /** Has what [node] scrolls go on, as it does itself after the last thing in sight. False at its end. */
     fun goesOn(node: SemanticsNode): Boolean = node.does(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
 
+    /** The same before the first thing in sight. */
+    fun goesBack(node: SemanticsNode): Boolean = node.does(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+
     /** Has [node] come in sight, as it does with each thing it comes to. False for one that's all in sight, or as far as it goes. */
     fun bringsInSight(node: SemanticsNode): Boolean = node.does(android.R.id.accessibilityActionShowOnScreen)
 
-    /** Whether its focus is on [node]. A menu's window isn't where the page's is, and the focus is told of by the screen. */
+    /**
+     * Whether its focus is on [node], by where the phone says that is. A menu's window isn't where the page's is, and what's lower than a finger
+     * needs is told of as if it weren't, so the node is asked in the same way.
+     */
     fun isOn(node: SemanticsNodeInteraction): Boolean {
         val focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return false
         val at = Rect().also(focus::getBoundsInScreen)
         val it = node.fetchSemanticsNode()
-        val there = it.boundsInWindow.translate(it.positionOnScreen - it.positionInWindow)
+        val there = Rect()
+        it.withProvider { phone -> phone.createAccessibilityNodeInfo(it.id)?.getBoundsInScreen(there) }
         val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
-        return apart.all { abs(it) <= 1f }
+        return apart.all { abs(it) <= 1 }
+    }
+
+    /** Whether Compose has its focus on [node]. The phone has it let go as the reader goes to another window, and not at once. */
+    fun isByComposeOn(node: SemanticsNodeInteraction): Boolean {
+        var has = false
+        val it = node.fetchSemanticsNode()
+        it.withProvider { page -> has = page.createAccessibilityNodeInfo(it.id)?.isAccessibilityFocused == true }
+        return has
     }
 
     /** Goes in what a test shows whose [wordsFrom] it asks for: Compose works the order out as the page changes, and is to tell of it by then. */

@@ -37,7 +37,7 @@ internal fun Modifier.handleTakesNoFocus(): Modifier = focusProperties { canFocu
 /**
  * What a sheet that isn't a [SheetFrame] holds: a question's few rows, or a list. It goes in a `ModalBottomSheet` whose modifier is
  * [standsAtTheFoot], and does for a keyboard what a [SheetFrame] does: Enter does nothing where a lost focus lands, Escape does what Back
- * does, and the page under it is told of an Enter that closes it.
+ * does, and the page under it is told of an Enter that closes it. Only a finger pulls it down, as there.
  */
 @Composable
 fun SheetContent(
@@ -45,7 +45,7 @@ fun SheetContent(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    Column(modifier.fillMaxWidth().sheetKeys(back)) {
+    Column(modifier.fillMaxWidth().pulledByAFingerOnly().sheetKeys(back)) {
         LostFocusPlace()
         content()
     }

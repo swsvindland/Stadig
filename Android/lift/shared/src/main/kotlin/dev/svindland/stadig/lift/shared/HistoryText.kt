@@ -74,7 +74,8 @@ object HistoryText {
             row.sets?.let { strings.plural(R.plurals.history_sets, it, it) },
             row.effort?.let { strings.get(R.string.history_effort, it) },
             row.device,
-            row.source,
+            // Not every app has a name in Health Connect: one that has been taken off the phone since hasn't.
+            row.source?.ifBlank { strings.get(R.string.health) },
         )
 
     /** Over a session's title: "History · Thu 12 Nov". */

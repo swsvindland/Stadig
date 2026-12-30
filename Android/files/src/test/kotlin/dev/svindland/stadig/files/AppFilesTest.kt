@@ -58,11 +58,21 @@ class AppFilesTest {
     fun afterARestoreNoneOfItStays() {
         File(files.backupFolder(), "a.liftbackup").aged(0)
         File(files.exportFolder(), "Export/sets.csv").aged(0)
-        File(cache, "b.partial").aged(0)
+        File(files.backupFolder(), "b.liftbackup.partial").aged(0)
         File(cache, "restore/picked").aged(0)
         val others = File(cache, "image_cache/one").aged(0)
         files.clear()
         assertEquals(listOf(others), cache.walk().filter { it.isFile }.toList())
+    }
+
+    /** Others have folders in the cache too, which come and go by themselves: to look through them all is to meet one that's just gone. */
+    @Test
+    fun whatIsntOursIsLeftAlone() {
+        val others = listOf("one.partial", "image_cache/two.partial", "stadig-lift-shared/1/core/three.partial")
+        val there = others.map { File(cache, it).aged(48) }.toSet()
+        files.tidy(NOW)
+        files.clear()
+        assertEquals(there, cache.walk().filter { it.isFile }.toSet())
     }
 
     /** What was sent today may still be read where it went. What was half taken in or half made is no use to anybody. */

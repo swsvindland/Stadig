@@ -178,7 +178,7 @@ extension HealthBridge {
                 heartRate = await averageHeartRate(store: store, from: workout.startDate, to: workout.endDate)
             }
             var intensity: Int?
-            if let heartRate, let birth, let age = HealthMath.age(birth: birth, on: workout.startDate) {
+            if let heartRate, let birth, let age = HealthMath.age(birth: birth, on: workout.startDate, calendar: .current) {
                 intensity = HealthMath.intensity(averageHeartRate: heartRate, maxHeartRate: HealthMath.maxHeartRate(age: age))
             }
             logs.append(
@@ -254,12 +254,7 @@ extension HealthBridge {
     /// in the edit removes its sample.
     public func saveMeasurements(_ measurements: BodyMeasurements) async {
         guard let store else { return }
-        let calendar = Calendar.current
-        let midnight = measurements.day.date(calendar: calendar)
-        let date =
-            measurements.day == Day(Date(), calendar: calendar)
-            ? Date()
-            : calendar.date(bySettingHour: 12, minute: 0, second: 0, of: midnight) ?? midnight
+        let date = HealthMath.sampleTime(measurements.day, now: Date(), calendar: .current)
         let version = Int(Date().timeIntervalSince1970 * 1000)
 
         func sample(_ type: HKQuantityType, _ quantity: HKQuantity, key: String) -> HKQuantitySample {

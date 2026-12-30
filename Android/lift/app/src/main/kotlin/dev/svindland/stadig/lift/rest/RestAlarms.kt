@@ -1,29 +1,21 @@
 package dev.svindland.stadig.lift.rest
 
-import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
 import androidx.core.content.edit
+import dev.svindland.stadig.alerts.OnTimeAlarm
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.RestAlarmRequest
 
 /**
- * AlarmManager's calls on plain data, so the decisions in [AlarmManagerRestAlarm] run on the JVM. The real one,
- * [AlarmManagerClock], builds the one PendingIntent; every operation is for that one, so a new alarm replaces the old.
+ * The alarm for a rest's end on plain data, so what [AlarmManagerRestAlarm] does around it runs on the JVM. The real one is
+ * [RestAlarmClock]. There's one, so a new time replaces the old.
  */
 interface AlarmClock {
-    fun canScheduleExact(): Boolean
-
-    /** `setExactAndAllowWhileIdle(RTC_WAKEUP, ...)` for [alarm]'s end. */
-    fun setExact(alarm: RestAlarmRequest)
-
-    /** `setAndAllowWhileIdle(RTC_WAKEUP, ...)`: the system may bring it a little later. */
-    fun setInexact(alarm: RestAlarmRequest)
+    fun set(alarm: RestAlarmRequest)
 
     fun cancel()
 }
@@ -74,74 +66,45 @@ class PreferencesRestRecord(
 }
 
 /**
- * The rest's alarm on AlarmManager. [set] records the alarm, then schedules it: exact when the person has allowed exact
- * alarms, else inexact (a rest that ends a little late beats none). [cancel] clears the record first, so even an alarm
- * already on its way finds nothing to post (P70).
+ * The rest's alarm on AlarmManager. [set] records the alarm, then schedules it. [cancel] clears the record first, so even an alarm
+ * already on its way finds nothing to post (P70). Either way the last rest's "Rest's up" is old by then, and [takeBack] takes it out of the
+ * shade, where the session's own notification says what's up now (P267).
  */
 class AlarmManagerRestAlarm(
     private val clock: AlarmClock,
     private val record: RestRecord,
-    private val warn: (String, Throwable) -> Unit = { message, cause -> Log.w(TAG, message, cause) },
+    private val takeBack: () -> Unit,
 ) : RestAlarm {
     override fun set(alarm: RestAlarmRequest) {
+        takeBack()
         record.write(RestAlarmKey.of(alarm.sessionId, alarm.endsAtMillis))
-        if (clock.canScheduleExact()) {
-            try {
-                clock.setExact(alarm)
-            } catch (e: SecurityException) {
-                // The permission went between the check and the call.
-                warn("Exact alarms were refused; the rest's alarm may come late", e)
-                clock.setInexact(alarm)
-            }
-        } else {
-            clock.setInexact(alarm)
-        }
+        clock.set(alarm)
     }
 
     override fun cancel() {
         record.clear()
         clock.cancel()
-    }
-
-    private companion object {
-        const val TAG = "RestAlarm"
+        takeBack()
     }
 }
 
-/** The real [AlarmClock]: one broadcast PendingIntent (request code 0) to [RestAlarmReceiver]. */
-class AlarmManagerClock(
-    private val context: Context,
+/**
+ * The real [AlarmClock]: a listener's alarm, on the second while the session's service keeps the process, and a broadcast beside it for when
+ * the process is gone. Whichever comes first speaks ([restEnded]). An update of the app has to find the broadcast that the version before
+ * it set, so its receiver, its request code (0) and that it has no action stay as they are.
+ */
+class RestAlarmClock(
+    context: Context,
 ) : AlarmClock {
-    private val manager: AlarmManager = context.getSystemService(AlarmManager::class.java)
+    private val context = context.applicationContext
+    private val alarm = OnTimeAlarm(context, "${context.packageName}.REST", RestAlarmReceiver.intent(context, null))
 
-    override fun canScheduleExact(): Boolean = manager.canScheduleExactAlarms()
-
-    override fun setExact(alarm: RestAlarmRequest) =
-        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.endsAtMillis, operation(alarm))
-
-    override fun setInexact(alarm: RestAlarmRequest) =
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.endsAtMillis, operation(alarm))
-
-    override fun cancel() {
-        // No operation made yet means no alarm to take back.
-        val existing =
-            PendingIntent.getBroadcast(
-                context,
-                0,
-                RestAlarmReceiver.intent(context, null),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-            ) ?: return
-        manager.cancel(existing)
-        existing.cancel()
+    override fun set(alarm: RestAlarmRequest) {
+        val said = RestAlarmReceiver.extras(context, alarm)
+        this.alarm.set(alarm.endsAtMillis, said) { restEnded(context, said) }
     }
 
-    private fun operation(alarm: RestAlarmRequest): PendingIntent =
-        PendingIntent.getBroadcast(
-            context,
-            0,
-            RestAlarmReceiver.intent(context, alarm),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    override fun cancel() = alarm.cancel()
 }
 
 /** The notification channel the rest's notification posts to. */

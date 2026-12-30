@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.InSight
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalUndoHeight
 import dev.svindland.stadig.design.UndoPlace
@@ -134,7 +135,7 @@ internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
                     offset: Float,
                     size: Float,
                     containerSize: Float,
-                ): Float = super.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot.covered()))
+                ): Float = InSight.calculateScrollDistance(offset, size, maxOf(0f, containerSize - foot.covered()))
             }
         }
     CompositionLocalProvider(LocalBringIntoViewSpec provides clear, content = content)
@@ -144,10 +145,7 @@ internal fun ClearOfTheComposer(content: @Composable () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ScrollsByItself(content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalBringIntoViewSpec provides WHOLE, content = content)
-
-@OptIn(ExperimentalFoundationApi::class)
-private val WHOLE = object : BringIntoViewSpec {}
+    CompositionLocalProvider(LocalBringIntoViewSpec provides InSight, content = content)
 
 /**
  * A tab's [page] with the composer at its foot, as every tab has on iOS: one field, where what's typed is logged to [day] (null is
@@ -380,7 +378,9 @@ internal class ComposerFocus(
  * goes because the focus has left the field for what's over it is no way out.
  *
  * Asked for a moment after it has gone, Android says that it's coming, that it isn't, and then brings it. So one that hasn't been all the
- * way up has [COMES_BACK] to be on its way again.
+ * way up has [COMES_BACK] to be on its way again. So has one that was there already as the field got the focus: it can be the one before, whose
+ * going Android hasn't told of yet, though it has another face by now. And one that's asked for before that has moved stands as high as it from the
+ * start: it has been up once it has stood there for as long.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -393,26 +393,47 @@ private fun WhenTheKeyboardGoes(
     val density = LocalDensity.current
     LaunchedEffect(held.isInField, now, headed, density) {
         if (!held.isInField) return@LaunchedEffect
+        var whose = Whose.LAST
+        var stood = 0
         var wasUp = false
         // Only what changes comes, and not each frame of the way.
-        snapshotFlow {
-            val whole = headed.getBottom(density)
-            when {
-                whole == 0 -> Keyboard.GONE
-                now.getBottom(density) < whole -> Keyboard.COMING
-                else -> Keyboard.UP
+        val keyboard =
+            snapshotFlow {
+                val whole = headed.getBottom(density)
+                val there = now.getBottom(density)
+                when {
+                    there == 0 || (whole == 0 && there < stood) -> whose = Whose.OWN
+                    whole == 0 && whose == Whose.LAST -> whose = Whose.EITHER
+                }
+                if (whole > 0) stood = there
+                when {
+                    whole == 0 -> Keyboard.GONE
+                    there < whole -> Keyboard.COMING
+                    else -> Keyboard.UP
+                }
             }
-        }.dropWhile { it == Keyboard.GONE }.collectLatest {
-            if (it == Keyboard.UP) wasUp = true
-            if (it != Keyboard.GONE) return@collectLatest
-            if (!wasUp) delay(COMES_BACK)
-            if (held.isInField) close()
-        }
+        keyboard
+            .dropWhile { it == Keyboard.GONE }
+            .collectLatest {
+                if (it == Keyboard.UP && whose != Whose.LAST) {
+                    if (whose == Whose.EITHER) delay(COMES_BACK)
+                    wasUp = true
+                }
+                if (it != Keyboard.GONE) return@collectLatest
+                if (!wasUp) delay(COMES_BACK)
+                if (held.isInField) close()
+            }
     }
 }
 
 /** Where the window has the phone's keyboard: [GONE] as soon as it's on its way down. */
 private enum class Keyboard { GONE, COMING, UP }
+
+/**
+ * The one that's there is the [LAST] one's until Android tells of its going. From then on it can be [EITHER], and it's the field's [OWN] once there
+ * was none or the last one had begun to go down.
+ */
+private enum class Whose { LAST, EITHER, OWN }
 
 /**
  * It sets out again only once the motion it was called off in has gone on to its end. Of 20 on an emulator, one at about a phone's own speed

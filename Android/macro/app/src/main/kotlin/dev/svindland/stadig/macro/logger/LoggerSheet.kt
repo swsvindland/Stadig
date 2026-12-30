@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +38,7 @@ import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.SheetFrame
 import dev.svindland.stadig.design.UndoPlace
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.rememberRowsFocus
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.amount.amountPage
@@ -448,7 +447,7 @@ private fun SearchPage(
                 } else if (!pinsFoot && problems.isNotEmpty()) {
                     // The first look-up failed: there's no list for it to be in.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                        Column(Modifier.verticalScroll(rememberScrollState())) { LoggerProblems(problems, isLow) }
+                        Column(Modifier.pageScroll()) { LoggerProblems(problems, isLow) }
                     }
                 }
             }

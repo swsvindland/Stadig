@@ -1,6 +1,7 @@
 package dev.svindland.stadig.macro
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,8 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.svindland.stadig.alerts.AppForeground
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
 import dev.svindland.stadig.design.ProvideWindow
@@ -24,8 +29,11 @@ import dev.svindland.stadig.design.StadigTheme
 import dev.svindland.stadig.design.asOnAPhoneIn
 import dev.svindland.stadig.design.inTextLocale
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takeArguments
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
+import dev.svindland.stadig.macro.shared.MacroWayIn
+import dev.svindland.stadig.macro.shared.MacroWaysIn
 import kotlinx.coroutines.launch
 
 /** Words and marks on Stadig Macro's green (Theme.swift's `onAccent`). */
@@ -40,23 +48,31 @@ fun MacroTheme(content: @Composable () -> Unit) = StadigTheme(accent = Ink.macro
  * launch arguments from the intent's string-array extra `args` (see [LaunchArguments]).
  */
 class MainActivity : ComponentActivity() {
-    private lateinit var model: MacroAppModel
+    private var model: MacroAppModel? = null
+    private var waysIn: MacroWaysIn? = null
 
     /** Before anything is shown: every window's text is in English, in the phone's region. */
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inTextLocale())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (isASecondOne()) return finish()
         enableEdgeToEdge()
-        val arguments = LaunchArguments.parse(intent.getStringArrayExtra("args")?.toList().orEmpty(), BuildConfig.DEBUG)
+        val arguments = LaunchArguments.parse(intent.takeArguments(BuildConfig.DEBUG), BuildConfig.DEBUG)
         val store = if (arguments.inMemoryStore) MacroStoreChoice.InMemory else MacroStoreChoice.File
         // A recreate (savedInstanceState != null) keeps the model the application holds; see MacroModels.
         val fresh = savedInstanceState == null
         val lastTab =
             if (arguments.inMemoryStore) LastTab.NONE else LastTab(getSharedPreferences("main", Context.MODE_PRIVATE))
         val application = application as MacroApplication
-        val app = application.model(store, freshLaunch = fresh)
+        val app = application.model(store, freshLaunch = fresh, tellsOutside = arguments.tellsOutside)
         model = app
+        val waysIn =
+            ViewModelProvider(this, viewModelFactory { initializer { MacroWaysIn(app.state) } })[MacroWaysIn::class]
+        this.waysIn = waysIn
+        // The tap that opened the app is followed once. The activity made again has its intent still, and so has an app that was left with
+        // Back and is opened from the list of recent ones.
+        if (fresh && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         // `-seedSampleData` fills an empty store and `-skipOnboarding` finishes setup, once, on a fresh launch, before the root
         // shows anything.
         val seed = arguments.seed
@@ -76,7 +92,7 @@ class MainActivity : ComponentActivity() {
                     if (waiting) {
                         Box(Modifier.fillMaxSize().background(Ink.ground.resolve()))
                     } else {
-                        RootScreen(app, arguments, lastTab)
+                        RootScreen(app, arguments, lastTab, waysIn = waysIn)
                     }
                 }
             }
@@ -90,6 +106,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * An app that a reminder opened, with a page of Android's over it, the one a file is picked on say, and opened from its icon then: Android
+     * makes another over that page, since the icon's intent isn't the one the task began with. What was there has come forward by now, as it
+     * was left.
+     */
+    private fun isASecondOne() =
+        !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+
+    /** A tap outside the app while it's open. The intent isn't kept: a recreate reads the launch arguments from the first. */
+    override fun onNewIntent(intent: Intent) {
+        // Android tells its own listeners in the next line, so what else came along goes first.
+        intent.takeArguments(BuildConfig.DEBUG)
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        MacroWayIn.of(intent.action)?.let { waysIn?.came(it) }
+    }
+
     /** Reads the status on each minute while the app is in front, so midnight reaches a page left open. */
     private fun followTheClock(app: MacroAppModel) {
         lifecycleScope.launch {
@@ -100,13 +136,20 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // The process may be from days ago, and the phone's languages others by now, or the catalogs in another place.
-        lifecycleScope.launch { val _ = model.openCatalogs() }
+        lifecycleScope.launch { val _ = model?.openCatalogs() }
+    }
+
+    override fun onPause() {
+        AppForeground.paused()
+        model?.leavesTheFront()
+        super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        AppForeground.resumed()
         // A night in the background moves today on, and a flight the zone, whose broadcast only reaches a running process. The
         // model checks the zone before every read it makes (MacroAppModel's checkZone), so this one is in the phone's.
-        model.refresh()
+        model?.refresh()
     }
 }

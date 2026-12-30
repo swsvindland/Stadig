@@ -68,6 +68,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.liftSources
 import dev.svindland.stadig.lift.today.AssessmentPage
+import dev.svindland.stadig.lift.today.OnSteps
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CoroutineScope
@@ -277,6 +278,7 @@ class RestoredPageTest {
                 onOpenBody = {},
                 onReplan = {},
                 onSettings = {},
+                steps = OnSteps({}, {}, {}, isShut = false),
                 arguments = LaunchArguments.NONE.copy(uiTesting = true),
                 asksRecovery = false,
                 onRecoveryAsked = {},
@@ -338,7 +340,7 @@ class RestoredPageTest {
     fun outsideTheGymKeepsItsPlace() =
         assertKeepsItsPlace("settings.outsidePage", fontScale = 2f) {
             val page = anew { ProfileEditViewModel(model, ProfilePage.OUTSIDE, SavedStateHandle()) }
-            Box(Modifier.height(320.dp)) { OutsidePage(page, adding = false, onBack = {}) }
+            Box(Modifier.height(320.dp)) { OutsidePage(page, adding = false, canHaveHealth = false, onBack = {}) }
         }
 
     @Test

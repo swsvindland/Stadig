@@ -136,11 +136,60 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<ExerciseScreen>
 
+    /**
+     * Program's desk: the block running now, or the next one, its weeks across and each day's lifts down. Asking is as for [plan],
+     * here and in the four after it.
+     */
+    suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen>
+
+    /**
+     * A slot of either block in full, with no [SlotScreen.slot] once it has gone. Its day at another length is worked out to look
+     * at, and never saved.
+     */
+    suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen>
+
+    /** The block with nothing selected: why it's as it is, and its calendar. */
+    suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen>
+
+    /** The next block in a column beside this one. Swift plans one to look at the first time it's asked since the records changed. */
+    suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen>
+
+    /** The library's list for what's typed and picked. The exercise beside it is [exercise]'s. */
+    suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen>
+
     /** The session in progress for the bar over the tabs, with no [LiveBarScreen.live] without one. Asking is as for [plan]. */
     suspend fun liveBar(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveBarScreen>
+
+    /**
+     * What the next session's widget shows, as the text the widget's file holds: Swift's own, which decodes as a [WidgetScreen] or is
+     * [dev.svindland.stadig.swift.BridgeProblem.Unexpected] here, where the file that's there can still be kept. Asking is as for [plan].
+     * A launch that keeps nothing (`-inMemoryStore`) doesn't ask: its sample lifter would be on somebody's home screen.
+     */
+    suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String>
 
     /**
      * Progress: Strength and its lifts, the other scores, the ratings and what History has. [range] is what the changes are over,
@@ -273,6 +322,36 @@ interface LiftAppBridge {
         zoneId: String,
     ): BridgeResult<RecordAnswer>
 
+    /** History as a table, found and sorted by Swift over the whole of it. Asking is as for [plan]. */
+    suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen>
+
+    /** The outside activity [activityId] in full, and not [ActivityDetailScreen.found] once it's gone. Asking is as for [plan]. */
+    suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen>
+
+    /** The scoreboard of the session in progress. Asked after each answer of [session] and at each new minute, never each second. */
+    suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen>
+
+    /**
+     * Deletes several sessions and activities, or puts them back: all of them or none. However many they are, they're one of the last
+     * eight. Asked again as [recordAnswer] is, with the same id and records.
+     */
+    suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer>
+
     /** Every progress photo, without its picture. Asking is as for [plan]; the first one after the app starts reads them all, one at a time. */
     suspend fun photos(
         nowMillis: Long,
@@ -325,6 +404,36 @@ interface LiftAppBridge {
     ): BridgeResult<SwapScreen>
 
     /**
+     * How things stand with Health Connect after a look, and what to read when a reading is due. A look says what the phone says; what the
+     * person chose goes with it, and the answer has the line to keep of it. This and the next two have JSON in and out: :health writes and
+     * reads it (HealthCore).
+     */
+    suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer>
+
+    /** Hands over what was read, and returns the status after it. A reading that isn't the last one asked for changes nothing. */
+    suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus>
+
+    /**
+     * What there is to save to Health Connect and to delete there, in order, once the request has said what became of the last ones. A
+     * session that finishes, a check-in and a delete put something on the list, so it's asked after each, and again for as long as all of the
+     * last ones are done or refused. When one had to wait, that's said once, and the next try is for the next time the person comes back:
+     * each is let go of after five that didn't work, which asked at once are over in a second.
+     */
+    suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String>
+
+    /**
      * One file as Stadig Macro serves it, put where Swift keeps them if its rules take it. Whether anything on disk changed; a file that's
      * refused for good is false, not a failure. Nothing shows it before [readShared].
      */
@@ -367,26 +476,15 @@ class RealLiftAppBridge(
     wroteShared: () -> Unit = {},
 ) : LiftAppBridge {
     private val app =
-        SwiftHandle<LiftApp>(open = { arena: SwiftArena ->
-            LiftApp.init(path, sharedPath, inMemory, arena)
-        })
-
-    private val writes = OwnWrites(wroteShared)
-
-    /** Every call goes through here. One that failed may have written before it did. */
-    private fun <Answer> ask(call: (LiftApp) -> Answer): Answer =
-        app.use {
-            try {
-                call(it)
-            } finally {
-                writes.are(it.sharedWrites())
-            }
-        }
+        TellingHandle(
+            SwiftHandle(open = { arena: SwiftArena -> LiftApp.init(path, sharedPath, inMemory, arena) }),
+            wroteShared,
+        )
 
     override suspend fun status(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(ask { it.statusJSON(nowMillis, zoneId) }) }
+    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.statusJSON(nowMillis, zoneId) }) }
 
     override suspend fun onboarding(
         request: OnboardingRequest,
@@ -395,7 +493,7 @@ class RealLiftAppBridge(
     ): BridgeResult<OnboardingScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<OnboardingScreen>(ask { it.onboardingJSON(sent, nowMillis, zoneId) })
+            bridgeJson<OnboardingScreen>(app.use { it.onboardingJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun completeOnboarding(
@@ -405,7 +503,7 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(answers)
-            bridgeJson<AppStatus>(ask { it.completeOnboarding(sent, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.completeOnboarding(sent, nowMillis, zoneId) })
         }
 
     override suspend fun today(
@@ -414,7 +512,7 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<TodayScreen> =
         // 0 is the block's own length.
-        swiftCall(TAG) { bridgeJson<TodayScreen>(ask { it.todayJSON(minutes ?: 0, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<TodayScreen>(app.use { it.todayJSON(minutes ?: 0, nowMillis, zoneId) }) }
 
     override suspend fun todayAnswer(
         request: TodayRequest,
@@ -423,7 +521,7 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<AppStatus>(ask { it.todayAnswerJSON(sent, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.todayAnswerJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun lifeMode(
@@ -433,7 +531,7 @@ class RealLiftAppBridge(
     ): BridgeResult<LifeModeScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<LifeModeScreen>(ask { it.lifeModeJSON(sent, nowMillis, zoneId) })
+            bridgeJson<LifeModeScreen>(app.use { it.lifeModeJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun activity(
@@ -443,7 +541,7 @@ class RealLiftAppBridge(
     ): BridgeResult<ActivityScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<ActivityScreen>(ask { it.activityJSON(sent, nowMillis, zoneId) })
+            bridgeJson<ActivityScreen>(app.use { it.activityJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun checkIn(
@@ -453,13 +551,13 @@ class RealLiftAppBridge(
     ): BridgeResult<CheckInScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<CheckInScreen>(ask { it.checkInJSON(sent, nowMillis, zoneId) })
+            bridgeJson<CheckInScreen>(app.use { it.checkInJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun plan(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<PlanScreen> = swiftCall(TAG) { bridgeJson<PlanScreen>(ask { it.planJSON(nowMillis, zoneId) }) }
+    ): BridgeResult<PlanScreen> = swiftCall(TAG) { bridgeJson<PlanScreen>(app.use { it.planJSON(nowMillis, zoneId) }) }
 
     override suspend fun planDay(
         mesocycleId: String,
@@ -468,7 +566,7 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<PlanDayScreen> =
         swiftCall(TAG) {
-            bridgeJson<PlanDayScreen>(ask { it.planDayJSON(mesocycleId, dayId, nowMillis, zoneId) })
+            bridgeJson<PlanDayScreen>(app.use { it.planDayJSON(mesocycleId, dayId, nowMillis, zoneId) })
         }
 
     override suspend fun programSwap(
@@ -478,7 +576,7 @@ class RealLiftAppBridge(
     ): BridgeResult<ProgramSwapScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<ProgramSwapScreen>(ask { it.programSwapJSON(sent, nowMillis, zoneId) })
+            bridgeJson<ProgramSwapScreen>(app.use { it.programSwapJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun nextBlock(
@@ -488,7 +586,7 @@ class RealLiftAppBridge(
     ): BridgeResult<NextBlockScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<NextBlockScreen>(ask { it.nextBlockJSON(sent, nowMillis, zoneId) })
+            bridgeJson<NextBlockScreen>(app.use { it.nextBlockJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun planAnswer(
@@ -498,7 +596,7 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(answer)
-            bridgeJson<AppStatus>(ask { it.planAnswerJSON(sent, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.planAnswerJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun exercise(
@@ -506,39 +604,87 @@ class RealLiftAppBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<ExerciseScreen> =
-        swiftCall(TAG) { bridgeJson<ExerciseScreen>(ask { it.exerciseJSON(exerciseId, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<ExerciseScreen>(app.use { it.exerciseJSON(exerciseId, nowMillis, zoneId) }) }
+
+    override suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<DeskScreen>(app.use { it.programJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<SlotScreen>(app.use { it.programSlotJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen> =
+        swiftCall(TAG) { bridgeJson<BlockOverviewScreen>(app.use { it.overviewJSON(nowMillis, zoneId) }) }
+
+    override suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen> =
+        swiftCall(TAG) { bridgeJson<NextBlockColumnScreen>(app.use { it.offeredBlockJSON(nowMillis, zoneId) }) }
+
+    override suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<LibraryScreen>(app.use { it.libraryJSON(sent, nowMillis, zoneId) })
+        }
 
     override suspend fun liveBar(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<LiveBarScreen> =
-        swiftCall(TAG) { bridgeJson<LiveBarScreen>(ask { it.liveBarJSON(nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<LiveBarScreen>(app.use { it.liveBarJSON(nowMillis, zoneId) }) }
+
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> =
+        swiftCall(TAG) { app.use { it.widgetJSON(nowMillis, zoneId) }.also { bridgeJson<WidgetScreen>(it) } }
 
     override suspend fun progress(
         range: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<ProgressScreen> =
-        swiftCall(TAG) { bridgeJson<ProgressScreen>(ask { it.progressJSON(range, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<ProgressScreen>(app.use { it.progressJSON(range, nowMillis, zoneId) }) }
 
     override suspend fun shape(
         range: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<ShapeScreen> =
-        swiftCall(TAG) { bridgeJson<ShapeScreen>(ask { it.shapeJSON(range, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<ShapeScreen>(app.use { it.shapeJSON(range, nowMillis, zoneId) }) }
 
     override suspend fun score(
         stat: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<ScoreScreen> =
-        swiftCall(TAG) { bridgeJson<ScoreScreen>(ask { it.scoreJSON(stat, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<ScoreScreen>(app.use { it.scoreJSON(stat, nowMillis, zoneId) }) }
 
     override suspend fun body(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<BodyScreen> = swiftCall(TAG) { bridgeJson<BodyScreen>(ask { it.bodyJSON(nowMillis, zoneId) }) }
+    ): BridgeResult<BodyScreen> = swiftCall(TAG) { bridgeJson<BodyScreen>(app.use { it.bodyJSON(nowMillis, zoneId) }) }
 
     override suspend fun measurement(
         request: MeasurementRequest,
@@ -547,14 +693,14 @@ class RealLiftAppBridge(
     ): BridgeResult<MeasurementScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<MeasurementScreen>(ask { it.measurementJSON(sent, nowMillis, zoneId) })
+            bridgeJson<MeasurementScreen>(app.use { it.measurementJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun settings(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<SettingsScreen> =
-        swiftCall(TAG) { bridgeJson<SettingsScreen>(ask { it.settingsJSON(nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<SettingsScreen>(app.use { it.settingsJSON(nowMillis, zoneId) }) }
 
     override suspend fun setting(
         request: SettingRequest,
@@ -563,7 +709,7 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<AppStatus>(ask { it.settingJSON(sent, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.settingJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun profileEdit(
@@ -573,7 +719,7 @@ class RealLiftAppBridge(
     ): BridgeResult<ProfileEditScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<ProfileEditScreen>(ask { it.profileEditJSON(sent, nowMillis, zoneId) })
+            bridgeJson<ProfileEditScreen>(app.use { it.profileEditJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun gymEdit(
@@ -583,7 +729,7 @@ class RealLiftAppBridge(
     ): BridgeResult<GymEditScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<GymEditScreen>(ask { it.gymEditJSON(sent, nowMillis, zoneId) })
+            bridgeJson<GymEditScreen>(app.use { it.gymEditJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun weightStep(
@@ -593,7 +739,7 @@ class RealLiftAppBridge(
     ): BridgeResult<WeightStepScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<WeightStepScreen>(ask { it.weightStepJSON(sent, nowMillis, zoneId) })
+            bridgeJson<WeightStepScreen>(app.use { it.weightStepJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun makeBackup(
@@ -601,32 +747,33 @@ class RealLiftAppBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<BackupMade> =
-        swiftCall(TAG) { bridgeJson<BackupMade>(ask { it.makeBackupJSON(folder, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<BackupMade>(app.use { it.makeBackupJSON(folder, nowMillis, zoneId) }) }
 
     override suspend fun restoreBackup(
         path: String,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<RestoreAnswer> =
-        swiftCall(TAG) { bridgeJson<RestoreAnswer>(ask { it.restoreBackupJSON(path, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<RestoreAnswer>(app.use { it.restoreBackupJSON(path, nowMillis, zoneId) }) }
 
     override suspend fun makeCsv(
         folder: String,
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<CSVMade> = swiftCall(TAG) { bridgeJson<CSVMade>(ask { it.makeCSVJSON(folder, nowMillis, zoneId) }) }
+    ): BridgeResult<CSVMade> =
+        swiftCall(TAG) { bridgeJson<CSVMade>(app.use { it.makeCSVJSON(folder, nowMillis, zoneId) }) }
 
     override suspend fun debugErase(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(ask { it.debugErase(nowMillis, zoneId) }) }
+    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.debugErase(nowMillis, zoneId) }) }
 
     override suspend fun history(
         limit: Int,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<HistoryScreen> =
-        swiftCall(TAG) { bridgeJson<HistoryScreen>(ask { it.historyJSON(limit, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<HistoryScreen>(app.use { it.historyJSON(limit, nowMillis, zoneId) }) }
 
     override suspend fun sessionDetail(
         sessionId: String,
@@ -634,7 +781,7 @@ class RealLiftAppBridge(
         zoneId: String,
     ): BridgeResult<SessionDetailScreen> =
         swiftCall(TAG) {
-            bridgeJson<SessionDetailScreen>(ask { it.sessionDetailJSON(sessionId, nowMillis, zoneId) })
+            bridgeJson<SessionDetailScreen>(app.use { it.sessionDetailJSON(sessionId, nowMillis, zoneId) })
         }
 
     override suspend fun recordAnswer(
@@ -644,19 +791,56 @@ class RealLiftAppBridge(
     ): BridgeResult<RecordAnswer> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<RecordAnswer>(ask { it.recordAnswerJSON(sent, nowMillis, zoneId) })
+            bridgeJson<RecordAnswer>(app.use { it.recordAnswerJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<HistoryTableScreen>(app.use { it.historyTableJSON(sent, nowMillis, zoneId) })
+        }
+
+    override suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen> =
+        swiftCall(TAG) {
+            bridgeJson<ActivityDetailScreen>(app.use { it.activityDetailJSON(activityId, nowMillis, zoneId) })
+        }
+
+    override suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen> =
+        swiftCall(TAG) {
+            bridgeJson<BoardScreen>(app.use { it.boardJSON(nowMillis, zoneId) })
+        }
+
+    override suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> =
+        swiftCall(TAG) {
+            val sent = BridgeJson.encodeToString(request)
+            bridgeJson<RecordAnswer>(app.use { it.recordsJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun photos(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<PhotosScreen> =
-        swiftCall(TAG) { bridgeJson<PhotosScreen>(ask { it.photosJSON(nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<PhotosScreen>(app.use { it.photosJSON(nowMillis, zoneId) }) }
 
     override suspend fun photoSize(
         width: Int,
         height: Int,
-    ): BridgeResult<PhotoSize> = swiftCall(TAG) { bridgeJson<PhotoSize>(ask { it.photoSizeJSON(width, height) }) }
+    ): BridgeResult<PhotoSize> = swiftCall(TAG) { bridgeJson<PhotoSize>(app.use { it.photoSizeJSON(width, height) }) }
 
     override suspend fun addPhoto(
         request: PhotoRequest,
@@ -666,11 +850,11 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<AppStatus>(ask { it.addPhotoJSON(sent, jpeg, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.addPhotoJSON(sent, jpeg, nowMillis, zoneId) })
         }
 
     override suspend fun photo(photoId: String): BridgeResult<ByteArray> =
-        swiftCall(TAG) { ask { it.photoJPEG(photoId) } }
+        swiftCall(TAG) { app.use { it.photoJPEG(photoId) } }
 
     override suspend fun session(
         request: SessionRequest,
@@ -679,7 +863,7 @@ class RealLiftAppBridge(
     ): BridgeResult<LiveSessionScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<LiveSessionScreen>(ask { it.sessionJSON(sent, nowMillis, zoneId) })
+            bridgeJson<LiveSessionScreen>(app.use { it.sessionJSON(sent, nowMillis, zoneId) })
         }
 
     override suspend fun finishSession(
@@ -689,7 +873,7 @@ class RealLiftAppBridge(
     ): BridgeResult<FinishResult> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<FinishResult>(ask { it.finishSession(sent, nowMillis, zoneId) })
+            bridgeJson<FinishResult>(app.use { it.finishSession(sent, nowMillis, zoneId) })
         }
 
     override suspend fun summary(
@@ -697,7 +881,7 @@ class RealLiftAppBridge(
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<SummaryScreen> =
-        swiftCall(TAG) { bridgeJson<SummaryScreen>(ask { it.summaryJSON(sessionId, nowMillis, zoneId) }) }
+        swiftCall(TAG) { bridgeJson<SummaryScreen>(app.use { it.summaryJSON(sessionId, nowMillis, zoneId) }) }
 
     override suspend fun swapOptions(
         request: SwapRequest,
@@ -706,19 +890,40 @@ class RealLiftAppBridge(
     ): BridgeResult<SwapScreen> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(request)
-            bridgeJson<SwapScreen>(ask { it.swapJSON(sent, nowMillis, zoneId) })
+            bridgeJson<SwapScreen>(app.use { it.swapJSON(sent, nowMillis, zoneId) })
         }
+
+    override suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> =
+        swiftCall(TAG) { HealthAnswer(app.use { it.healthJSON(request, nowMillis, zoneId) }) }
+
+    override suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.takeHealthJSON(reading, nowMillis, zoneId) }) }
+
+    override suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> = swiftCall(TAG) { app.use { it.healthWritesJSON(request, nowMillis, zoneId) } }
 
     override suspend fun takeShared(
         path: String,
         file: ByteArray,
         nowMillis: Long,
-    ): BridgeResult<Boolean> = swiftCall(TAG) { ask { it.takeShared(path, file, nowMillis) } }
+    ): BridgeResult<Boolean> = swiftCall(TAG) { app.use { it.takeShared(path, file, nowMillis) } }
 
     override suspend fun readShared(
         nowMillis: Long,
         zoneId: String,
-    ): BridgeResult<AppStatus> = swiftCall(TAG) { bridgeJson<AppStatus>(ask { it.readSharedJSON(nowMillis, zoneId) }) }
+    ): BridgeResult<AppStatus> =
+        swiftCall(TAG) { bridgeJson<AppStatus>(app.use { it.readSharedJSON(nowMillis, zoneId) }) }
 
     override suspend fun debugSession(
         arguments: DebugSession,
@@ -727,7 +932,7 @@ class RealLiftAppBridge(
     ): BridgeResult<AppStatus> =
         swiftCall(TAG) {
             val sent = BridgeJson.encodeToString(arguments)
-            bridgeJson<AppStatus>(ask { it.debugSession(sent, nowMillis, zoneId) })
+            bridgeJson<AppStatus>(app.use { it.debugSession(sent, nowMillis, zoneId) })
         }
 
     override fun close() = app.close()
@@ -735,4 +940,23 @@ class RealLiftAppBridge(
     private companion object {
         const val TAG = "RealLiftAppBridge"
     }
+}
+
+/** The bridge's one way to Swift, so that no call's writes go untold of. One that failed may have written before it did. */
+private class TellingHandle(
+    private val handle: SwiftHandle<LiftApp>,
+    wroteShared: () -> Unit,
+) {
+    private val writes = OwnWrites(wroteShared)
+
+    fun <Answer> use(call: (LiftApp) -> Answer): Answer =
+        handle.use {
+            try {
+                call(it)
+            } finally {
+                writes.are(it.sharedWrites())
+            }
+        }
+
+    fun close() = handle.close()
 }

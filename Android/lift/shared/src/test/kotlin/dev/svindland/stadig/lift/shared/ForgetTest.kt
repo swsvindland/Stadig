@@ -249,6 +249,30 @@ class ForgetTest {
         }
     }
 
+    /** Several at once are a tap as one is: these had failed, and were being tried again. */
+    @Test
+    fun severalOutDuringARestoreAreAnswered() =
+        runTest {
+            open()
+            model.dismiss()
+            fake.batchAnswers += List(2) { STORAGE }
+            model.delete(listOf(RecordItem("session", "b"), RecordItem("activity", "c")))
+            advanceUntilIdle()
+            val hold = CompletableDeferred<Unit>()
+            fake.recordHold = hold
+            model.tryAgain()
+            advanceUntilIdle()
+            fake.restoreAnswers += restored()
+            model.restoreBackup("/cache/restore/picked")
+            assertNull(model.problem.value)
+            assertEquals(setOf("b", "c"), model.away.value)
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(2, fake.batchCalls.size)
+            assertNotNull(model.problem.value)
+            assertEquals(emptySet(), model.away.value)
+        }
+
     /** The records go in whether or not the page that asked is still there, and then none of the rest may stay. */
     @Test
     fun itGoesOnWithoutWhoeverAsked() {

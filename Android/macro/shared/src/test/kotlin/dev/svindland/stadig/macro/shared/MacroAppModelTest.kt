@@ -2584,7 +2584,7 @@ class MacroAppModelTest {
     )
 
     private fun TestScope.models(built: MutableList<Built>) =
-        MacroModels { choice ->
+        MacroModels { choice, _ ->
             val bridge = FakeMacroAppBridge().apply { statusAnswers += ok(onboarded = false) }
             built += Built(choice, bridge)
             MacroAppModel(bridge, { base }, zone, {}, CoroutineScope(StandardTestDispatcher(testScheduler)))

@@ -40,13 +40,15 @@ internal fun ComposeTestRule.doubleTap(
 
 /**
  * A double tap where [tag] is in the page or sheet with [within], as a finger makes it: the second tap comes as soon as the first is
- * [answered], and lands in the same place on whatever is there by then. The place is the middle of it, or [at] of its size.
+ * [answered], or [between] milliseconds after, and lands in the same place on whatever is there by then. The place is the middle of it, or
+ * [at] of its size.
  */
 internal fun ComposeTestRule.doubleTapInPlace(
     tag: String,
     within: String,
     index: Int = 0,
     at: Offset = Offset(0.5f, 0.5f),
+    between: Long = BETWEEN_TWO_TAPS,
     answered: () -> Boolean,
 ) {
     letADoubleTapPass()
@@ -59,7 +61,7 @@ internal fun ComposeTestRule.doubleTapInPlace(
         mainClock.advanceTimeByFrame()
         answered()
     }
-    mainClock.advanceTimeBy(BETWEEN_TWO_TAPS)
+    mainClock.advanceTimeBy(between)
     val page = onNodeWithTag(within)
     val corner = page.fetchSemanticsNode().boundsInWindow.topLeft
     page.performTouchInput { click(place - corner) }

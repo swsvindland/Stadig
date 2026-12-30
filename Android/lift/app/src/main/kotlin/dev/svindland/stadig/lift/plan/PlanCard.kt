@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +32,7 @@ import dev.svindland.stadig.design.PageFrame
 import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.PageState
@@ -42,7 +41,7 @@ import dev.svindland.stadig.lift.shared.R as SharedR
 
 /**
  * The page every one of Plan's is: a [PageFrame] whose column scrolls. There's a [problem] when it couldn't be read, and it's [answered] once
- * it has been or couldn't be.
+ * it has been or couldn't be. [step] is what else moves its rows when it changes: the second tap of the two that did it is nobody's.
  */
 @Composable
 internal fun PlanColumn(
@@ -51,16 +50,17 @@ internal fun PlanColumn(
     answered: Boolean,
     bar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    step: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = PageFrame(tag, bar, modifier) {
     // A page drawn shorter than the place it was left at moves to its end for good. Of one made again that would be the top, so it has its
     // place back with the first answer.
-    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val scrolls = if (answered) Modifier.pageScroll() else Modifier
     Column(
         Modifier
             .fillMaxSize()
             // Read at last, what's on the page takes the place of Try again, and the second tap of two would open it.
-            .ignoringSecondTap(problem, fromTheFirst = false)
+            .ignoringSecondTap(problem to step, fromTheFirst = false)
             .then(scrolls)
             .padding(start = 16.dp, top = if (bar == null) 8.dp else 4.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -75,10 +75,11 @@ internal fun PlanColumn(
     state: PageState<*>,
     bar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    step: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val problem = state.problem != null
-    PlanColumn(tag, problem, answered = problem || state.screen != null, bar, modifier, content)
+    PlanColumn(tag, problem, answered = problem || state.screen != null, bar, modifier, step, content)
 }
 
 /** A page over Plan: Back over it, and its title under [eyebrow] once there is something to say. */

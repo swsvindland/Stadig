@@ -2,9 +2,9 @@ package dev.svindland.stadig.macro
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.svindland.stadig.design.pageScroll
 
 /**
  * A page's column scrolls once there's something on it ([answered]: its screen, or that it couldn't be read). A page drawn shorter than the
@@ -15,4 +15,4 @@ import androidx.compose.ui.Modifier
 internal fun Modifier.scrollsOnce(
     answered: Boolean,
     state: ScrollState = rememberScrollState(),
-): Modifier = if (answered) verticalScroll(state) else this
+): Modifier = if (answered) pageScroll(state) else this

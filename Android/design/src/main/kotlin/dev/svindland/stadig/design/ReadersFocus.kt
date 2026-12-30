@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalContext
@@ -33,8 +34,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a place is called that a screen reader's focus can be sent to. Nothing is said of it. */
@@ -72,16 +75,34 @@ class ReadersFocus internal constructor(
      *
      * Not for a menu that opens a sheet: the page has the window's focus for a moment between the two, and it's done by then.
      */
-    fun comesBackTo(place: String) {
-        if (!isThere()) return
+    fun comesBackTo(place: String) = comesBackTo(withTheKeys = false) { place }
+
+    /** The same to the [place] that it turns out to be by then, and a keyboard's focus too if that's [withTheKeys]. */
+    internal fun comesBackTo(
+        withTheKeys: Boolean,
+        place: () -> String,
+    ) {
+        if (!withTheKeys && !isThere()) return
         stop()
         opening =
             scope.launch {
                 val opened = withTimeoutOrNull(COMES) { snapshotFlow { window.isWindowFocused }.first { !it } }
                 if (opened == null) return@launch
                 val _ = waitForThePage()
-                put(place)
+                val back = place()
+                if (withTheKeys) takeTheKeysTo(back)
+                if (isThere()) put(back)
             }
+    }
+
+    /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
+    private suspend fun takeTheKeysTo(place: String) {
+        withTimeoutOrNull(LONG_ENOUGH) { while (!takesTheKeys(place)) withFrameNanos {} }
+    }
+
+    private fun takesTheKeys(place: String): Boolean {
+        val asks = find(place)?.config?.getOrNull(SemanticsActions.RequestFocus)
+        return asks?.action?.invoke() == true
     }
 
     /**
@@ -102,6 +123,28 @@ class ReadersFocus internal constructor(
                 if (waited && isApartFrom(left, place)) return@launch
                 put(place)
                 waitForTheMessage(place, left)
+            }
+    }
+
+    /**
+     * The same from a message that's answered. What that takes back can take what has the [place] from the page and leave something else by
+     * the name there, as a meal goes with the only food in it and its hour is back. It goes on to that then.
+     */
+    internal fun goBackTo(
+        place: String,
+        left: String,
+    ) {
+        if (!isThere()) return
+        stop()
+        going =
+            scope.launch {
+                put(place)
+                withTimeoutOrNull(COMES) {
+                    while (isThere() && window.isWindowFocused && !isApartFrom(left, place)) {
+                        delay(LOOKS)
+                        if (!isOnThePage()) put(place)
+                    }
+                }
             }
     }
 
@@ -160,6 +203,15 @@ class ReadersFocus internal constructor(
                 going?.cancel()
                 bring()
                 put(place)
+                // A row that's swiped away has gone for a reader before its room has: that closes once Swift has said so, and the place goes up.
+                withTimeoutOrNull(COMES) {
+                    while (isThere() && window.isWindowFocused && !isApartFrom(place, place)) {
+                        delay(LOOKS)
+                        if (isOnThePage()) continue
+                        bring()
+                        put(place)
+                    }
+                }
             }
     }
 
@@ -179,7 +231,34 @@ class ReadersFocus internal constructor(
     }
 
     /** Whether it's on something of the page that's neither the [place] nor in it. */
-    internal fun isOffThe(place: String): Boolean = isThere() && isOnThePage() && find(place)?.first(::isOn) == null
+    internal fun isOffThe(place: String): Boolean = isThere() && isOnThePage() && !isIn(place)
+
+    /** Whether it's on the [place] or on something in it. */
+    internal fun isIn(place: String): Boolean = isThere() && find(place)?.first(::isOn) != null
+
+    /**
+     * The place of the page that it's on, whether that has a name or not. After a sheet TalkBack takes a moment to be anywhere. Null if it isn't
+     * by then.
+     */
+    internal suspend fun whereItIs(): String? {
+        if (!isThere()) return null
+        val _ = waitForThePage()
+        return withTimeoutOrNull(LONG_ENOUGH) {
+            while (!isOnThePage()) withFrameNanos {}
+            root()?.first(::isOn)?.place()
+        }
+    }
+
+    /** Keeps the [place] it was on clear of a message that's about no row, for as long as that can take to come up or until it's elsewhere. */
+    internal suspend fun staysClear(place: String) {
+        withTimeoutOrNull(COMES) {
+            snapshotFlow { messageCovers() }.collectLatest { covered ->
+                // The page has room for the message once it's laid out again.
+                repeat(2) { withFrameNanos {} }
+                if (covered > 0 && isThere() && window.isWindowFocused && !isApartFrom(place, place)) put(place)
+            }
+        }
+    }
 
     /**
      * What it [left] can go from the page before there's a message about it, and take the [place] out of sight. So it's still on its way
@@ -201,7 +280,7 @@ class ReadersFocus internal constructor(
         return true
     }
 
-    private fun isThere() = view.context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+    internal fun isThere() = view.context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
     private fun isOnThePage() =
         view.accessibilityNodeProvider?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) != null
@@ -213,24 +292,31 @@ class ReadersFocus internal constructor(
             val isLost = !isOnThePage()
             // Out of sight it can't have the focus. Half under a message it can, and would lose it again on the way out from there, for
             // whatever TalkBack finds first on the page. A row that isn't drawn yet comes where it comes, and that can be under one.
-            // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window. To stop here for
-            // that would leave Compose with the row for the one that has it, and a reader that comes back would be told no.
+            // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window.
             while (true) {
-                find(place)?.let { bringInSight(it) }
+                if (find(place)?.let { bringInSight(it) } == false &&
+                    isPut(THE_MESSAGES_WORDS, isLost)
+                ) {
+                    return@withTimeoutOrNull
+                }
                 if (isPut(place, isLost)) break
                 withFrameNanos {}
             }
-            find(place)?.let { bringInSight(it) }
+            val _ = find(place)?.let { bringInSight(it) }
         }
+        // Under what has opened on the way it has the focus by Compose alone, which would say no to a reader that comes back to it.
+        if (!window.isWindowFocused) find(place)?.let(::letGoOf)
     }
 
     private fun isOn(there: SemanticsNode): Boolean =
         view.accessibilityNodeProvider?.createAccessibilityNodeInfo(there.id)?.isAccessibilityFocused == true
 
-    private fun find(place: String): SemanticsNode? {
-        val page = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
-        return page?.first { it.config.getOrNull(ReadersPlace) == place }
-    }
+    private fun root(): SemanticsNode? = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
+
+    private fun find(place: String): SemanticsNode? = root()?.first { it.place() == place }
+
+    /** What hasn't a name goes by its number, for as long as it's on the page. */
+    private fun SemanticsNode.place(): String = config.getOrNull(ReadersPlace) ?: "#$id"
 
     /** Compose says no to what has it already. If it [isLost] by the phone, Compose lets go of it first. */
     private fun isPut(
@@ -241,30 +327,50 @@ class ReadersFocus internal constructor(
         val provider = view.accessibilityNodeProvider ?: return false
         if (isOn(there)) {
             if (!isLost) return true
-            val _ = provider.performAction(there.id, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+            letGoOf(there)
         }
         return provider.performAction(there.id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    private fun letGoOf(there: SemanticsNode) {
+        val _ =
+            view.accessibilityNodeProvider?.performAction(
+                there.id,
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS,
+                null,
+            )
     }
 
     /**
      * Scrolls it in sight, and up from where the message comes. What that covers is off the page for a reader, whose focus would go
      * elsewhere again. Of what's taller than the room there is, the top is cut and stays so: brought in sight, it would have the foot back
-     * under the message.
+     * under the message. False if there's none, as under a long name at twice the text on a low phone.
+     *
+     * It's there with the next frame, and doesn't glide. What had the focus is out of sight on the way, and with every scroll that TalkBack
+     * hears of while nothing has it, it takes one of what's in sight and scrolls to that.
      */
-    private suspend fun bringInSight(there: SemanticsNode) {
+    private suspend fun bringInSight(there: SemanticsNode): Boolean {
         val around = generateSequence(there.parent) { it.parent }
-        val page = around.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
+        val page = around.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return true
+        if (messageCovers() >= page.size.height) return false
         val message = maxOf(with(there.layoutInfo.density) { messageHeight().toPx() }, messageCovers().toFloat())
         val foot = page.positionInRoot.y + page.size.height - message
         val under = there.positionInRoot.y + there.size.height - foot
         val over = there.positionInRoot.y - page.positionInRoot.y
         val by = if (under > 0) under else minOf(maxOf(over, under), 0f)
-        if (by == 0f) return
-        val _ = page.config.getOrNull(SemanticsActions.ScrollByOffset)?.invoke(Offset(0f, by))
+        if (by == 0f) return true
+        val scroll = page.config.getOrNull(SemanticsActions.ScrollByOffset) ?: return true
+        val _ = withContext(AtOnce) { scroll(Offset(0f, by)) }
+        return true
     }
 
     private fun SemanticsNode.first(isIt: (SemanticsNode) -> Boolean): SemanticsNode? =
         if (isIt(this)) this else children.firstNotNullOfOrNull { it.first(isIt) }
+
+    /** As with the phone's animations turned off. */
+    private object AtOnce : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
 
     private companion object {
         /** For what's next to be drawn, in milliseconds. */
@@ -288,7 +394,9 @@ fun rememberReadersFocus(): ReadersFocus {
     val window = LocalWindowInfo.current
     val scope = rememberCoroutineScope()
     val places = LocalUndoPlaces.current
-    return remember(view, window, scope, places) { ReadersFocus(view, window, scope) { places?.covered ?: 0 } }
+    return remember(view, window, scope, places) {
+        ReadersFocus(view, window, scope) { places?.coveredIn(window) ?: 0 }
+    }
 }
 
 /** Whether there's a screen reader, which a finger moves over what's on the screen. It comes and goes while the app is open. */
@@ -303,6 +411,9 @@ fun isReaderOn(): Boolean {
     }
     return isOn
 }
+
+/** The place of what a message says, which has the focus while that covers all there is to be on. */
+internal const val THE_MESSAGES_WORDS = "the message's words"
 
 /** About what a message with an Undo takes at the foot of a page. It's to be clear of before it's there to be measured. */
 private fun Density.messageHeight(): Dp = 72.dp * fontScale

@@ -126,6 +126,12 @@ class MainTabs(
         if (shown != MacroTab.LOG) show(MacroTab.LOG)
     }
 
+    /** Today's own page, whatever page the app was left on. */
+    fun showToday() {
+        toRoot(MacroTab.TODAY)
+        if (shown != MacroTab.TODAY) show(MacroTab.TODAY)
+    }
+
     /** The weight's card on Progress, however that tab was left. */
     fun showWeight() {
         toRoot(MacroTab.PROGRESS)

@@ -1,5 +1,6 @@
 package dev.svindland.stadig.design
 
+import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -31,18 +32,20 @@ interface Strings {
 @Composable
 fun strings(): Strings {
     val resources = LocalResources.current
-    return remember(resources) {
-        object : Strings {
-            override fun get(
-                id: Int,
-                vararg args: Any,
-            ): String = resources.getString(id, *args)
-
-            override fun plural(
-                id: Int,
-                count: Int,
-                vararg args: Any,
-            ): String = resources.getQuantityString(id, count, *args)
-        }
-    }
+    return remember(resources) { resources.strings() }
 }
+
+/** The strings of these resources, for what has no composition: a notification's or a widget's, of a context `inTextLocale`. */
+fun Resources.strings(): Strings =
+    object : Strings {
+        override fun get(
+            id: Int,
+            vararg args: Any,
+        ): String = getString(id, *args)
+
+        override fun plural(
+            id: Int,
+            count: Int,
+            vararg args: Any,
+        ): String = getQuantityString(id, count, *args)
+    }

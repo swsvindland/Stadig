@@ -58,6 +58,10 @@
       }
     },
     "exercises" : 4,
+    "glance" : {
+      "mobilityTest" : false,
+      "openUntilMillis" : 1792425600000
+    },
     "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
     "joints" : [
 

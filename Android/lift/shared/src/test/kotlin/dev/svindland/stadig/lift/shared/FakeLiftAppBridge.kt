@@ -43,6 +43,17 @@ class FakeLiftAppBridge(
     val planTapAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
     val exerciseAnswers = ConcurrentLinkedQueue<BridgeResult<ExerciseScreen>>()
     val liveBarAnswers = ConcurrentLinkedQueue<BridgeResult<LiveBarScreen>>()
+    val widgetAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
+
+    /** Program's and the library's. */
+    val programAnswers = ConcurrentLinkedQueue<BridgeResult<DeskScreen>>()
+    val programSlotAnswers = ConcurrentLinkedQueue<BridgeResult<SlotScreen>>()
+    val blockOverviewAnswers = ConcurrentLinkedQueue<BridgeResult<BlockOverviewScreen>>()
+    val offeredBlockAnswers = ConcurrentLinkedQueue<BridgeResult<NextBlockColumnScreen>>()
+    val libraryAnswers = ConcurrentLinkedQueue<BridgeResult<LibraryScreen>>()
+    val programCalls = mutableListOf<DeskRequest>()
+    val programSlotCalls = mutableListOf<SlotRequest>()
+    val libraryCalls = mutableListOf<LibraryRequest>()
 
     val progressAnswers = ConcurrentLinkedQueue<BridgeResult<ProgressScreen>>()
     val shapeAnswers = ConcurrentLinkedQueue<BridgeResult<ShapeScreen>>()
@@ -68,12 +79,21 @@ class FakeLiftAppBridge(
     val recordAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
 
     val sessionAnswers = ConcurrentLinkedQueue<BridgeResult<LiveSessionScreen>>()
+
+    /** What answers once [sessionAnswers] has run out, in place of the last of them again. */
+    var sessionNow: (() -> BridgeResult<LiveSessionScreen>)? = null
     val finishAnswers = ConcurrentLinkedQueue<BridgeResult<FinishResult>>()
     val summaryAnswers = ConcurrentLinkedQueue<BridgeResult<SummaryScreen>>()
     val swapAnswers = ConcurrentLinkedQueue<BridgeResult<SwapScreen>>()
+    val healthAnswers = ConcurrentLinkedQueue<BridgeResult<HealthAnswer>>()
+    val takeHealthAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
+    val healthWritesAnswers = ConcurrentLinkedQueue<BridgeResult<String>>()
     val debugAnswers = ConcurrentLinkedQueue<BridgeResult<AppStatus>>()
 
     val tapCalls = mutableListOf<TodayRequest>()
+    val healthCalls = mutableListOf<String>()
+    val takeHealthCalls = mutableListOf<String>()
+    val healthWritesCalls = mutableListOf<String>()
     val lifeModeCalls = mutableListOf<LifeModeRequest>()
     val activityCalls = mutableListOf<ActivityRequest>()
     val checkInCalls = mutableListOf<CheckInRequest>()
@@ -108,6 +128,13 @@ class FakeLiftAppBridge(
     val historyCalls = mutableListOf<Int>()
     val detailCalls = mutableListOf<String>()
     val recordCalls = mutableListOf<RecordRequest>()
+    val batchCalls = mutableListOf<RecordBatchRequest>()
+    val batchAnswers = ConcurrentLinkedQueue<BridgeResult<RecordAnswer>>()
+    var batchNow: ((RecordBatchRequest) -> BridgeResult<RecordAnswer>)? = null
+    val historyTableCalls = mutableListOf<HistoryTableRequest>()
+    var historyTableNow: ((HistoryTableRequest) -> BridgeResult<HistoryTableScreen>)? = null
+    val activityDetailAnswers = ConcurrentLinkedQueue<BridgeResult<ActivityDetailScreen>>()
+    val boardAnswers = ConcurrentLinkedQueue<BridgeResult<BoardScreen>>()
     val sessionCalls = mutableListOf<SessionRequest>()
     val finishCalls = mutableListOf<FinishRequest>()
     val summaryCalls = mutableListOf<String>()
@@ -453,6 +480,57 @@ class FakeLiftAppBridge(
         )
     }
 
+    override suspend fun program(
+        request: DeskRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<DeskScreen> {
+        log += "program"
+        programCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(programAnswers.poll()) { "No program answer queued" }
+    }
+
+    override suspend fun programSlot(
+        request: SlotRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SlotScreen> {
+        log += "programSlot"
+        programSlotCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(programSlotAnswers.poll()) { "No slot answer queued" }
+    }
+
+    override suspend fun blockOverview(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BlockOverviewScreen> {
+        log += "blockOverview"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(blockOverviewAnswers.poll()) { "No overview answer queued" }
+    }
+
+    override suspend fun offeredBlock(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<NextBlockColumnScreen> {
+        log += "offeredBlock"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(offeredBlockAnswers.poll()) { "No offered block answer queued" }
+    }
+
+    override suspend fun library(
+        request: LibraryRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<LibraryScreen> {
+        log += "library"
+        libraryCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(libraryAnswers.poll()) { "No library answer queued" }
+    }
+
     override suspend fun liveBar(
         nowMillis: Long,
         zoneId: String,
@@ -460,6 +538,15 @@ class FakeLiftAppBridge(
         log += "liveBar"
         moments += StatusCall(nowMillis, zoneId)
         return planHeldBack(liveBarAnswers.poll() ?: checkNotNull(liveBarNow?.invoke()) { "No live bar answer queued" })
+    }
+
+    override suspend fun widget(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> {
+        log += "widget"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(widgetAnswers.poll()) { "No widget answer queued" }
     }
 
     override suspend fun progress(
@@ -712,6 +799,51 @@ class FakeLiftAppBridge(
         return answer
     }
 
+    override suspend fun records(
+        request: RecordBatchRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<RecordAnswer> {
+        log += "records:${request.action}"
+        batchCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        val gate = recordHold
+        recordHold = null
+        val answer = batchAnswers.poll() ?: checkNotNull(batchNow?.invoke(request)) { "No answer to a batch queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun historyTable(
+        request: HistoryTableRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HistoryTableScreen> {
+        log += "historyTable"
+        historyTableCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(historyTableNow?.invoke(request)) { "No table answer queued" }
+    }
+
+    override suspend fun activityDetail(
+        activityId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ActivityDetailScreen> {
+        log += "activityDetail"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(activityDetailAnswers.poll()) { "No activity answer queued" }
+    }
+
+    override suspend fun board(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<BoardScreen> {
+        log += "board"
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(boardAnswers.poll()) { "No board answer queued" }
+    }
+
     /** [answer], once [progressHold] lets it go. */
     private suspend fun <Screen> progressHeldBack(answer: BridgeResult<Screen>): BridgeResult<Screen> {
         val gate = progressHold
@@ -739,7 +871,8 @@ class FakeLiftAppBridge(
         moments += StatusCall(nowMillis, zoneId)
         val gate = sessionHold
         sessionHold = null
-        val answer = sessionAnswers.poll() ?: checkNotNull(lastSession) { "No session answer queued" }
+        val answer =
+            sessionAnswers.poll() ?: checkNotNull(sessionNow?.invoke() ?: lastSession) { "No session answer queued" }
         lastSession = answer
         if (yieldInSession) yield()
         gate?.await()
@@ -781,6 +914,39 @@ class FakeLiftAppBridge(
         swapCalls += request
         moments += StatusCall(nowMillis, zoneId)
         return checkNotNull(swapAnswers.poll()) { "No swap answer queued" }
+    }
+
+    override suspend fun health(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<HealthAnswer> {
+        log += "health"
+        healthCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(healthAnswers.poll()) { "No answer to a look at Health Connect queued" }
+    }
+
+    override suspend fun takeHealth(
+        reading: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<AppStatus> {
+        log += "takeHealth"
+        takeHealthCalls += reading
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(takeHealthAnswers.poll()) { "No answer to a health reading queued" }
+    }
+
+    override suspend fun healthWrites(
+        request: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<String> {
+        log += "healthWrites"
+        healthWritesCalls += request
+        moments += StatusCall(nowMillis, zoneId)
+        return checkNotNull(healthWritesAnswers.poll()) { "No answer about what to write queued" }
     }
 
     override suspend fun debugSession(

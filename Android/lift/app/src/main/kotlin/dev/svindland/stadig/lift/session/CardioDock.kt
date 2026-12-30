@@ -44,6 +44,7 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
+import dev.svindland.stadig.design.standsHere
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.CardioField
@@ -276,7 +277,12 @@ private fun Confirming(
             )
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val refused = taps.entry.refused
+    AnsweredDock(
+        refused,
+        // Just right is the accent as a set's is, but not while there's a number to read first.
+        answers = { CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate) },
+    ) {
         if (largeText()) {
             Eyebrow(stringResource(R.string.cardio_how_did_it_go))
             CardioFields(cardio.fields, taps.entry)
@@ -290,8 +296,6 @@ private fun Confirming(
             missing()
             CardioFields(cardio.fields, taps.entry)
         }
-        // Just right is the accent as a set's is, but not while there's a number to read first.
-        CardioRatings(filled = if (cardio.needsNumbers) null else Rating.JustRight, onRate = taps::rate)
     }
 }
 
@@ -304,6 +308,7 @@ private fun KeepGoing(onClick: () -> Unit) {
         Modifier
             .heightIn(min = 48.dp)
             .testTag("cardio.keepGoing")
+            .standsHere()
             // What it does is the action's to say: "double tap to go back to the clock".
             .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
             .spokenAs(label)
@@ -355,15 +360,17 @@ internal fun CardioFields(
     entry: CardioEntry,
 ) {
     val (main, quiet) = fields.partition { it.field == CardioField.Intensity || it.field == CardioField.Amount }
+    val first = Modifier.dockBeginsWith()
+    val place = { field: CardioFieldView -> if (field == main.first()) first else Modifier }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (main.size > 1 && !largeText() && maxWidth >= SIDE_BY_SIDE_MIN_WIDTH) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, entry, narrow = true, Modifier.weight(1f))
+                    for (field in main) MainField(field, entry, narrow = true, place(field).weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (field in main) MainField(field, entry, narrow = false, Modifier)
+                    for (field in main) MainField(field, entry, narrow = false, place(field))
                 }
             }
         }
@@ -486,6 +493,7 @@ private fun CardioRating(
             .clip(RoundedCornerShape(16.dp))
             .background(if (filled) LocalAccent.current.resolve() else Ink.raised.resolve())
             .testTag(tag)
+            .standsHere()
             .clickable(role = Role.Button) { onRate(rating) }
             .padding(horizontal = CARDIO_RATING_PADDING, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

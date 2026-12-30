@@ -72,6 +72,45 @@ object OutsideFixtures {
         symbol = symbol,
     )
 
+    /** Of Monday's times of day. None has come yet, and nothing's been marked. */
+    private val TODAY =
+        listOf(
+            reminder(
+                "2026-12-14",
+                "morning",
+                480,
+                750,
+                "Morning supplements",
+                dose(1, 11, "Fish oil", 2.0, "softgels"),
+            ),
+            reminder(
+                "2026-12-14",
+                "midday",
+                750,
+                900,
+                "Midday supplements",
+                dose(2, 21, "Vitamin D 2.5", 0.5, "tablet"),
+            ),
+            reminder(
+                "2026-12-14",
+                "evening",
+                1_140,
+                1_350,
+                "Evening supplements",
+                dose(1, 12, "Fish oil", 1.0, "softgel"),
+            ),
+        )
+
+    private val TOMORROW =
+        reminder(
+            "2026-12-15",
+            "morning",
+            480,
+            750,
+            "Morning supplements",
+            dose(2, 22, "Vitamin D 2.5", 0.5, "tablet"),
+        )
+
     /**
      * Doses at three times of the day and one on the next, a fast of 36 hours in its 14th, dinner logged for seven, and a coach's targets
      * (`macro-outside.json`).
@@ -81,41 +120,7 @@ object OutsideFixtures {
             revision = 3,
             reminders =
                 MacroReminders(
-                    doses =
-                        listOf(
-                            reminder(
-                                "2026-12-14",
-                                "morning",
-                                480,
-                                750,
-                                "Morning supplements",
-                                dose(1, 11, "Fish oil", 2.0, "softgels"),
-                            ),
-                            reminder(
-                                "2026-12-14",
-                                "midday",
-                                750,
-                                900,
-                                "Midday supplements",
-                                dose(2, 21, "Vitamin D 2.5", 0.5, "tablet"),
-                            ),
-                            reminder(
-                                "2026-12-14",
-                                "evening",
-                                1_140,
-                                1_350,
-                                "Evening supplements",
-                                dose(1, 12, "Fish oil", 1.0, "softgel"),
-                            ),
-                            reminder(
-                                "2026-12-15",
-                                "morning",
-                                480,
-                                750,
-                                "Morning supplements",
-                                dose(2, 22, "Vitamin D 2.5", 0.5, "tablet"),
-                            ),
-                        ),
+                    doses = TODAY + TOMORROW,
                     fast =
                         listOf(
                             MacroFastReminder(
@@ -130,7 +135,9 @@ object OutsideFixtures {
                                         "helps, and dizziness on standing is the sign you need more.",
                             ),
                         ),
-                    open = listOf("dose-2026-12-14-morning", "dose-2026-12-14-midday", "dose-2026-12-14-evening"),
+                    open = TODAY,
+                    saysDoses = true,
+                    saysFast = true,
                 ),
             fast =
                 MacroFastNotice(
@@ -184,7 +191,7 @@ object OutsideFixtures {
     val EMPTY =
         MacroOutside(
             revision = 0,
-            reminders = MacroReminders(doses = emptyList(), fast = emptyList(), open = emptyList()),
+            reminders = MacroReminders(emptyList(), emptyList(), emptyList(), saysDoses = false, saysFast = false),
             fast = null,
             widgets =
                 MacroWidgetReadings(

@@ -82,6 +82,12 @@ public final class LiftApp {
     /// The next block's sheet: the plan on it, as it was generated, and whether it's been saved. Kept here, in memory, as iOS's sheet
     /// keeps it: Kotlin holds its id.
     var preview: BlockPreview?
+    /// The next block as Program shows it before it's planned (`LiftApp+Program.swift`). Nil until it's asked for.
+    var offered: OfferedBlock?
+    /// History as its table has it (`LiftApp+HistoryTable.swift`). Nil until it's asked for.
+    var historyTable: HistoryTable?
+    /// The swaps for the block made lately, which can be put back (`PlanAnswers.swift`).
+    var lastSwapped = LastSwapped()
 
     /// A finish of setup that this handle has begun and not ended: one that failed is made again whole, from what's answered by then.
     private struct Setup {
@@ -122,6 +128,9 @@ public final class LiftApp {
     /// The time of the scores kept of today where they stand for now, by a clock that is wrong or was when they were kept
     /// (`ScoreDayRecord.saved(over:)`): from then on today's own are the later ones. Nothing else would have them worked out again that day.
     private var scoresStandUntil: Date?
+
+    /// What was read from Health Connect, and how things stand with it (`LiftApp+Health.swift`).
+    var health = Health()
 
     /// Whether the shared files are to be read again before anything else is done (`refresh`): one was taken, or Kotlin asks for it.
     var sharedIsStale = false
@@ -178,7 +187,10 @@ public final class LiftApp {
         guard (0...600).contains(minutes) else { throw .invalidRequest("A session isn't that many minutes") }
         try restoreLive(moment)
         let state = try current(moment)
-        return BridgeJSON.string(TodayScreen(state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live))
+        return BridgeJSON.string(
+            TodayScreen(
+                state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live, stepsWaiting: stepsWaiting(state, moment),
+                stepsPending: stepsPending(state, moment)))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -245,6 +257,7 @@ public final class LiftApp {
         try save(profile: records.profile, moment)
         try save(measured: records, over: setup.measurements, before, moment)
         try reload(moment)
+        takeHeldWorkouts(moment)
         let state = try current(moment)
         var gym = OnboardingCompletion.gym(
             equipment: records.profile.equipment, unit: records.profile.units.weight, rooms: records.rooms, now: moment.now)
@@ -408,8 +421,18 @@ public final class LiftApp {
             self.read?.scoreDays = days
             return
         }
+        // With only the scores due, nothing the offered block is planned from has changed, and no page is told: the slots it shows have to
+        // be there to ask about.
+        let kept = read.analysedOn == moment.today && read.analysedIn == moment.zone && !fastIsLonger ? offered : nil
         try recompute(moment)
+        offered = kept
         if read.analysedIn != moment.zone || fastIsLonger { revision += 1 }
+    }
+
+    /// The analysis again, for news that isn't in the store, over the records as they are now.
+    func analyseAgain(_ moment: Moment) throws(LiftCoreError) {
+        guard read != nil, !stale else { return try reload(moment) }
+        try recompute(moment)
     }
 
     /// What the store held as of the last read, analysed for the moment's day.
@@ -488,17 +511,21 @@ public final class LiftApp {
         try recompute(moment)
     }
 
-    /// The records as LiftEngine's analysis and a session's lessons read them: with what Health adds left out.
+    /// The records as LiftEngine's analysis and a session's lessons read them, with what Health Connect has beside them.
     func liftState(_ state: ReadState, profile: SharedProfile, _ moment: Moment) -> LiftState {
         LiftState(
             profile: profile, settings: state.settings, gym: state.gym, catalog: catalog, sessions: state.sessions,
             activities: state.activities, measurements: state.measurements, mobility: state.mobility, benchmarks: state.benchmarks,
-            mesocycles: state.mesocycles, lifeModes: state.lifeModes, nutrition: state.nutrition, weeks: state.weeks,
+            mesocycles: state.mesocycles, lifeModes: state.lifeModes, recovery: health.values.recovery(through: moment.today),
+            steps: health.steps(on: moment.today), bodyweightKg: health.values.weight?.value, bodyweightDate: health.values.weight?.date,
+            // Kept for as long as nothing else is known, so whether it's recent enough is asked each time.
+            bodyFatPercent: health.values.bodyFat.flatMap { HealthWindows.bodyFat($0.value, on: $0.date, now: moment.now) },
+            vo2Max: health.values.vo2Max, restingHeartRate: health.values.restingHeartRate, nutrition: state.nutrition, weeks: state.weeks,
             today: moment.today, now: moment.now)
     }
 
-    /// Analyses the records for the moment's day, as iOS's `recompute` does with what Health adds left out: no recovery, steps or vitals
-    /// until the Android app has them. What Stadig Macro reads of it is published on the way (`publish`).
+    /// Analyses the records for the moment's day, as iOS's `recompute` does. What Stadig Macro reads of it is published on the way
+    /// (`publish`).
     func recompute(_ moment: Moment) throws(LiftCoreError) {
         guard var state = read else { throw .storage("The store was not read") }
         state.analysedOn = moment.today
@@ -506,6 +533,9 @@ public final class LiftApp {
         state.nutrition = state.shared.plan?.inForce(today: moment.today, now: moment.now, timeZone: moment.zone)
         state.fastHours = FastingTraining.hoursSaid(state.nutrition?.fast, now: moment.now)
         defer { read = state }
+        // Planned from what's analysed here, and read with its trust.
+        offered = nil
+        historyTable = nil
         guard let profile = state.profile else {
             state.analysis = nil
             state.snapshot = nil
@@ -540,7 +570,7 @@ public final class LiftApp {
                 lift: summary, macro: state.shared.macroSummary, histories: [history] + [state.shared.macroScores].compactMap(\.self),
                 today: moment.today, timeZone: moment.zone),
             today: moment.today)
-        publish(&state, summary: summary, calendar: analysis.calendar, scores: history, moment)
+        publish(&state, summary: summary, of: input, calendar: analysis.calendar, scores: history, moment)
     }
 
     /// Lets go of all this handle has of the records, for a restore or an erase, which puts others in their place: what was deleted,
@@ -551,6 +581,7 @@ public final class LiftApp {
         publishing.scores = nil
         publishing.summary = nil
         publishing.calendar = nil
+        publishing.weights = OwnWeights()
         unsavedScores = [:]
         unsavedScoresLogged = false
         setup = nil
@@ -558,10 +589,12 @@ public final class LiftApp {
         preview = nil
         photoList = nil
         lastDeleted = LastDeleted()
+        lastSwapped = LastSwapped()
         checkInRefusals = nil
         measurementRefusals = nil
         endings = [:]
         untaught = [:]
+        health.forget()
         revision += 1
     }
 
@@ -651,6 +684,26 @@ public final class LiftApp {
         return refusal
     }
 
+    /// Saves what came in from elsewhere, each by the store's own rule for which copy is newer, and counts it as one write where any was
+    /// saved. Returns those that weren't, which is no failure: the copy there is newer, and most likely one the person has deleted.
+    func take<Record: StoredRecord>(_ records: [Record]) throws(LiftCoreError) -> [UUID] {
+        guard !records.isEmpty else { return [] }
+        beforeSave?(Record.self)
+        let outcomes: [UUID: RecordOutcome]
+        do {
+            outcomes = try database.save(records)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        let written = records.filter { outcomes[$0.id] == .written }
+        if !written.isEmpty {
+            for record in written { copies[Record.kind, default: [:]][record.id] = record.updatedAt }
+            revision += 1
+            stale = true
+        }
+        return records.map(\.id).filter { outcomes[$0] != .written }
+    }
+
     /// `record` as made at `time`. A period and a profile have a time of their own inside the record, which Stadig Macro's copy of them is
     /// merged by: it's the same one.
     private static func stamped<Record: StoredRecord>(_ record: Record, _ time: Date) -> Record {
@@ -679,16 +732,27 @@ public final class LiftApp {
         if Record.kind == ScoreDayRecord.kind { scoreDaysAreStale = true }
     }
 
+    /// Deletes sessions and activities together, all or none, as one write.
+    func delete(_ keys: [RecordKey], now: Date) throws(LiftCoreError) {
+        let kinds = Dictionary(grouping: keys, by: \.kind)
+        do {
+            try database.delete(kinds.map { ($0.key.type, Set($0.value.map(\.id))) }, now: now)
+        } catch {
+            throw LiftCoreError(error)
+        }
+        screensAreBehind()
+    }
+
     /// What a screen shows isn't what the store has. The store is read again, and the revision moves so that the screens are too.
     func screensAreBehind() {
         revision += 1
         stale = true
     }
 
-    /// Puts a deleted record back as it was stored, and counts the write. One that's there already isn't written.
-    func putBack(_ row: RecordVersion, now: Date) throws(LiftCoreError) {
+    /// Puts deleted records back as they were stored, all or none, and counts the write. One that's there already isn't written.
+    func putBack(_ rows: [RecordVersion], now: Date) throws(LiftCoreError) {
         do {
-            guard try database.putBack(row, now: now) else { return }
+            guard try database.putBack(rows, now: now) else { return }
         } catch {
             throw LiftCoreError(error)
         }

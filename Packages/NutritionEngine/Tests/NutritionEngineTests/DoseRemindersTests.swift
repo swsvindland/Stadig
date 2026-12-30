@@ -109,18 +109,20 @@ struct DoseRemindersTests {
     }
 
     /// A reminder that's been shown stays while there's something open in it, also when they've been turned off since: `wanted` alone goes by
-    /// that, and by the clock.
+    /// that, and by the clock. One that's given late has what's open then, and never what's been taken.
     @Test func whatIsOpenStill() throws {
-        func open(_ stack: [Supplement], _ logs: [SupplementLog] = []) -> [String] {
+        func open(_ stack: [Supplement], _ logs: [SupplementLog] = []) -> [DoseReminder] {
             DoseReminders.open(
-                on: today, doses: SupplementPlan.due(on: today, stack: stack, logs: logs, training: false, calendar: TestZone.newYork.calendar))
+                on: today, settings: settings, timeZone: TestZone.newYork.calendar.timeZone,
+                doses: SupplementPlan.due(on: today, stack: stack, logs: logs, training: false, calendar: TestZone.newYork.calendar))
         }
-        #expect(open([magnesium, fishOil]) == ["dose-2026-03-09-morning", "dose-2026-03-09-evening"])
-        #expect(open([magnesium, fishOil]) == wanted().prefix(2).map(\.id), "they're named alike")
+        #expect(open([magnesium, fishOil]).map(\.id) == ["dose-2026-03-09-morning", "dose-2026-03-09-evening"])
+        #expect(open([fishOil, magnesium]) == Array(wanted().prefix(2)), "they're the same reminders, whatever the time is")
         let one = try mark(fishOil, .morning, on: today, taken: true)
-        #expect(open([magnesium, fishOil], [one]).count == 2, "the magnesium is open still")
+        let left = open([magnesium, fishOil], [one])
+        #expect(left.map { $0.body(locale: Self.english) } == ["Magnesium (1 capsule)", "Fish oil (1 softgel)"], "the magnesium is open still")
         let both = [one, try mark(magnesium, .morning, on: today, taken: false)]
-        #expect(open([magnesium, fishOil], both) == ["dose-2026-03-09-evening"], "skipped is marked")
+        #expect(open([magnesium, fishOil], both).map(\.id) == ["dose-2026-03-09-evening"], "skipped is marked")
         var paused = fishOil
         paused.paused = true
         #expect(open([paused, magnesium], both).isEmpty && open([]).isEmpty)

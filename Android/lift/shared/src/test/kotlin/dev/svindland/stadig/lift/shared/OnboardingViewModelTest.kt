@@ -84,6 +84,45 @@ class OnboardingViewModelTest {
             assertEquals("welcome", fake.onboardingCalls.single().step)
         }
 
+    /** Whether the phone has Health Connect is told a moment after the app opens, and it's a step more or less in the count. */
+    @Test
+    fun theStepIsAskedForAgainOnceHealthConnectIsKnown() =
+        runTest {
+            val health = MutableStateFlow(false)
+            fake.onboardingAnswers += shows("goals")
+            val model = OnboardingViewModel(appModel, "goals", { locale }, health)
+            assertEquals(listOf(false), fake.onboardingCalls.map { it.healthAvailable })
+            fake.onboardingAnswers += shows("goals", goals = listOf("leaner"))
+            model.change { it.copy(goals = it.goals + "leaner") }
+            fake.onboardingAnswers += shows("goals", goals = listOf("leaner"))
+            health.value = true
+            val sent = fake.onboardingCalls.last()
+            assertEquals(3, fake.onboardingCalls.size)
+            assertEquals(listOf("goals", 0, listOf("leaner")), sent.what(), "The step stays, and so do the answers")
+            assertTrue(sent.healthAvailable)
+        }
+
+    private fun OnboardingRequest.what() = listOf(step, move, answers?.goals)
+
+    /** Told during a move, whose answer goes by what wasn't known yet. */
+    @Test
+    fun healthConnectKnownDuringAMoveIsAskedForAfterIt() =
+        runTest {
+            val health = MutableStateFlow(false)
+            fake.onboardingAnswers += shows("goals", goals = listOf("stronger"))
+            val model = OnboardingViewModel(appModel, "goals", { locale }, health)
+            val hold = CompletableDeferred<Unit>()
+            fake.onboardingHold = hold
+            fake.onboardingAnswers += shows("focus", goals = listOf("stronger"))
+            fake.onboardingAnswers += shows("focus", goals = listOf("stronger"))
+            model.tapNext()
+            health.value = true
+            assertEquals(2, fake.onboardingCalls.size, "The move goes first")
+            hold.complete(Unit)
+            assertEquals(listOf("focus", 0, listOf("stronger")), fake.onboardingCalls.last().what())
+            assertEquals(listOf(false, false, true), fake.onboardingCalls.map { it.healthAvailable })
+        }
+
     @Test
     fun quickTapsAreBothKept() =
         runTest {

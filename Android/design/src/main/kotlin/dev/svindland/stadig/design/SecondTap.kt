@@ -31,6 +31,7 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -56,19 +57,26 @@ import kotlinx.coroutines.launch
  *
  * [fromTheFirst] is whether coming onto the page counts as a step's arrival. It doesn't for a page whose rows move up as others go:
  * until the first has gone, nothing has moved under the finger.
+ *
+ * Where what's in it only moves with a step, [places] know what stood where: a tap on what was there already is held back by none.
  */
 fun Modifier.ignoringSecondTap(
     step: Any,
     fromTheFirst: Boolean = true,
-): Modifier = this then SecondTapElement(step, fromTheFirst)
+    places: PressPlaces? = null,
+): Modifier = this then SecondTapElement(step, fromTheFirst, places)
 
 private data class SecondTapElement(
     val step: Any,
     val fromTheFirst: Boolean,
+    val places: PressPlaces?,
 ) : ModifierNodeElement<SecondTapNode>() {
-    override fun create() = SecondTapNode(step, fromTheFirst)
+    override fun create() = SecondTapNode(step, fromTheFirst, places)
 
-    override fun update(node: SecondTapNode) = node.show(step)
+    override fun update(node: SecondTapNode) {
+        node.places = places
+        node.show(step)
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "ignoringSecondTap"
@@ -125,6 +133,7 @@ private const val LONG_AGO = Long.MIN_VALUE / 2
 private class SecondTapNode(
     private var step: Any,
     private val fromTheFirst: Boolean,
+    var places: PressPlaces?,
 ) : Modifier.Node(),
     PointerInputModifierNode,
     KeyInputModifierNode,
@@ -209,6 +218,7 @@ private class SecondTapNode(
     }
 
     private fun comesDown(touch: PointerInputChange) {
+        if (places?.stoodAt(requireLayoutCoordinates().localToRoot(touch.position)) == true) return
         still += touch.id
         if (touch.uptimeMillis - arrived >= doubleTapTime()) return
         early += touch.id

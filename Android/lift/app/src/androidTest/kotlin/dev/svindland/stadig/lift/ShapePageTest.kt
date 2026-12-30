@@ -164,15 +164,15 @@ class ShapePageTest {
         assertFalse(exists("progress.shapePage"))
     }
 
-    /** Android reads neither a watch nor Health, so it doesn't send anyone to one. */
+    /** With nothing from Health Connect: it says where the first of the heart's numbers comes from. */
     @Test
-    fun enduranceOpensAndNamesNoWatch() {
+    fun enduranceOpens() {
         host()
         tap("progress.scoreEndurance")
         waitFor("progress.endurance")
         val page = rule.drawn("progress.scorePage")
         assertTrue(page, "Cardio a week" in page)
-        for (word in listOf("VO₂ max", "Resting HR", "Watch")) assertFalse(page, word in page)
+        for (word in listOf("VO₂ max", "From your watch", "Resting HR")) assertTrue(page, word in page)
         assertTrue("Its studies", "Sources" in page)
         tap("progress.back")
         waitFor("progress.figure")

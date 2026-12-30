@@ -39,7 +39,7 @@ extension LiftApp {
             return BridgeJSON.string(
                 MeasurementScreen(
                     opened, opened: kept.map(MeasurementOpenedView.init), stored: kept, refusals: Refusals(), units: units, today: moment.today,
-                    done: nil))
+                    weightFromHealth: readsFromHealth(.weight), done: nil))
         }
         let id = try Self.id(draft.id, "check-in")
         let stored = state.measurements.first { $0.id == id }
@@ -62,12 +62,14 @@ extension LiftApp {
             // the sheet shows of it having been taken away elsewhere.
             if changed != stored, !changed.isEmpty, try !isDeleted(id) {
                 try save([MeasurementRecord(changed, updatedAt: moment.now)])
+                let stamp = copies[MeasurementRecord.kind]?[id] ?? moment.now
+                saveToHealth(MeasurementRecord(changed, updatedAt: stamp), was: stored?.bodyFatPercent, moment)
             }
         }
         return BridgeJSON.string(
             MeasurementScreen(
                 measurements, opened: draft.opened, stored: stored, refusals: refusals, units: units, today: moment.today,
-                done: saves ? status(moment) : nil))
+                weightFromHealth: readsFromHealth(.weight), done: saves ? status(moment) : nil))
     }
 
     /// Whether the check-in is deleted. A Save sent before that was answered would put it back, over its Undo.

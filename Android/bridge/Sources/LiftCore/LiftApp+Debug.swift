@@ -49,9 +49,13 @@ extension LiftApp {
         return BridgeJSON.string(status(moment))
     }
 
-    /// `-seedSampleData`: the sample lifter, up to yesterday, as iOS's `SampleData.seedIfEmpty` saves it. No steps, which Android doesn't
-    /// read.
+    /// `-seedSampleData`: the sample lifter, up to yesterday, as iOS's `SampleData.seedIfEmpty` saves it. The steps are at every launch that
+    /// asks for it, seeded or not, until Health Connect has some: they're in no record.
     private func seedSampleLifter(_ moment: Moment) throws(LiftCoreError) {
+        if !health.hasSampleSteps {
+            health.hasSampleSteps = true
+            screensAreBehind()
+        }
         guard try current(moment).profile == nil else { return }
         let life = SampleLifter.life(
             today: moment.today, timeZone: moment.zone, device: Self.deviceName, catalog: catalog, nutrition: nil, zones: nil)
@@ -151,7 +155,7 @@ extension LiftApp {
         case learning
         /// Thirty hours into a fast of forty-eight.
         case fast
-        /// Its scores, with six weeks behind them.
+        /// Its scores, with six weeks behind them, and `cut`.
         case scores
         /// `cut`, last touched twenty-nine days ago.
         case old
@@ -184,7 +188,9 @@ extension LiftApp {
                 try publish(phase(.cut, from: upTo.adding(weeks: -8), weeks: 8), then: [phase(.maintenance, from: upTo, weeks: 6)])
             case .learning: try publish(nil)
             case .fast: try publish(nil, fast: PublishedFast(start: moment.now.addingTimeInterval(-30 * 3600), goalHours: 48))
-            case .scores: try seedMacrosScores(moment)
+            case .scores:
+                try publish(cut)
+                try seedMacrosScores(moment)
             case .old: try publish(cut, daysAgo: StatsBoard.staleDays + 1)
             case .damaged, .newer:
                 try publish(cut)
@@ -278,7 +284,7 @@ extension LiftApp {
         else { return }
         let done = SampleLifter.doneToday(
             session, state: liftState(state, profile: profile, moment), analysis: analysis, environment: environment,
-            zones: HeartRateZones.estimated(age: profile.age(on: moment.today), resting: nil), sessionsDone: state.sessions.count,
+            zones: zones(state, moment), sessionsDone: state.sessions.count,
             now: moment.now, timeZone: moment.zone)
         try replaceLive(done, moment)
         if let summary = try finish(done.id, feedback: SampleLifter.todaysFeedback, moment) { pendingSummary = summary.uuidString }

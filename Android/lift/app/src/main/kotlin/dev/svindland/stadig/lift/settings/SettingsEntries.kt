@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import dev.svindland.stadig.lift.MainStacks
+import dev.svindland.stadig.lift.health.LiftHealth
 import dev.svindland.stadig.lift.shared.GymEditViewModel
 import dev.svindland.stadig.lift.shared.LiftAppModel
 import dev.svindland.stadig.lift.shared.ProfileEditViewModel
@@ -48,6 +49,7 @@ data object SourcesKey : NavKey
 internal fun EntryProviderScope<NavKey>.settingsEntries(
     model: LiftAppModel,
     stacks: MainStacks,
+    health: LiftHealth?,
 ) {
     entry<SettingsKey> {
         SettingsPage(
@@ -60,13 +62,19 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
                 focus = { stacks.open(FocusKey(fromPlan = false), from = SettingsKey) },
                 back = { stacks.close(SettingsKey) },
             ),
+            health = health,
         )
     }
     entry<ProfileKey> {
         AboutYouPage(editedProfile(model, ProfilePage.ABOUT_YOU), onBack = { stacks.close(ProfileKey) })
     }
     entry<OutsideKey> { key ->
-        OutsidePage(editedProfile(model, ProfilePage.OUTSIDE), key.adding, onBack = { stacks.close(key) })
+        OutsidePage(
+            editedProfile(model, ProfilePage.OUTSIDE),
+            key.adding,
+            canHaveHealth(health),
+            onBack = { stacks.close(key) },
+        )
     }
     entry<FocusKey> { key ->
         FocusPage(viewModel { SettingsViewModel(model) }, key.fromPlan, onBack = { stacks.close(key) })

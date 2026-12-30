@@ -603,7 +603,8 @@ class SessionPageTest {
         hostPage(fontScale = 2f, sessionAt = "mobility-test")
         waitFor("mobilityTest.ratings")
         assertFalse("The buttons are the menu's instead", exists("mobilityTest.rating0"))
-        assertUncut("session.instructions")
+        // Taller than the page's room over the dock, where the phone's own bar has three buttons.
+        rule.assertTextsUncut("session.instructions")
         rule.letADoubleTapPass()
         rule.onNodeWithTag("mobilityTest.hurt").performScrollTo().performClick()
         waitFor("mobilityTest.needsResult")

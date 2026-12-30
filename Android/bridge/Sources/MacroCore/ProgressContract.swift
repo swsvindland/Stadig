@@ -66,11 +66,11 @@ struct MacroPaceSentence: Codable, Equatable {
     var rate: MacroWeight?
 }
 
-/// The scale's readings as dots and the trend as a line, between the first of `marks` and the last.
+/// The scale's readings as dots and the trend as a line, from a little under the lowest of them to a little over the highest.
 struct MacroWeightChart: Codable, Equatable {
     /// Oldest first.
     var points: [MacroWeightPoint]
-    /// From the lowest up.
+    /// The round numbers inside that, from the lowest up: two to five.
     var marks: [MacroChartMark]
     /// The days under it: the first point's, and the one halfway to today, which is its right edge.
     var first: String

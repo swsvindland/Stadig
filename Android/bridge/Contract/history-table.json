@@ -1,0 +1,83 @@
+{
+  "activities" : 2,
+  "matches" : 4,
+  "more" : true,
+  "rows" : [
+    {
+      "recordedOn" : "Apple Watch",
+      "row" : {
+        "day" : "2026-12-15",
+        "device" : "Apple Watch",
+        "id" : "A09E7345-4F85-4730-A1D8-07CC4DE03565",
+        "kind" : "session",
+        "minutes" : 60,
+        "sets" : 3,
+        "startMillis" : 1797354000000,
+        "title" : "Upper A"
+      },
+      "top" : {
+        "exercise" : "Barbell Bench Press",
+        "line" : {
+          "kind" : "load",
+          "load" : {
+            "amount" : 100,
+            "kind" : "external",
+            "unit" : "kg"
+          },
+          "parts" : [
+            {
+              "amount" : 80,
+              "guess" : false,
+              "reps" : 6
+            }
+          ],
+          "plus" : false,
+          "reps" : 8
+        }
+      }
+    },
+    {
+      "recordedOn" : "Health · Rock Log",
+      "row" : {
+        "activity" : "climbing",
+        "day" : "2026-12-12",
+        "effort" : 7,
+        "id" : "5B0C1D2E-3F40-4152-8364-758697A8B902",
+        "kind" : "activity",
+        "minutes" : 60,
+        "source" : "Rock Log",
+        "startMillis" : 1797093000000,
+        "title" : "Climbing"
+      }
+    },
+    {
+      "recordedOn" : "Android",
+      "row" : {
+        "day" : "2026-12-09",
+        "id" : "5B0C1D2E-3F40-4152-8364-758697A8B901",
+        "kind" : "session",
+        "minutes" : 10,
+        "sets" : 1,
+        "startMillis" : 1796835600000,
+        "title" : "Extra"
+      },
+      "top" : {
+        "exercise" : "Barbell Bench Press",
+        "line" : {
+          "kind" : "load",
+          "load" : {
+            "amount" : 100,
+            "kind" : "external",
+            "unit" : "kg"
+          },
+          "parts" : [
+
+          ],
+          "plus" : false,
+          "reps" : 1
+        }
+      }
+    }
+  ],
+  "sessions" : 2
+}

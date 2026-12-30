@@ -409,8 +409,9 @@ final class AppModel {
             today: today)
     }
 
-    func recompute() {
-        today = .today
+    /// A `day` other than today is a test's.
+    func recompute(on day: Day = .today) {
+        today = day
         guard let state else {
             analysis = nil
             snapshot = nil
@@ -795,12 +796,7 @@ final class AppModel {
     /// fatigue and priorities a new block weighs, in the person's usual gym.
     /// Nothing is saved; Today's "Short on time?" is what refits a session.
     func refitted(_ day: PlannedDay, of mesocycle: Mesocycle, minutes: Int) -> PlannedDay? {
-        guard let profile, let analysis else { return nil }
-        var input = generatorInput(
-            profile: profile, gym: gym, kind: mesocycle.block.kind, start: mesocycle.block.start, loadingWeeks: mesocycle.block.loadingWeeks,
-            phase: analysis.phase)
-        input.profile.schedule.minutesPerSession = minutes
-        return ProgramGenerator.refit(day, minutes: minutes, input: input)
+        snapshot?.refitted(day, of: mesocycle, minutes: minutes)
     }
 
     // MARK: Library
@@ -1288,7 +1284,7 @@ final class AppModel {
         guard record.hasContent else { return }
         store.save(record)
         reload()
-        if savesToHealth, record.device != "Watch", !savedByWatch {
+        if HealthWorkouts.saves(record, on: savesToHealth, byWatch: savedByWatch) {
             let handOff = workoutHandOff
             workoutTask = Task { await handOff.saveToHealth(record) }
         }
@@ -1425,7 +1421,7 @@ final class AppModel {
     /// night's sleep, this morning's weigh-in and today's steps and outside workouts came in while it
     /// was suspended, and the observer hears nothing then.
     func refreshHealthIfStale(now: Date = Date()) async {
-        if let lastHealthRefresh, now.timeIntervalSince(lastHealthRefresh) < 10 * 60 { return }
+        guard HealthWindows.isDue(last: lastHealthRefresh, now: now) else { return }
         await refreshHealth()
     }
 
@@ -1434,20 +1430,20 @@ final class AppModel {
         let health = HealthBridge.shared
         guard usesHealth, health.isAvailable else { return }
         lastHealthRefresh = Date()
-        let since = Calendar.current.date(byAdding: .day, value: -60, to: Date()) ?? Date()
+        let since = Calendar.current.date(byAdding: .day, value: -HealthWindows.workoutDays, to: Date()) ?? Date()
         async let weight = health.latestBodyweight()
         async let fat = health.latestBodyFat()
-        async let recovery = health.recoveryDays(since: Day.today.adding(days: -42))
+        async let recovery = health.recoveryDays(since: Day.today.adding(days: -HealthWindows.recoveryDays))
         async let vo2 = health.latestVO2Max()
         async let rhr = health.latestRestingHeartRate()
-        async let steps = health.dailySteps(since: stepsSince)
+        async let steps = health.dailySteps(since: HealthWindows.stepsSince(state, today: .today))
         async let workouts = health.externalWorkouts(since: since, excludingBundlePrefixes: AppModel.ownBundlePrefixes)
         let (w, f, r, v, h, s, outside) = await (weight, fat, recovery, vo2, rhr, steps, workouts)
         // Disconnected while Health was answering.
         guard usesHealth else { return }
         bodyweightKg = w?.kg
         bodyweightDate = w?.date
-        bodyFatPercent = f.flatMap { $0.date > Date().addingTimeInterval(-14 * 86_400) ? $0.percent : nil }
+        bodyFatPercent = f.flatMap { HealthWindows.bodyFat($0.percent, on: $0.date, now: Date()) }
         self.recovery = r
         vo2Max = v
         restingHeartRate = h
@@ -1456,30 +1452,18 @@ final class AppModel {
         reload()
     }
 
-    /// Saves the workouts other apps wrote to Health that aren't here yet, as outside activities.
-    /// Each is stamped with when it happened, so a delete made here afterwards is newer than every
-    /// later import of it and the workout stays deleted. Doesn't reload; returns how many were new.
+    /// Saves the workouts other apps wrote to Health that aren't here yet, as outside activities. One
+    /// deleted here stays deleted. Doesn't reload; returns how many were new.
     @discardableResult
     func importOutside(_ outside: [ActivityLog]) -> Int {
-        let known = Set(
-            activities.compactMap { log -> UUID? in
-                if case .health(let id, _) = log.source { return id }
-                return nil
-            })
-        let new = outside.filter { log in
-            if case .health(let id, _) = log.source { return !known.contains(id) }
-            return false
-        }
-        if !new.isEmpty { store.save(new.map { ActivityRecord(log: $0, updatedAt: $0.start) }) }
+        let new = HealthWorkouts.newWorkouts(outside, known: activities)
+        store.save(new)
         return new.count
     }
 
-    /// Far enough back for the usual count before the current phase began.
-    private var stepsSince: Day { state?.stepsNeededSince ?? Day.today.adding(days: -56) }
-
     private func stepsOrSample(_ steps: [StepDay]) -> [StepDay] {
         #if DEBUG
-        if steps.isEmpty, LaunchOptions.current.has("-seedSampleData") { return SampleData.steps() }
+        if steps.isEmpty, LaunchOptions.current.has("-seedSampleData") { return SampleLifter.steps(today: .today) }
         #endif
         return steps
     }

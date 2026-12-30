@@ -2,7 +2,7 @@
 # that cost): the shared packages cross-compiled for every ABI, the Gradle build, Lint and the bridge's tests.
 # `emulator-tests` boots an x86_64 emulator on KVM, at API 36 (the targetSdk: API 37's x86_64 image crash-loops, see
 # AVD_IMAGE_X86_CURRENT in Scripts/android-versions.env) and at the app's minimum (31), and runs
-# the packages' tests and the app's device tests on each; that is slower and
+# the packages' tests and the apps' device tests on each, a job for each app; that is slower and
 # flakier, so it runs weekly, by hand, and on a push that changes this workflow or Scripts/android.sh, which
 # is how a change to either proves itself before it is merged (workflow_dispatch also starts it, from any
 # branch, now that the file is on main). It builds nothing for release: the first release build took 17 minutes.
@@ -63,6 +63,11 @@ jobs:
       - name: Doctor
         run: Scripts/build.sh android-doctor build
 
+      - name: Every library has its checksum
+        # Here and not only in the Gradle build below, which comes after forty minutes of Swift: it builds none of the apps, and resolves what the
+        # debug builds and their device tests are made of. Libraries of other groups than may ship are said here too.
+        run: Scripts/build.sh android-gradle --continue checkAllowedGroups checkDebugAarMetadata checkDebugAndroidTestAarMetadata
+
       - name: SQLite's source is the pinned one
         # Before anything compiles it: the two files are kept out of diffs, so no review sees a change to them.
         run: Scripts/build.sh android-sqlite-check
@@ -103,7 +108,7 @@ jobs:
           fi
 
   emulator-tests:
-    name: emulator-tests (${{ matrix.level }})
+    name: emulator-tests (${{ matrix.level }}, ${{ matrix.app }})
     needs: [changes]
     # !cancelled() rather than the default: `changes` is skipped on a schedule or by hand, which would skip this with
     # it. Unlike always(), it doesn't start the emulator for a run that was cancelled.
@@ -116,6 +121,9 @@ jobs:
       fail-fast: false
       matrix:
         level: [current, min]
+        # A job for each app: one after the other they took 97 of the 120 minutes. The packages' tests go with Stadig Lift's, whose
+        # are the most by now, and the two apps together with Stadig Macro's.
+        app: [lift, macro]
     env:
       ANDROID_AVD_LEVEL: ${{ matrix.level }}
     steps:
@@ -141,6 +149,7 @@ jobs:
         run: Scripts/build.sh android-doctor phone
 
       - name: Packages' tests on the emulator
+        if: matrix.app == 'lift'
         env:
           ANDROID_BOOT_TIMEOUT: "420"
           ANDROID_AVD_RAM: "4096"
@@ -156,14 +165,25 @@ jobs:
           ANDROID_EMULATOR_TIMEZONE: America/New_York
           ANDROID_TEST_ABI: x86_64
           STRICT: "1"
-        run: Scripts/build.sh android-connected
+        run: Scripts/build.sh android-connected ${{ matrix.app }}
+
+      - name: The two apps together
+        # On the oldest Android the apps run on: a newer one is tried by hand. A device test that failed above says nothing of this.
+        if: ${{ !cancelled() && matrix.level == 'min' && matrix.app == 'macro' }}
+        env:
+          ANDROID_BOOT_TIMEOUT: "420"
+          ANDROID_AVD_RAM: "4096"
+          ANDROID_EMULATOR_TIMEZONE: America/New_York
+          ANDROID_TEST_ABI: x86_64
+          STRICT: "1"
+        run: Scripts/build.sh android-family
 
       - name: Keep the device tests' reports
         # Gradle's log only says "There were failing tests"; the report names which and why.
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: device-test-reports-${{ matrix.level }}
+          name: device-test-reports-${{ matrix.level }}-${{ matrix.app }}
           path: |
             Android/*/*/build/reports/androidTests/
             Android/*/build/reports/androidTests/
@@ -173,6 +193,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-log-${{ matrix.level }}
+          name: emulator-log-${{ matrix.level }}-${{ matrix.app }}
           path: /tmp/system-android-*/emulator-*.log
           retention-days: 7

@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
@@ -185,7 +187,7 @@ internal fun WordsField(
             decorator = { inner ->
                 // All of it, to its ends, is where a finger puts the caret.
                 Box(
-                    Modifier.heightIn(min = least).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.heightIn(min = least).padding(start = 18.dp, end = 8.dp).withRoomRound(8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (field.text.isEmpty()) {
@@ -202,6 +204,14 @@ internal fun WordsField(
         keys()
     }
 }
+
+/** [edge] over the words and under them, or what there is of it: in a room that's too low for both, it's the words that stay whole. */
+private fun Modifier.withRoomRound(edge: Dp) =
+    layout { words, room ->
+        val whole = words.measure(room.copy(minHeight = 0))
+        val high = room.constrainHeight(whole.height + 2 * edge.roundToPx())
+        layout(whole.width, high) { whole.place(0, (high - whole.height) / 2) }
+    }
 
 /** A button in the field's end: [fill] 40 dp across, in a fingertip to hit. */
 @Composable

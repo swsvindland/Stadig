@@ -56,15 +56,16 @@ extension MacroPaceSentence {
 }
 
 extension MacroWeightChart {
-    /// Nil with fewer than two days, and with no marks to draw them between. The marks are round numbers around `WeightFacts.domain`, and
-    /// the first and the last of them are the chart's foot and top, so that none is cut off and every point is inside.
+    /// Nil with fewer than two days. The chart's foot and top are the ends of `WeightFacts.domain`, as on the iPhone, so a loss is as steep
+    /// here as there wherever the round numbers fall, and every point is inside. The marks are the round numbers between the two.
     init?(_ facts: WeightFacts, in unit: WeightUnit, today: Day) {
         guard facts.hasChart, let first = facts.points.first, let last = facts.points.last, let middle = facts.middle else { return nil }
         let domain = WeightFacts.domain(facts.points.flatMap { [$0.trend, $0.scale].compactMap(\.self) }.map(unit.fromKilograms))
-        let marks = ChartMarks.marks(from: domain.lowerBound, to: domain.upperBound)
+        let marks = Self.marks(inside: domain)
         let days = Double(first.day.days(until: today))
-        guard let foot = marks.first, let top = marks.last, foot < top, days > 0 else { return nil }
-        func y(_ value: Double) -> Double { (value - foot) / (top - foot) }
+        guard !marks.isEmpty, days > 0 else { return nil }
+        // A mark on an end can be a hair past it.
+        func y(_ value: Double) -> Double { min(max((value - domain.lowerBound) / (domain.upperBound - domain.lowerBound), 0), 1) }
         self.init(
             points: facts.points.map { point in
                 MacroWeightPoint(
@@ -72,6 +73,25 @@ extension MacroWeightChart {
                     scale: point.scale.map { y(unit.fromKilograms($0)) })
             }, marks: marks.map { MacroChartMark(y: y($0), text: rounded($0, decimals: 0...1)) }, first: first.day.iso, middle: middle.iso,
             from: MacroWeight(first.trend, in: unit), to: MacroWeight(last.trend, in: unit))
+    }
+
+    /// The round numbers inside a scale, one on its end too: the finest steps of 0.1, 0.2, 0.5, 1, 2, 5 and so on that have five of them or
+    /// fewer. That leaves two at least, since `WeightFacts.domain` is never under 0.4 from end to end and no step is over two and a half
+    /// times the one before. `ChartMarks` has them around a line instead, for a chart that ends on them.
+    static func marks(inside scale: ClosedRange<Double>) -> [Double] {
+        // An end that isn't a number would have no step wide enough.
+        guard scale.lowerBound.isFinite, scale.upperBound.isFinite else { return [] }
+        // 82.1 kg all month is a scale up to 82.3, but for what a sum of decimals is off by, and would lose its line there.
+        let hair = 1e-9
+        var decade = 0.1
+        while true {
+            for step in [decade, 2 * decade, 5 * decade] {
+                let first = (scale.lowerBound / step - hair).rounded(.up)
+                let last = (scale.upperBound / step + hair).rounded(.down)
+                if last - first < 5 { return stride(from: first, through: last, by: 1).map { $0 * step } }
+            }
+            decade *= 10
+        }
     }
 }
 

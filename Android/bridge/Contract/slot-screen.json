@@ -1,0 +1,155 @@
+{
+  "slot" : {
+    "aside" : false,
+    "canSwap" : true,
+    "dayName" : "Upper A",
+    "estimate" : {
+      "amount" : 91.69,
+      "beside" : true,
+      "endsToday" : false,
+      "line" : [
+        {
+          "x" : 0,
+          "y" : 0.2
+        },
+        {
+          "x" : 1,
+          "y" : 0.8
+        }
+      ],
+      "ratio" : 1.15,
+      "scale" : [
+        "2026-11-23",
+        "2026-12-04",
+        "2026-12-14"
+      ],
+      "score" : {
+        "fraction" : 0.5406,
+        "level" : "Novice",
+        "nextLevel" : "Intermediate",
+        "points" : 6,
+        "score" : 54
+      },
+      "sentence" : "Up 5 kg in 21 days",
+      "tone" : "good",
+      "unit" : "kg"
+    },
+    "exerciseID" : "barbell-bench-press",
+    "facts" : {
+      "aliases" : [
+        "Flat bench"
+      ],
+      "failure" : "Fail with setup",
+      "heavyRestSeconds" : 180,
+      "helps" : [
+
+      ],
+      "joints" : [
+        {
+          "joint" : "Shoulder",
+          "stress" : "moderate",
+          "stressLabel" : "moderate"
+        }
+      ],
+      "local" : "High",
+      "oneSide" : false,
+      "repsForSize" : "5–12",
+      "repsForStrength" : "1–5",
+      "restSeconds" : 120,
+      "stimulus" : "High",
+      "wholeBody" : "Moderate"
+    },
+    "fastLine" : "Then 2 fast sets of 3",
+    "filler" : "Couch Stretch",
+    "kindLine" : "Barbell · Horizontal press",
+    "lift" : true,
+    "moreSwaps" : true,
+    "name" : "Barbell Bench Press",
+    "next" : {
+      "load" : {
+        "amount" : 72.5,
+        "kind" : "external",
+        "unit" : "kg"
+      },
+      "reps" : 7,
+      "sets" : 3,
+      "today" : true
+    },
+    "partners" : [
+      "Dumbbell Lateral Raise"
+    ],
+    "reason" : "A main lift: the day's heaviest work, progressed first.",
+    "refit" : {
+      "blocks" : [
+        {
+          "label" : "Main lifts",
+          "minutes" : 18,
+          "slots" : [
+            {
+              "name" : "Barbell Bench Press",
+              "reps" : "5–8",
+              "sets" : 3,
+              "superset" : true
+            }
+          ]
+        },
+        {
+          "label" : "Mobility",
+          "minutes" : 8,
+          "slots" : [
+            {
+              "name" : "Couch Stretch",
+              "superset" : false
+            }
+          ]
+        }
+      ],
+      "minutes" : 30,
+      "overflow" : [
+        "Easy cardio, 20 min"
+      ]
+    },
+    "reps" : "5–8",
+    "rest" : 120,
+    "styleLine" : "Weeks 3–4: 4 × 5–8, then a drop set",
+    "swaps" : [
+      {
+        "exerciseID" : "db-bench-press",
+        "kindLine" : "Dumbbell · Horizontal press",
+        "name" : "Dumbbell Bench Press"
+      },
+      {
+        "exerciseID" : "machine-chest-press",
+        "kindLine" : "Machine · Horizontal press",
+        "name" : "Machine Chest Press"
+      }
+    ],
+    "weeks" : [
+      {
+        "deload" : false,
+        "number" : 1,
+        "sets" : 3
+      },
+      {
+        "deload" : false,
+        "number" : 2,
+        "sets" : 3
+      },
+      {
+        "deload" : false,
+        "number" : 3,
+        "sets" : 4
+      },
+      {
+        "deload" : false,
+        "number" : 4,
+        "sets" : 4
+      },
+      {
+        "deload" : true,
+        "number" : 5,
+        "sets" : 2
+      }
+    ]
+  }
+}
