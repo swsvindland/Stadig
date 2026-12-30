@@ -55,6 +55,7 @@ import dev.svindland.stadig.lift.shared.LiveSessionScreen
 import dev.svindland.stadig.lift.shared.PlanScreen
 import dev.svindland.stadig.lift.shared.ProfileEditRequest
 import dev.svindland.stadig.lift.shared.ProfileTyping
+import dev.svindland.stadig.lift.shared.ProgressScreen
 import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
@@ -107,6 +108,10 @@ private class Watched(
     @Volatile
     var endHeld: CompletableDeferred<Unit>? = null
 
+    /** What's on Progress waits for this. */
+    @Volatile
+    var progressHeld: CompletableDeferred<Unit>? = null
+
     override suspend fun today(
         minutes: Int?,
         nowMillis: Long,
@@ -131,6 +136,15 @@ private class Watched(
     ): BridgeResult<PlanScreen> {
         plans.incrementAndGet()
         return real.plan(nowMillis, zoneId)
+    }
+
+    override suspend fun progress(
+        range: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<ProgressScreen> {
+        progressHeld?.await()
+        return real.progress(range, nowMillis, zoneId)
     }
 
     override suspend fun session(
@@ -210,9 +224,15 @@ class MainTabsTest {
         initial: List<NavKey> = listOf(TodayKey),
         first: String = "tab.plan",
         links: LiftLinks? = null,
+        seeded: Boolean = false,
     ) {
         runBlocking {
-            model.skipOnboarding()
+            if (seeded) {
+                val sample = LaunchArguments.parse(listOf("-seedSampleData"), debug = true)
+                model.debugSession(checkNotNull(sample.debugSession))
+            } else {
+                model.skipOnboarding()
+            }
             if (sessionAt != null) {
                 val arguments = LaunchArguments.parse(listOf("-startSession", "-sessionAt", sessionAt), debug = true)
                 model.debugSession(checkNotNull(arguments.debugSession))
@@ -399,7 +419,87 @@ class MainTabsTest {
         waitFor("plan.why")
         rule.waitUntil("Why has gone", 10_000) { !exists("page.leaving") }
         rule.waitForIdle()
-        assertFalse("Not at the side: ${focused()}", isAtTheSide(focused()))
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("On from the page itself", "plan.options", focused())
+    }
+
+    /** How far down it is, in sight or not. */
+    private fun top(tag: String): Float =
+        rule
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
+    /** Enter on a [row] that the page has to go down to, which opens [opened], and Back. */
+    private fun assertThePageStaysAt(
+        row: String,
+        opened: String,
+    ) {
+        waitFor(row)
+        rule.letADoubleTapPass()
+        useTheKeys()
+        val before = top(row)
+        tabTo(row)
+        val place = top(row)
+        assertTrue("The page has gone down", place < before)
+        press(KeyEvent.KEYCODE_ENTER)
+        waitFor(opened)
+        waitForNo("page.leaving")
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor(row)
+        waitForNo("page.leaving")
+        rule.waitForIdle()
+        assertEquals("${focused()} has it", place, top(row))
+    }
+
+    /** The row is at the page's foot, and the first thing there is at its top. */
+    @Test
+    fun aPageStaysWhereItWasAsAKeyboardIsBackOnIt() {
+        window = 900 to 700
+        host(first = "tab.progress", seeded = true)
+        tap("tab.progress")
+        assertThePageStaysAt("progress.history", opened = "history.screen")
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("And it goes on from the page", "progress.rangeMonth", focused())
+    }
+
+    /** Its way out is at its foot, and the row is the first thing there is by the time it's back. */
+    @Test
+    fun theSummaryStaysWhereItWasToo() {
+        window = 411 to 500
+        host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
+        assertThePageStaysAt("summary.sets", opened = "sessionDetail.screen")
+        assertEquals("summary.sets", focused())
+    }
+
+    /** No page has gone as the app opens, so it's for Android to say where a keyboard begins. */
+    @Test
+    fun aKeyboardBeginsAtTheFirstThingThereIs() {
+        window = 900 to 700
+        useTheKeys()
+        host()
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("nav.sidebar", focused())
+    }
+
+    /** There's nothing on the page by then that could take it. */
+    @Test
+    fun aKeyboardComesAlongToATabThatIsntReadYet() {
+        window = 900 to 700
+        val held = CompletableDeferred<Unit>()
+        bridge.progressHeld = held
+        host(first = "today.scores", seeded = true)
+        rule.letADoubleTapPass()
+        useTheKeys()
+        tabTo("today.scores")
+        press(KeyEvent.KEYCODE_ENTER)
+        waitFor("progress.screen")
+        waitForNo("page.leaving")
+        rule.waitForIdle()
+        held.complete(Unit)
+        waitFor("progress.history")
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("progress.rangeMonth", focused())
     }
 
     private fun isAtTheSide(place: String?) = place != null && (place.startsWith("tab.") || place.startsWith("nav."))

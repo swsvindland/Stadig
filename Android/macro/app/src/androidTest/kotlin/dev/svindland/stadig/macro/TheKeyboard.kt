@@ -1,13 +1,21 @@
 package dev.svindland.stadig.macro
 
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.ViewConfiguration
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import kotlin.math.roundToInt
 
 /**
@@ -46,5 +54,37 @@ internal fun useTheKeys() {
         WindowInspector.getGlobalWindowViews().filter { it.isInTouchMode }.forEach { window ->
             (window.findFocus() ?: window).requestFocusFromTouch()
         }
+    }
+}
+
+/** One key, as somebody at a keyboard has it. Two of Enter in a double tap's time are one, and that's by the phone's clock and not the test's. */
+internal fun ComposeTestRule.press(key: Int) {
+    if (key == KeyEvent.KEYCODE_ENTER) SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout().toLong())
+    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
+    waitForIdle()
+}
+
+/** What a keyboard's focus is on, by its tag. */
+internal fun ComposeTestRule.focused(): String? =
+    onAllNodes(isFocused())
+        .fetchSemanticsNodes()
+        .firstOrNull()
+        ?.config
+        ?.getOrNull(SemanticsProperties.TestTag)
+
+/** Goes to the [place] a key at a time. */
+internal fun ComposeTestRule.tabTo(place: String) {
+    var keys = 0
+    while (focused() != place && keys++ < 40) press(KeyEvent.KEYCODE_TAB)
+    assertEquals(place, focused())
+}
+
+/** Until the [place] has a keyboard's focus. If it never does, this says what has. */
+internal fun ComposeTestRule.waitForTheKeysOn(place: String) {
+    try {
+        waitUntil(timeoutMillis = READY_MILLIS) { focused() == place }
+    } catch (late: ComposeTimeoutException) {
+        val has = onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+        throw AssertionError("$place hasn't the focus. What has: $has", late)
     }
 }

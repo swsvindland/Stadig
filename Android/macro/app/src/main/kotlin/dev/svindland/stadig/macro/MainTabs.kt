@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.scene.Scene
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
@@ -180,13 +181,19 @@ class MainTabs(
 /** What an entry says of itself: the tab it's on. */
 private const val ON = "tab"
 
-/** This page on [tab], from [pages], which says there that it's on that one. */
+/**
+ * This page on [tab], from [pages], which says there that it's on that one. Each is a [StackPage]: it takes nothing more once it isn't the
+ * one [onTop].
+ */
 internal fun NavKey.on(
     tab: MacroTab,
     pages: (NavKey) -> NavEntry<NavKey>,
+    onTop: (NavKey) -> Boolean,
 ): NavEntry<NavKey> {
     val page = pages(this)
-    return NavEntry(this, page.contentKey, page.metadata + (ON to tab)) { page.Content() }
+    return NavEntry(this, page.contentKey, page.metadata + (ON to tab)) {
+        StackPage({ onTop(this) }, beginsWithBack = this != tab.root) { page.Content() }
+    }
 }
 
 internal typealias Motion = AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform

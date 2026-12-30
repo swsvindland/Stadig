@@ -297,9 +297,13 @@ internal class MainStacks(
                 val onTop = { showing === stack && stack.lastOrNull() == key && stack.count { it == key } > before }
                 // Beside a wide window's tabs. A tab's first page is told by its entry, and those over the tabs have the whole window.
                 val isOverAFirst = stack !== over && index > 0
+                // Done, on the summary, is at its foot and there before the rest.
+                val beginsWithBack = stack === over || index > 0
                 val said = if (stack === over) entry.metadata else entry.metadata + (ON to name)
                 NavEntry(key, contentKey = "$name $before ${entry.contentKey}", said) {
-                    StackPage(onTop) { if (isOverAFirst) SubPage { entry.Content() } else entry.Content() }
+                    StackPage(onTop, beginsWithBack) {
+                        if (isOverAFirst) SubPage { entry.Content() } else entry.Content()
+                    }
                 }
             }
         return rememberDecoratedNavEntries(

@@ -4,14 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -19,9 +16,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.flow.first
 
 /**
  * A page of an app's back stack, which takes what's pressed only while it's [onTop]. One that's closed goes on fading for 0.7 seconds over
@@ -31,27 +25,27 @@ import kotlinx.coroutines.flow.first
  *
  * A page that Back's gesture draws aside is on top until it's let go of, and takes what it always does.
  *
- * A keyboard's focus comes along to it from the page that goes ([ReadersFocus.comesAlong]).
+ * A keyboard's focus comes along to it from the page that goes, as it opens and as it's back. That's to a place of the page's own
+ * ([FocusAside]): there may be nothing on it yet, and what's first there can be far over where the page was left. Where it [beginsWithBack]
+ * it goes on to that, which is there from the start and in sight however far down the page is.
  */
 @Composable
 fun StackPage(
     onTop: () -> Boolean,
+    beginsWithBack: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val isOnTop = onTop()
     val takes by rememberUpdatedState(onTop)
-    val here = remember { FocusRequester() }
-    var hasTheKeys by remember { mutableStateOf(false) }
     val focus = rememberReadersFocus()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(focus, lifecycle) {
-        focus.comesAlong(
-            // Navigation has a page resumed as it stops moving, which is when the other one goes.
-            settled = { val _ = lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED } },
-            takes = { if (takes() && !hasTheKeys) here.requestFocus() },
-        )
+    val aside = remember { FocusAside() }
+    val wayBack = remember { FocusRequester() }
+    // Before what has it goes with the other page, so that nobody's own next move is undone.
+    LaunchedEffect(focus, isOnTop) {
+        if (isOnTop && focus.keysAreLost() && !(beginsWithBack && wayBack.requestFocus())) aside.take()
     }
     // An action is asked of what a reader was told is there, so for a reader the page has to be gone. Its mark is for the tests.
-    val gone = if (onTop()) Modifier else Modifier.clearAndSetSemantics { testTag = "page.leaving" }
+    val gone = if (isOnTop) Modifier else Modifier.clearAndSetSemantics { testTag = "page.leaving" }
     Box(
         Modifier
             .pointerInput(Unit) {
@@ -65,8 +59,8 @@ fun StackPage(
             }
             // Any other key goes on: Back is one, and Tab goes to the page that's there now.
             .onPreviewKeyEvent { it.key in PRESSES && !takes() }
-            .onFocusChanged { hasTheKeys = it.hasFocus }
-            .focusRequester(here)
+            .then(aside.place)
+            .focusRequester(wayBack)
             .then(gone),
         propagateMinConstraints = true,
     ) { content() }

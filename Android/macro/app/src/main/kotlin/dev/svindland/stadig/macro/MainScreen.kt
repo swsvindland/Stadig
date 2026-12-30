@@ -31,7 +31,6 @@ import dev.svindland.stadig.design.Covers
 import dev.svindland.stadig.design.InkDestination
 import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.LocalCovers
-import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.design.SubPage
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.comesBackFromAPage
@@ -48,6 +47,7 @@ import dev.svindland.stadig.macro.log.PICKED_DELETE
 import dev.svindland.stadig.macro.log.SelectionBar
 import dev.svindland.stadig.macro.log.rememberLogFocus
 import dev.svindland.stadig.macro.logger.LoggerSheet
+import dev.svindland.stadig.macro.plan.CHECK_INS_ROW
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.FinishLineSheet
 import dev.svindland.stadig.macro.plan.LifeModeSheet
@@ -232,12 +232,12 @@ fun MainScreen(
                 }
             }
             entry<CheckInsKey>(sinceTheErase) {
-                PageOverATab(it, tabs) {
+                SubPage {
                     CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(it) })
                 }
             }
             entry<ShapeKey>(sinceTheErase) {
-                PageOverATab(it, tabs) {
+                SubPage {
                     ShapePage(
                         viewModel { MacroShapeViewModel(model) },
                         from = stringResource(it.from.label),
@@ -251,7 +251,7 @@ fun MainScreen(
         MacroTab.entries.associateWith { tab ->
             key(tab) {
                 rememberDecoratedNavEntries(
-                    tabs.pages(tab).map { it.on(tab, pages) },
+                    tabs.pages(tab).map { it.on(tab, pages, tabs::isOnTop) },
                     listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator(),
@@ -260,6 +260,9 @@ fun MainScreen(
             }
         }
     val covers = remember { Covers() }
+    // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log, and one on a tab would
+    // close the page that was left open on it.
+    val top = tabs.pages(tabs.shown).last()
     CompositionLocalProvider(LocalCovers provides covers) {
         InkNavigation(
             destinations = MacroTab.entries.map { InkDestination(stringResource(it.label), it.icon, it.testTag) },
@@ -268,16 +271,13 @@ fun MainScreen(
             atRoot = tabs.atRoot,
             // Every page is some tab's.
             covered = false,
-            // Whatever a sheet or a menu was over: the page, the composer or the tabs.
-            modifier = modifier.ignoringSecondTap(covers.gone, fromTheFirst = false),
+            // Whatever a sheet or a menu was over, too: the page, the composer or the tabs.
+            modifier = modifier.ignoringSecondTap(top to covers.gone, fromTheFirst = false),
         ) {
             // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
             val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-            // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
-            val top = tabs.pages(tabs.shown).last()
             NavDisplay(
                 shown,
-                Modifier.ignoringSecondTap(top, fromTheFirst = false),
                 transitionSpec = motion(otherwise = defaultTransitionSpec()),
                 popTransitionSpec = motion(otherwise = defaultPopTransitionSpec()),
                 onBack = tabs::back,
@@ -325,14 +325,6 @@ private fun Tab(
     )
 }
 
-/** A [page] over a tab's own first one: beside the tabs where those stay ([SubPage]), and taking nothing more once it's closed. */
-@Composable
-private fun PageOverATab(
-    key: NavKey,
-    tabs: MainTabs,
-    page: @Composable () -> Unit,
-) = StackPage({ tabs.isOnTop(key) }) { SubPage(page) }
-
 /** What's done with the foods picked out on the Log tab, while there are any. */
 private fun selectionBar(
     state: MacroLogState,
@@ -356,8 +348,8 @@ private fun selectionBar(
 }
 
 /**
- * A screen reader's focus goes with the page it's on, and a keyboard's too. Once Your shape is closed, by Back or by its button, they're on
- * the row that opened it. A tab beside the page that one is on by then keeps it.
+ * A screen reader's focus goes with the page it's on, and a keyboard's too. Once Your shape or the check-ins are closed, by Back or by their
+ * button, they're on the row that opened that. A tab beside the page that one is on by then keeps it.
  */
 @Composable
 private fun BackOnTheRow(tabs: MainTabs) {
@@ -367,7 +359,10 @@ private fun BackOnTheRow(tabs: MainTabs) {
         snapshotFlow { tabs.shown to tabs.pages(tabs.shown).toList() }.collect { now ->
             val closed = before.second.lastOrNull().takeIf { now.first == before.first && it !in now.second }
             before = now
-            if (closed is ShapeKey) reader.comesBackFromAPage(SHAPE_ROW)
+            when (closed) {
+                is ShapeKey -> reader.comesBackFromAPage(SHAPE_ROW)
+                is CheckInsKey -> reader.comesBackFromAPage(CHECK_INS_ROW)
+            }
         }
     }
 }

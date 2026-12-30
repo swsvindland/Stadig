@@ -32,7 +32,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -330,30 +329,10 @@ class ShapePageTest {
     @After
     fun afterTheKeys() = phone.setInTouchMode(true)
 
-    private fun press(key: Int) {
-        phone.sendKeyDownUpSync(key)
-        rule.waitForIdle()
-    }
-
-    /** What a keyboard's focus is on, by its tag. */
-    private fun focused(): String? =
-        rule
-            .onAllNodes(isFocused())
-            .fetchSemanticsNodes()
-            .firstOrNull()
-            ?.config
-            ?.getOrNull(SemanticsProperties.TestTag)
-
     /** The app with a keyboard's focus on the row, a key at a time. */
     private fun tabToTheRow() {
         useTheKeys()
-        tabTo("progress.shape")
-    }
-
-    private fun tabTo(place: String) {
-        var keys = 0
-        while (focused() != place && keys++ < 20) press(KeyEvent.KEYCODE_TAB)
-        assertEquals(place, focused())
+        rule.tabTo("progress.shape")
     }
 
     /** The phone by itself has it on the first thing there is. */
@@ -361,17 +340,17 @@ class ShapePageTest {
     fun aKeyboardComesBackToTheRow() {
         open()
         tabToTheRow()
-        press(KeyEvent.KEYCODE_TAB)
-        val next = focused()
+        rule.press(KeyEvent.KEYCODE_TAB)
+        val next = rule.focused()
         assertNotNull(next)
         tabToTheRow()
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitForThePage()
-        press(KeyEvent.KEYCODE_BACK)
+        rule.press(KeyEvent.KEYCODE_BACK)
         waitForBack("progress")
-        waitUntil { focused() == "progress.shape" }
-        press(KeyEvent.KEYCODE_TAB)
-        assertEquals("On from the row", next, focused())
+        rule.waitForTheKeysOn("progress.shape")
+        rule.press(KeyEvent.KEYCODE_TAB)
+        assertEquals("On from the row", next, rule.focused())
     }
 
     /** Beside the tabs, one of which is the first thing there is: along to the page all the same, and back to the row. */
@@ -380,12 +359,32 @@ class ShapePageTest {
         window = 900 to 700
         open()
         tabToTheRow()
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitForThePage()
-        waitUntil { focused() == "shape.back" }
-        press(KeyEvent.KEYCODE_BACK)
+        rule.waitForTheKeysOn("shape.back")
+        rule.press(KeyEvent.KEYCODE_BACK)
         waitForBack("progress")
-        waitUntil { focused() == "progress.shape" }
+        rule.waitForTheKeysOn("progress.shape")
+    }
+
+    /** Back has it on the row at once, and the page that Enter opens from there is the one that's still on its way out. */
+    @Test
+    fun aKeyboardGoesAlongToAPageThatsOpenedAgainAsItFades() {
+        window = 900 to 700
+        open()
+        tabToTheRow()
+        rule.press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        rule.waitForTheKeysOn("shape.back")
+        rule.mainClock.autoAdvance = false
+        rule.press(KeyEvent.KEYCODE_BACK)
+        waitUntil { (rule.focused() == "progress.shape").also { if (!it) rule.mainClock.advanceTimeByFrame() } }
+        assertTrue("Your shape is still seen", exists("page.leaving"))
+        rule.press(KeyEvent.KEYCODE_ENTER)
+        rule.mainClock.autoAdvance = true
+        waitForThePage()
+        rule.waitForIdle()
+        assertEquals("shape.back", rule.focused())
     }
 
     /** They're there while the page is open, and somebody who has gone to one is about to press it. */
@@ -394,14 +393,14 @@ class ShapePageTest {
         window = 900 to 700
         open()
         tabToTheRow()
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitForThePage()
-        waitUntil { focused() == "shape.back" }
-        tabTo("tab.plan")
-        press(KeyEvent.KEYCODE_BACK)
+        rule.waitForTheKeysOn("shape.back")
+        rule.tabTo("tab.plan")
+        rule.press(KeyEvent.KEYCODE_BACK)
         waitForBack("progress")
         assertStaysOn("tab.plan")
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitFor("plan.screen")
     }
 
@@ -411,12 +410,12 @@ class ShapePageTest {
         window = 900 to 700
         open()
         tabToTheRow()
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitForThePage()
-        waitUntil { focused() == "shape.back" }
+        rule.waitForTheKeysOn("shape.back")
         for ((tab, page) in listOf("tab.today" to "today.screen", "tab.progress" to "shape.figure")) {
-            tabTo(tab)
-            press(KeyEvent.KEYCODE_ENTER)
+            rule.tabTo(tab)
+            rule.press(KeyEvent.KEYCODE_ENTER)
             waitFor(page)
             assertStaysOn(tab)
         }
@@ -426,7 +425,7 @@ class ShapePageTest {
     private fun assertStaysOn(place: String) =
         repeat(50) {
             rule.mainClock.advanceTimeBy(50)
-            assertEquals(place, focused())
+            assertEquals(place, rule.focused())
         }
 
     /** A ring around the row would say nothing to somebody who tapped it. */
@@ -439,7 +438,7 @@ class ShapePageTest {
         // For longer than a keyboard's would be waited for.
         repeat(30) {
             rule.mainClock.advanceTimeBy(50)
-            assertNull(focused())
+            assertNull(rule.focused())
         }
     }
 
@@ -450,11 +449,11 @@ class ShapePageTest {
         reader.turn(on = true)
         tabToTheRow()
         reader.goTo(rule.onNodeWithTag("progress.shape"))
-        press(KeyEvent.KEYCODE_ENTER)
+        rule.press(KeyEvent.KEYCODE_ENTER)
         waitForThePage()
         reader.goTo(rule.onNodeWithTag("shape.back"))
         phone.uiAutomation.waitForIdle(500, 10_000)
-        val keys = mutableListOf(focused())
+        val keys = mutableListOf(rule.focused())
         val readers =
             reader.countsWhereItComes {
                 rule.mainClock.autoAdvance = false
@@ -462,14 +461,14 @@ class ShapePageTest {
                 // For longer than either is waited for.
                 repeat(150) {
                     rule.mainClock.advanceTimeByFrame()
-                    val now = focused()
+                    val now = rule.focused()
                     if (now != keys.last()) keys += now
                 }
                 rule.mainClock.autoAdvance = true
                 waitForBack("progress")
             }
         assertEquals("$keys", 1, keys.count { it == "progress.shape" })
-        assertEquals("And it's there still", "progress.shape", focused())
+        assertEquals("And it's there still", "progress.shape", rule.focused())
         assertEquals("The reader's", 1, readers)
         assertTrue(reader.isOn(rule.onNodeWithTag("progress.shape")))
     }

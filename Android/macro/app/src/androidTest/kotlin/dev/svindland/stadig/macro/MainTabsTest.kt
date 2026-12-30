@@ -2,6 +2,7 @@ package dev.svindland.stadig.macro
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +17,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,9 +29,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
@@ -74,6 +80,10 @@ class MainTabsTest {
     @After
     fun forgetTheTab() = preferences.edit(commit = true) { clear() }
 
+    /** A key takes the whole phone out of touch mode, and the next test's fingers would find it so. */
+    @After
+    fun afterTheKeys() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+
     private fun open(
         vararg arguments: String,
         waitFor: String,
@@ -105,7 +115,9 @@ class MainTabsTest {
             }
         }
 
+    /** A tap within a double tap's time of the page before coming up is held. */
     private fun choose(tab: String) {
+        rule.letADoubleTapPass()
         rule.onNodeWithTag(tab).performClick()
         waitFor(PAGES.getValue(tab))
     }
@@ -117,7 +129,7 @@ class MainTabsTest {
         rule.letADoubleTapPass()
         rule.reachOnProgress("progress.shape").performClick()
         waitFor("shape.figure")
-        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("progress.screen") }
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("page.leaving") }
         rule.letADoubleTapPass()
     }
 
@@ -343,7 +355,6 @@ class MainTabsTest {
         rule.onNodeWithTag("tab.plan").performClick()
         rule.mainClock.advanceTimeBy(80)
         rule.onNodeWithTag("tab.plan").assertIsNotSelected()
-        rule.letADoubleTapPass()
         rule.mainClock.autoAdvance = true
         choose("tab.plan")
     }
@@ -400,7 +411,6 @@ class MainTabsTest {
         assertBesideTheTabs("progress.shapeScreen")
         rule.onNodeWithTag("nav.sidebar").performClick()
         assertBesideTheTabs("progress.shapeScreen")
-        rule.letADoubleTapPass()
         choose("tab.plan")
         assertBesideTheTabs("plan.screen", "tab.composer")
         rule.letADoubleTapPass()
@@ -442,11 +452,10 @@ class MainTabsTest {
         window = 900 to 700
         open("-tab", "progress", waitFor = "progress.shape")
         openTheShape()
-        // One that's over another has no tag of its own any more while it fades, but StackPage's mark.
-        for ((tab, page, before) in listOf(
-            Triple("tab.today", "today.screen", "page.leaving"),
-            Triple("tab.progress", "progress.shapeScreen", "today.screen"),
-            Triple("tab.log", "log.date", "page.leaving"),
+        for ((tab, page) in listOf(
+            "tab.today" to "today.screen",
+            "tab.progress" to "progress.shapeScreen",
+            "tab.log" to "log.date",
         )) {
             rule.letADoubleTapPass()
             rule.mainClock.autoAdvance = false
@@ -455,7 +464,8 @@ class MainTabsTest {
                 exists(page).also { if (!it) rule.mainClock.advanceTimeByFrame() }
             }
             repeat(2) { rule.mainClock.advanceTimeByFrame() }
-            assertFalse("$before has gone for $tab", exists(before))
+            // The one before has no tag of its own any more while it fades, but StackPage's mark.
+            assertFalse("Nothing fades as $page comes", exists("page.leaving"))
             rule.mainClock.autoAdvance = true
             rule.waitForIdle()
         }
@@ -474,9 +484,145 @@ class MainTabsTest {
             exists("progress.shapeScreen").also { if (!it) rule.mainClock.advanceTimeByFrame() }
         }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        assertTrue("Progress is still seen", exists("progress.screen"))
+        assertTrue("Progress is still seen", exists("page.leaving"))
         rule.mainClock.autoAdvance = true
-        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("progress.screen") }
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("page.leaving") }
+    }
+
+    /** The first tap has the page as it was left, and the second would be the one that takes the tab to its first. */
+    @Test
+    fun aDoubleTapOnATabLeavesItsPageOpen() {
+        window = 900 to 700
+        open("-tab", "progress", waitFor = "progress.shape")
+        openTheShape()
+        choose("tab.today")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("tab.progress").performTouchInput {
+            click()
+            advanceEventTime(80)
+            click()
+        }
+        rule.waitForIdle()
+        assertTrue("Your shape is open still", exists("progress.shapeScreen"))
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("tab.progress").performClick()
+        waitFor("progress.screen")
+    }
+
+    /** A bar is away while the keyboard is up, and what's at the side isn't: it's a way off the page with the field in use. */
+    @Test
+    fun aTabAtTheSideIsAWayOutOfTheField() {
+        window = 840 to 1600
+        open("-tab", "progress", waitFor = "progress.shape")
+        rule.onNodeWithTag("tab.composer").performClick()
+        rule.onNodeWithTag("tab.composer").performTextInput("two eggs")
+        waitForTheKeyboard(up = true)
+        choose("tab.plan")
+        waitForTheKeyboard(up = false)
+        rule.waitForIdle()
+        assertNull(
+            "Nothing on Plan has it",
+            rule.activity.window.decorView
+                .findFocus(),
+        )
+        assertFalse("Nor is it covered", exists("today.typingHeader"))
+        choose("tab.progress")
+        rule.waitForIdle()
+        assertFalse("Progress isn't either", exists("today.typingHeader"))
+        rule.onNodeWithTag("tab.composer").assertTextContains("two eggs")
+    }
+
+    private fun waitForTheKeyboard(up: Boolean) {
+        rule.waitUntil("The keyboard is up: $up", READY_MILLIS) {
+            rule.runOnUiThread {
+                val window = rule.activity.window.decorView.rootWindowInsets
+                val insets = WindowInsetsCompat.toWindowInsetsCompat(window)
+                (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0) == up
+            }
+        }
+    }
+
+    // MARK: With keys
+
+    /** What has a keyboard's focus is beside the tabs and not one of them. */
+    private fun assertOnThePage(after: String) {
+        val on = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
+        assertEquals("One thing has it after $after", 1, on.size)
+        val end = PAGES.keys.maxOf { bounds(it).right }
+        assertTrue("${rule.focused()} has it after $after", on.single().boundsInRoot.left >= end)
+    }
+
+    /** Android gives it to the first thing in the window once what it was on has gone, and here that's at the side. */
+    @Test
+    fun aKeyboardComesAlongToTheDayItOpens() {
+        window = 900 to 700
+        open(waitFor = "today.thisWeek")
+        useTheKeys()
+        rule.tabTo("today.thisWeek.day.0")
+        rule.press(KeyEvent.KEYCODE_ENTER)
+        waitFor("log.date")
+        rule.waitForIdle()
+        rule.press(KeyEvent.KEYCODE_TAB)
+        assertOnThePage(after = "a day on Today")
+    }
+
+    /** The page goes to the weight's card, and stays there. */
+    @Test
+    fun aKeyboardComesAlongToTheWeightsTrend() {
+        window = 900 to 700
+        open(waitFor = "today.glance.weight")
+        // The tile opens the weigh-in until today's is there.
+        rule.letADoubleTapPass()
+        rule.reachOnToday("today.glance.weight").performClick()
+        waitFor("weighIn.value")
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("weighIn.value").performTextReplacement("81.5")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) {
+            rule.onAllNodes(hasTestTag("weighIn.save") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("weighIn.save").performClick()
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("weighIn.sheet") }
+        rule.letADoubleTapPass()
+        useTheKeys()
+        rule.tabTo("today.glance.weight")
+        rule.press(KeyEvent.KEYCODE_ENTER)
+        waitFor("progress.weightCard")
+        rule.waitForIdle()
+        assertEquals("At the page's top", bounds("progress.screen").top, bounds("progress.weightCard").top, 1f)
+        rule.press(KeyEvent.KEYCODE_TAB)
+        assertOnThePage(after = "the weight on Today")
+    }
+
+    @Test
+    fun aKeyboardComesAlongBackToToday() {
+        window = 900 to 700
+        open(waitFor = "today.screen")
+        choose("tab.log")
+        useTheKeys()
+        rule.tabTo("log.title")
+        rule.press(KeyEvent.KEYCODE_BACK)
+        waitFor("today.screen")
+        rule.waitForIdle()
+        rule.press(KeyEvent.KEYCODE_TAB)
+        assertOnThePage(after = "Back from Log")
+    }
+
+    @Test
+    fun aKeyboardComesBackToTheRowOfTheCheckIns() {
+        window = 900 to 700
+        open("-tab", "plan", waitFor = "plan.checkIn")
+        useTheKeys()
+        rule.tabTo("plan.checkIn")
+        rule.press(KeyEvent.KEYCODE_ENTER)
+        waitFor("checkIns.list")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("page.leaving") }
+        rule.waitForIdle()
+        assertEquals("checkIns.back", rule.focused())
+        rule.press(KeyEvent.KEYCODE_BACK)
+        waitFor("plan.checkIn")
+        rule.waitUntil(timeoutMillis = READY_MILLIS) { !exists("page.leaving") }
+        rule.waitForIdle()
+        assertEquals("plan.checkIn", rule.focused())
     }
 
     private companion object {

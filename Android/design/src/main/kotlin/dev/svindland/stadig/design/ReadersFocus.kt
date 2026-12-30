@@ -95,50 +95,24 @@ class ReadersFocus internal constructor(
             }
     }
 
-    /** A keyboard's focus alone to the [place] that opened a page, once that page has gone, if the focus went with it. */
+    /** A keyboard's focus alone to the [place] that opened a page that's closed, if it's lost with that, and until somebody moves it. */
     internal fun sendTheKeysToIfLost(place: String) {
-        val had = keysAreOn(rootThatStays())
         scope.launch {
-            // Until the page is drawn without it, Compose still has what has gone.
-            withFrameNanos {}
-            withFrameNanos {}
-            if (had == null || !isThereStill(had, rootThatStays())) takeTheKeysTo(place)
+            // It isn't lost before the page that closes has heard of it.
+            repeat(2) { withFrameNanos {} }
+            withTimeoutOrNull(LONG_ENOUGH) { while (keysAreLost() && !takesTheKeys(place)) withFrameNanos {} }
         }
     }
 
     /**
-     * A keyboard's focus alone, along to a page that has opened, which [takes] it once it has [settled] and the one under it has gone. What
-     * the focus was on has gone with that, and Android gives it to the first thing in the window: on a phone that's the page's own, and in a
-     * wide window it's at the side. It's followed until then, as somebody can take it elsewhere meanwhile, and there it stays. A finger
-     * needs none: the page could have a field, and that would bring up the phone's own keyboard.
+     * Whether a keyboard's focus is on nothing that's there for anybody: on a page that's on its way out, or on a page's own place
+     * ([FocusAside]). A finger needs none, and what it has the focus on, a field, is no loss.
      */
-    internal suspend fun comesAlong(
-        settled: suspend () -> Unit,
-        takes: () -> Unit,
-    ) {
-        var on = keysAreOn() ?: return
-        withTimeoutOrNull(FADES) {
-            val follows =
-                launch {
-                    while (true) {
-                        withFrameNanos {}
-                        if (isThereStill(on)) on = keysAreOn() ?: on
-                    }
-                }
-            settled()
-            follows.cancel()
-        }
-        if (!view.isInTouchMode && !isThereStill(on)) takes()
+    internal fun keysAreLost(): Boolean {
+        if (view.isInTouchMode || !view.hasFocus()) return false
+        val page = rootThatStays() ?: return false
+        return page.first { it.config.getOrNull(SemanticsProperties.Focused) == true } == null
     }
-
-    /** By its number, as Compose has it, and as [root] does also on a page that's on its way out. */
-    private fun keysAreOn(page: SemanticsNode? = root()): Int? =
-        page?.first { it.config.getOrNull(SemanticsProperties.Focused) == true }?.id
-
-    private fun isThereStill(
-        number: Int,
-        page: SemanticsNode? = root(),
-    ): Boolean = page?.first { it.id == number } != null
 
     /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
     private suspend fun takeTheKeysTo(place: String) {
@@ -423,9 +397,6 @@ class ReadersFocus internal constructor(
     private companion object {
         /** For what's next to be drawn, in milliseconds. */
         const val LONG_ENOUGH = 1_000L
-
-        /** For one page to fade into another. That's 0.7 seconds and says when it's done: this is only an end to the wait. */
-        const val FADES = 2_000L
 
         /**
          * For what was asked for to come up: a menu, a sheet, or the message about a Delete. Each can wait for Swift's answer first. That's
