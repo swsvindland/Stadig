@@ -37,7 +37,7 @@ import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
-/** A line for each of [kinds], what's read and then what's saved, where all of it stays, and the way to the privacy page. */
+/** A line for each of [kinds], what's read and then what's saved, where all of it stays, what Stadig Macro gets, and the way to the privacy page. */
 @Composable
 internal fun HealthReasonsPage(
     kinds: Set<HealthKind>,
@@ -57,11 +57,13 @@ internal fun HealthReasonsPage(
     val (saved, read) = kinds.partition { it.isSaved }
     Kinds(SharedR.string.health_reads, read)
     Kinds(SharedR.string.health_saves, saved)
-    BasicText(
-        stringResource(SharedR.string.health_stays),
-        Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text.resolve()),
-    )
+    for (words in listOf(SharedR.string.health_stays, SharedR.string.health_shares)) {
+        BasicText(
+            stringResource(words),
+            Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Ink.text.resolve()),
+        )
+    }
     Privacy()
 }
 

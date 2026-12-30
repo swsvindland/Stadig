@@ -76,6 +76,7 @@
     <string name="health_saves_body_fat">Body fat</string>
     <string name="health_saves_body_fat_why">What you enter with the tape\'s measurements</string>
     <string name="health_stays">This stays on your phone. Stadig Lift has no account and no server.</string>
+    <string name="health_shares">Your Strength, Endurance and Discipline scores are worked out partly from what it reads. Stadig Macro gets those scores if it\'s on this phone; the numbers themselves stay in Stadig Lift.</string>
     <string name="health_privacy_address" translatable="false">https://stadig.dev/privacy</string>
     <string name="health_privacy">The privacy page on stadig.dev</string>
 </resources>

@@ -560,6 +560,7 @@ public final class LiftApp {
         publishing.scores = nil
         publishing.summary = nil
         publishing.calendar = nil
+        publishing.weights = OwnWeights()
         unsavedScores = [:]
         unsavedScoresLogged = false
         setup = nil

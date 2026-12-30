@@ -335,7 +335,9 @@ class HealthPagesTest {
             val row = "healthReasons.${kind.key}"
             assertTrue(row, rule.drawn(row).contains(' '))
         }
-        assertTrue("Stadig Lift has no account and no server." in rule.drawn("healthReasons.screen"))
+        val page = rule.drawn("healthReasons.screen")
+        assertTrue("Stadig Lift has no account and no server." in page)
+        assertTrue("gets those scores if it's on this phone; the numbers themselves stay in Stadig Lift." in page)
         rule.assertTextsUncut("healthReasons.screen")
         Espresso.pressBackUnconditionally()
         host.waitUntil("Back leaves it") { opened.state == Lifecycle.State.DESTROYED }
