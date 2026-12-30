@@ -34,6 +34,7 @@ import dev.svindland.stadig.macro.PageHeading
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.composer.ClearOfTheComposer
 import dev.svindland.stadig.macro.composer.LocalFootRoom
+import dev.svindland.stadig.macro.progress.ShapeRow
 import dev.svindland.stadig.macro.scrollsOnce
 import dev.svindland.stadig.macro.shared.MacroAnsweringWeek
 import dev.svindland.stadig.macro.shared.MacroChangePlanViewModel
@@ -52,11 +53,13 @@ import dev.svindland.stadig.macro.shared.heldOn
 import dev.svindland.stadig.macro.shortDate
 
 /**
- * Today: the date and where the plan is, what's left of the day's calories and macros, what's waiting and the weight, this week, and
- * whether the day's logging is done. It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed insets reduce).
+ * Today: the date and where the plan is, what's left of the day's calories and macros, what's waiting and the weight, this week, the way to
+ * Your shape, and whether the day's logging is done. It pads itself for the system bars (`safeDrawingPadding`, which a parent's consumed
+ * insets reduce).
  *
  * [changing] and [week] do what the plan's rows ask for. [onOpenDay] shows a day on the Log tab, [onWeighIn] opens the weigh-in, [onTrend]
- * shows the weight's trend on Progress, [onPlan] the Plan tab, [onReplan] opens Replan and [onLogger] the logger.
+ * shows the weight's trend on Progress, [onShape] opens Your shape, [onPlan] shows the Plan tab, [onReplan] opens Replan and [onLogger] the
+ * logger.
  */
 @Composable
 fun TodayPage(
@@ -66,6 +69,7 @@ fun TodayPage(
     onOpenDay: (String) -> Unit,
     onWeighIn: () -> Unit,
     onTrend: () -> Unit,
+    onShape: () -> Unit,
     onPlan: () -> Unit,
     onReplan: () -> Unit,
     onLogger: () -> Unit,
@@ -84,6 +88,7 @@ fun TodayPage(
             openDay = onOpenDay,
             weighIn = onWeighIn,
             trend = onTrend,
+            shape = onShape,
             mark = model::mark,
             upNext =
                 UpNextTaps(
@@ -144,6 +149,7 @@ class TodayTaps(
     /** The Weight tile's, before today's reading and after it. */
     val weighIn: () -> Unit,
     val trend: () -> Unit,
+    val shape: () -> Unit,
     val mark: (MacroDayState, MacroChoice) -> Unit,
     val upNext: UpNextTaps,
 )
@@ -203,6 +209,7 @@ fun TodayContent(
                         it.weight?.let { tile -> WeightTile(tile, taps.weighIn, taps.trend) }
                     }
                     WeekCard(screen.week, taps.openDay)
+                    more?.let { ShapeRow(it.shape, "today.shape", taps.shape) }
                     more?.dayState?.let { day ->
                         DayState(day, isToday = true, onChoose = { taps.mark(day, it) }, Modifier.padding(top = 6.dp))
                     }

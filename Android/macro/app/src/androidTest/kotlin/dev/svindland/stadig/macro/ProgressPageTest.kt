@@ -91,7 +91,8 @@ private class Ranges(
     }
 }
 
-private val TAPS = ProgressTaps(retry = {}, range = {}, weighIn = {}, sources = { error("Nobody asked") })
+private val TAPS =
+    ProgressTaps(retry = {}, range = {}, weighIn = {}, shape = {}, sources = { error("Nobody asked") })
 
 /** An app that's in front until a test says otherwise. */
 private class App : LifecycleOwner {

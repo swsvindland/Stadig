@@ -47,5 +47,11 @@ fun StackPage(
     ) { content() }
 }
 
+/**
+ * Back from a page that has been closed, for a screen reader: its focus went with that page, and goes to the [row] of the one under it that
+ * opened it, by its [readersPlace]. One that's on something there is still, a tab beside the pages say, stays there.
+ */
+fun ReadersFocus.comesBackFromAPage(row: String) = goToIfLost(row)
+
 /** The keys that press what has the focus. */
 private val PRESSES = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)

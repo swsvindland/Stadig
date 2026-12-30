@@ -17,6 +17,8 @@ import dev.svindland.stadig.macro.plan.CheckInsContent
 import dev.svindland.stadig.macro.plan.PlanContent
 import dev.svindland.stadig.macro.progress.ProgressContent
 import dev.svindland.stadig.macro.progress.ProgressTaps
+import dev.svindland.stadig.macro.progress.ShapeContent
+import dev.svindland.stadig.macro.progress.ShapeTaps
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroPageState
 import dev.svindland.stadig.macro.shared.MacroPlanState
@@ -25,6 +27,7 @@ import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.checkIns
 import dev.svindland.stadig.macro.shared.plan
 import dev.svindland.stadig.macro.shared.progress
+import dev.svindland.stadig.macro.shared.shape
 import dev.svindland.stadig.macro.today.TodayContent
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.runBlocking
@@ -105,7 +108,17 @@ class RestoredPageTest {
             ProgressContent(
                 MacroPageState(it, null),
                 MacroRange.FIRST,
-                ProgressTaps(retry = {}, range = {}, weighIn = {}, sources = { error("Nobody asked") }),
+                ProgressTaps(retry = {}, range = {}, weighIn = {}, shape = {}, sources = { error("Nobody asked") }),
+            )
+        }
+
+    @Test
+    fun yourShapeKeepsItsPlace() =
+        assertKeepsItsPlace(read { shape() }, "shape.list") {
+            ShapeContent(
+                MacroPageState(it, null),
+                from = "Today",
+                ShapeTaps(back = {}, retry = {}, sources = { error("Nobody asked") }),
             )
         }
 

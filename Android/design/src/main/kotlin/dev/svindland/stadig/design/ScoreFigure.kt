@@ -98,6 +98,9 @@ private const val FIGURE_RATIO = 1.08f
 private val WORDS_ROOM = 46.dp
 private val WORDS_REACH = 28.dp
 
+/** What's left around one without them: half a dot, for a score at the end of its spoke. */
+private val DOTS_ROOM = 4.dp
+
 /** The most its own words grow: they stand in a fixed ring, and past this they run into it. */
 private const val LARGEST_WORDS = 1.12f
 
@@ -110,11 +113,14 @@ internal fun figureWordsScale(fontScale: Float): Float = minOf(fontScale, LARGES
  *
  * Each corner has its number over its name. They stop growing at [LARGEST_WORDS], so what's in it has to be said beside it too, where text
  * grows. A screen reader hears one thing, all of the scores.
+ *
+ * Small, in a row that opens the large one, it's without its [words]: the row says the scores.
  */
 @Composable
 fun ScoreFigure(
     axes: List<FigureAxis>,
     modifier: Modifier = Modifier,
+    words: Boolean = true,
 ) {
     val name = stringResource(R.string.figure_name)
     val said =
@@ -125,7 +131,7 @@ fun ScoreFigure(
             }.joinToString()
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, figureWordsScale(density.fontScale))) {
-        val labels = axes.map { figureWords(it) }
+        val labels = if (words) axes.map { figureWords(it) } else emptyList()
         val colors =
             FigureColors(
                 accent = LocalAccent.current.resolve(),
@@ -140,7 +146,7 @@ fun ScoreFigure(
                 stateDescription = said
             },
         ) {
-            val radius = maxOf(10.dp.toPx(), size.minDimension / 2 - WORDS_ROOM.toPx())
+            val radius = maxOf(10.dp.toPx(), size.minDimension / 2 - (if (words) WORDS_ROOM else DOTS_ROOM).toPx())
             grid(axes, radius, colors)
             figure(axes, radius, colors)
             labels.forEachIndexed { corner, label ->

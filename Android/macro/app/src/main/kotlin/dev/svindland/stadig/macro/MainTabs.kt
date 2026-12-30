@@ -39,6 +39,15 @@ data object ProgressKey : NavKey
 data object CheckInsKey : NavKey
 
 /**
+ * Your shape, over the tab it was opened [from], which the page names. It can be open over two, and what a page keeps goes by its key's text:
+ * with the tab in that, each keeps its own.
+ */
+@Serializable
+data class ShapeKey(
+    val from: MacroTab,
+) : NavKey
+
+/**
  * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan too: it comes here with its page,
  * so that no tab leads nowhere.
  */
@@ -93,6 +102,9 @@ class MainTabs(
         goesToWeight = false
         if (tab == shown) toRoot(tab) else show(tab)
     }
+
+    /** Whether [page] is the one that's shown. One that has been closed still fades for a moment over what comes back. */
+    fun isOnTop(page: NavKey): Boolean = pages(shown).last() == page
 
     /** Back: the page before in this tab, or Today from another's first page. */
     fun back() {

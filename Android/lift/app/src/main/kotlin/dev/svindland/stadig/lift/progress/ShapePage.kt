@@ -6,13 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -42,8 +40,9 @@ import dev.svindland.stadig.design.FigureAxis
 import dev.svindland.stadig.design.FigureLegend
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
-import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.ScoreFigure
+import dev.svindland.stadig.design.ScoreLine
+import dev.svindland.stadig.design.ScoreLineLook
 import dev.svindland.stadig.design.nameAndHint
 import dev.svindland.stadig.design.openPage
 import dev.svindland.stadig.design.resolve
@@ -60,7 +59,6 @@ import dev.svindland.stadig.lift.shared.ShapeScreen
 import dev.svindland.stadig.lift.shared.ShapeViewModel
 import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.lift.today.asSuffix
-import dev.svindland.stadig.lift.today.stacksForLargeText
 import dev.svindland.stadig.design.R as DesignR
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -255,52 +253,16 @@ private fun RowWords(
     modifier: Modifier,
 ) {
     val line = row.line
-    val caption = ProgressText.caption(row.caption, strings())
-    val number: @Composable (Modifier) -> Unit = { place ->
-        val ink = (if (line.score == null) Ink.text3 else Ink.text).resolve()
-        NumeralText(ScoreText.score(line.score, strings()), 20.sp, place, ink)
-    }
-    val name: @Composable (Modifier) -> Unit = { place ->
-        BasicText(
-            line.label,
-            modifier = place,
-            style =
-                TextStyle(
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = (if (line.score == null) Ink.text2 else Ink.text).resolve(),
-                ),
-        )
-    }
-    if (stacksForLargeText()) {
-        Column(modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                number(Modifier.alignByBaseline())
-                name(Modifier.alignByBaseline())
-                if (line.score != null) Box(Modifier.alignByBaseline()) { Moved(line.change, line.trend) }
-            }
-            SourceChip(line.apps)
-            Caption(caption, ink = Ink.text2.resolve())
-        }
-    } else {
-        Row(
-            modifier.padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.width(40.dp)) { number(Modifier) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    name(Modifier)
-                    SourceChip(line.apps)
-                }
-                Caption(caption, ink = Ink.text2.resolve())
-            }
-            if (line.score != null) Moved(line.change, line.trend)
-        }
-    }
+    ScoreLine(
+        ScoreText.score(line.score, strings()),
+        isMeasured = line.score != null,
+        line.label,
+        ProgressText.caption(row.caption, strings()),
+        LOOK,
+        modifier.padding(vertical = 6.dp),
+        source = { SourceChip(line.apps) },
+        moved = { if (line.score != null) Moved(line.change, line.trend) },
+    )
 }
+
+private val LOOK = ScoreLineLook(name = 17.sp, nameLine = 22.sp, number = 40.dp, says = Ink.text2, gap = 3.dp)

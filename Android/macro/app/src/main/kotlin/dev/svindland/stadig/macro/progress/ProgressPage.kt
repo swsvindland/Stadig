@@ -64,18 +64,20 @@ class ProgressTaps(
     val retry: () -> Unit,
     val range: (MacroRange) -> Unit,
     val weighIn: () -> Unit,
+    val shape: () -> Unit,
     /** Which studies the numbers of a page rest on, by the name iOS has for it. */
     val sources: suspend (screen: String) -> BridgeResult<SourcesView>,
 )
 
 /**
- * The Progress tab: the weight's trend and what it means, four weeks of calories and nutrition discipline. With [goesToWeight] it scrolls
- * to the weight's card as soon as that's there, and says so ([onWentToWeight]).
+ * The Progress tab: the way to Your shape, the weight's trend and what it means, four weeks of calories and nutrition discipline. With
+ * [goesToWeight] it scrolls to the weight's card as soon as that's there, and says so ([onWentToWeight]).
  */
 @Composable
 fun ProgressPage(
     model: MacroProgressViewModel,
     onWeighIn: () -> Unit,
+    onShape: () -> Unit,
     sources: suspend (screen: String) -> BridgeResult<SourcesView>,
     modifier: Modifier = Modifier,
     goesToWeight: Boolean = false,
@@ -86,7 +88,7 @@ fun ProgressPage(
     ProgressContent(
         state,
         range,
-        ProgressTaps(model::retry, model::show, onWeighIn, sources),
+        ProgressTaps(model::retry, model::show, onWeighIn, onShape, sources),
         modifier,
         goesToWeight,
         onWentToWeight,
@@ -153,6 +155,7 @@ fun ProgressContent(
                     )
                 }
                 state.screen?.let { screen ->
+                    ShapeRow(screen.shape, "progress.shape", taps.shape)
                     if (screen.weight != null) {
                         WeightCard(state, range, taps, Modifier.onPlaced { places.card = it })
                     }
