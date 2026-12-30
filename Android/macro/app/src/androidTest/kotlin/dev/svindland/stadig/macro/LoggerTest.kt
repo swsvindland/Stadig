@@ -1151,14 +1151,15 @@ class LoggerTest {
     fun theRowsAreWhereTheyWereLeft() {
         open()
         type("chicken")
-        val before = lookFurtherUp()
+        val lowest = lookFurtherUp().first()
+        val at = overTheListsFoot(lowest)
         rule.onAllNodesWithTag("logger.food")[1].performClick()
         waitFor("amount.summary")
         press("portion.close")
         waitForTheSearch()
         waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
         rule.waitForIdle()
-        assertEquals("The lowest is", before.first(), wholeRows().first())
+        assertEquals("$lowest is as far up", at, overTheListsFoot(lowest), UNDER_HALF_A_ROW)
 
         // Another search is at its foot, on the best match, also when what it finds is the same.
         rule.onNodeWithTag("logger.search").performTextInput(" ")
@@ -1182,8 +1183,7 @@ class LoggerTest {
         waitForTheSearch()
         waitUntil { isKeyboardUp() && keyboardHeight() > 0 }
         rule.waitForIdle()
-        // The keyboard has more of the pieces in among the rows, whose edge isn't the same: less than half a row.
-        assertEquals("$lowest is as far up", at, overTheListsFoot(lowest), 30f)
+        assertEquals("$lowest is as far up", at, overTheListsFoot(lowest), UNDER_HALF_A_ROW)
         rule.onNodeWithTag("logger.results").performScrollToIndex(0)
         waitFor("logger.problem")
     }
@@ -1703,16 +1703,26 @@ class LoggerTest {
         }
     }
 
-    /** As low as a phone on its side, and too narrow for the field to go beside the handle. */
+    /**
+     * As low as a phone on its side, and too narrow for the field to go beside the handle. Under a high bar at the phone's top there's less than a
+     * finger's room between the handle and the keyboard: the field has all of that, and its words are whole.
+     */
     @Test
     @InASplitScreen
     fun inASplitScreenTheFieldIsAcrossTheSheet() {
         open()
         val field = nodes("logger.search").single()
-        assertIsWhole(field, atLeast = HANDLE_ROW)
         val sheet = nodes("logger").single().boundsInWindow
+        val room = with(rule.density) { (keyboardTop() - sheet.top - 1f).toDp() }
+        assertIsWhole(field, atLeast = maxOf(LEAST_FIELD, minOf(HANDLE_ROW, room)))
         assertTrue("${field.boundsInWindow} in $sheet", field.boundsInWindow.width > sheet.width / 2)
         assertFalse("and clear of the handle", field.boundsInWindow.overlaps(handle()))
+        type("chicken")
+        val words = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("logger.search").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            val _ = it(words)
+        }
+        assertFalse("What's typed is whole", words.single().didOverflowHeight)
     }
 
     /** What Return logs, whole, next to the field: with the last food's Undo waiting to be used too, where there's no room for both. */
@@ -1987,6 +1997,15 @@ class LoggerTest {
 
         /** The least that's high, with words of a line in it: a finger needs that. */
         val ROW = 48.dp
+
+        /** Between the handle and the keyboard in a part of a small phone, under a bar at its top that's higher than most. */
+        val LEAST_FIELD = 32.dp
+
+        /**
+         * In pixels, of how far up the list a row is before the keyboard has gone and after it's back: another of the list's pieces is in among the
+         * rows then, whose edge isn't the same.
+         */
+        const val UNDER_HALF_A_ROW = 30f
 
         /** Over a row and under it, with little room for it. */
         val EDGES = 4.dp

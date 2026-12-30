@@ -246,11 +246,14 @@ class ComposerTest {
 
     private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitForNo(tag: String) = waitUntil { nodes(tag).isEmpty() }
+    private fun waitForNo(tag: String) = waitUntil("$tag has gone") { nodes(tag).isEmpty() }
 
     private fun SemanticsNode.said(): String =
         config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
@@ -266,7 +269,9 @@ class ComposerTest {
             ?.text
 
     private fun waitForWords(words: String) =
-        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$words\" is there") {
+            rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun bounds(tag: String): Rect = nodes(tag).single().boundsInRoot
 
@@ -728,9 +733,8 @@ class ComposerTest {
     fun theKeyboardsOwnWayOutClosesItToo() {
         open()
         startTyping()
-        waitUntil { keyboardHeight() > 0 }
-        // Until the page has it up too: one that comes and goes within a frame was never there for it.
-        rule.waitForIdle()
+        // All the way: one that goes on its way up can be back in a moment, and is waited for.
+        waitUntilTheKeyboardIsUp()
         rule.runOnUiThread {
             val window = rule.activity.window
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
@@ -826,6 +830,20 @@ class ComposerTest {
         assertEquals("eg", typed())
     }
 
+    /** With the phone's animations off it's there from one frame to the next, and is as much up. */
+    @Test
+    fun soDoesOneThatComesAtOnce() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then {
+            headsFor(TALL)
+            arrives()
+        }
+        assertTrue("Up", isTyping())
+        keyboard.then { headsFor(0) }
+        assertFalse("Put away", isTyping())
+        assertEquals("eg", typed())
+    }
+
     /** Closed and tapped at once: Android tells of the last keyboard's going only once the field is typed in again. */
     @Test
     fun theLastKeyboardsGoingDoesntCloseIt() {
@@ -845,6 +863,58 @@ class ComposerTest {
         rule.mainClock.advanceTimeBy(COMES_BACK)
         assertTrue("Its own is on its way", isTyping())
         keyboard.then { arrives() }
+        keyboard.then { headsFor(0) }
+        assertFalse("And goes", isTyping())
+    }
+
+    /** Tapped sooner still, before the last one has moved: the one that's asked for is as high as that from the start, and can be called off too. */
+    @Test
+    fun aKeyboardThatStartsWhereTheLastOneStoodCanBeCalledOffToo() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { arrives() }
+        back()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("today.composer").performClick()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("Typed in again", isTyping())
+        keyboard.then { headsFor(0) }
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { isCalledOff() }
+        assertTrue("Called off", isTyping())
+        rule.mainClock.advanceTimeBy(1_000)
+        keyboard.then { headsFor(TALL) }
+        rule.mainClock.advanceTimeBy(COMES_BACK)
+        assertTrue("On its way again", isTyping())
+        keyboard.then { arrives() }
+        keyboard.then { headsFor(0) }
+        assertFalse("Put away", isTyping())
+        assertEquals("eg", typed())
+    }
+
+    /** What had the focus before the field is no field, and the last keyboard changed its face for that. It changes it back, and only then goes. */
+    @Test
+    fun theLastOneWithAnotherFaceIsStillTheLastOne() {
+        val keyboard = typeWithAToldKeyboard()
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { arrives() }
+        back()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        rule.letADoubleTapPass()
+        rule.onNodeWithTag("today.composer").performClick()
+        repeat(FRAMES) { rule.mainClock.advanceTimeByFrame() }
+        keyboard.then { headsFor(TALL + 24) }
+        keyboard.then { arrives() }
+        keyboard.then { headsFor(0) }
+        assertTrue("The last one goes", isTyping())
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { isCalledOff() }
+        assertTrue("Called off, where it stood", isTyping())
+        keyboard.then { passes(TALL / 2) }
+        keyboard.then { headsFor(TALL) }
+        keyboard.then { arrives() }
+        assertTrue("Its own is up", isTyping())
         keyboard.then { headsFor(0) }
         assertFalse("And goes", isTyping())
     }

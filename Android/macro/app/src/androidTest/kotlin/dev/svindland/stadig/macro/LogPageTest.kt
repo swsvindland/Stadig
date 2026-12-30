@@ -205,9 +205,12 @@ class LogPageTest {
 
     private fun nodes(tag: String): List<SemanticsNode> = rule.onAllNodesWithTag(tag).fetchSemanticsNodes()
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
     private fun SemanticsNode.said(): String =
         config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
@@ -242,7 +245,9 @@ class LogPageTest {
     private fun SemanticsNodeInteraction.act(label: String) = performCustomAccessibilityActionWithLabel(label)
 
     private fun waitForWords(words: String) =
-        waitUntil { rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$words\" is there") {
+            rule.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
 
     /** A tap that's meant, on what may have just come: one straight after it could be a double tap's second. */
     private fun press(tag: String) {
