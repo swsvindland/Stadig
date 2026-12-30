@@ -302,13 +302,13 @@ class HealthSync(
 
     private suspend fun run(round: Round) {
         core.opened()
-        if (!round.looks) return write()
+        if (!round.looks) return write(hasLooked = false)
         untold.value = false
         val answer = lookAround(round)
         untold.value = told == null
         if (answer == null) return
         // Before the reading, which can take a while.
-        write()
+        write(hasLooked = true)
         if (!round.isOff) answer.read?.let { read(it) }
     }
 
@@ -356,7 +356,7 @@ class HealthSync(
     }
 
     /** Works through Swift's list. What has to wait does so until the next round: asked for again at once, it would be given up in a second. */
-    private suspend fun write() {
+    private suspend fun write(hasLooked: Boolean) {
         asking.withLock { if (!settleTheChoice()) return }
         var became = HealthWritesRequest(emptyList(), emptyList(), emptyList())
         var looksAgain = false
@@ -368,11 +368,13 @@ class HealthSync(
             if (tried.isEmpty()) return
             // What became of those that took too long isn't known. Done again, each is the same record.
             val written = within(WRITE_MILLIS) { gateway.write(tried) } ?: HealthWritten(emptyList(), emptyList())
-            became = HealthWritesRequest(tried.map(HealthWrite::number), written.done, written.refused)
-            // Refused, something isn't allowed any more; and the body fat that was read last may be the one that's gone.
+            val over = written.done + written.refused
+            // Swift lets go of one that has been tried a few times. What had to wait for Health Connect hasn't been.
+            became = HealthWritesRequest(over + listOfNotNull(written.failed), written.done, written.refused)
+            // Something isn't allowed any more, unless it was just looked at; and the body fat that was read last may be the one that's gone.
             val fatIsGone = tried.any { it.kind == HealthWrite.Kind.DELETE_BODY_FAT && it.number in written.done }
-            looksAgain = fatIsGone || written.refused.isNotEmpty()
-            if (written.done.size + written.refused.size < tried.size) {
+            looksAgain = fatIsGone || (written.isNotAllowed && !hasLooked)
+            if (over.size < tried.size) {
                 if (tellWhatBecame(became) != null && looksAgain) ask { looks = true }
                 return
             }

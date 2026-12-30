@@ -184,6 +184,29 @@ class HealthConnectGatewayTest {
         assertNotNull(gateway.install().resolveActivity(context.packageManager))
     }
 
+    /** A history that's cleared, in as many calls as Android takes in one go. */
+    @Test
+    fun severalHundredGoTogether() {
+        assumeItsThere()
+        val ids = List(500) { "$ID-$it" }
+        val sessions =
+            ids.mapIndexed { i, id ->
+                val from = at(-60L * i).toEpochMilli()
+                session.copy(number = i, id = id, fromMillis = from, toMillis = from + 1_800_000)
+            }
+        val gone = ids.mapIndexed { i, id -> HealthWrite(1_000 + i, HealthWrite.Kind.DELETE_SESSION, id, 0) }
+        val since = nothing.copy(workoutsFromMillis = at(-60L * 501).toEpochMilli())
+
+        fun mine() = read(since).workouts.count { it.source == context.packageName }
+        try {
+            write(*sessions.toTypedArray())
+            assertEquals(500, mine())
+        } finally {
+            write(*gone.toTypedArray())
+        }
+        assertEquals(0, mine())
+    }
+
     @Test
     fun aSessionIsWrittenAndReadBack() {
         assumeItsThere()

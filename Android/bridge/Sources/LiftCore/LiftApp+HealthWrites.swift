@@ -24,11 +24,12 @@ extension LiftApp {
         struct Waiting {
             var kind: Kind
             var write: HealthWrite
-            /// How often Health Connect couldn't just now.
+            /// How often it has failed with nothing to explain it.
             var rounds = 0
         }
 
-        /// One that Health Connect can't do in so many rounds is let go of: nothing behind it would ever get there.
+        /// One that fails in so many rounds is let go of: nothing behind it would ever get there. Health Connect being away, or asked too often,
+        /// isn't one of those, or that would be what loses a deletion.
         static let mostRounds = 5
 
         private(set) var waiting: [Waiting] = []
@@ -49,7 +50,7 @@ extension LiftApp {
         mutating func keep(where allowed: (Kind) -> Bool) { waiting.removeAll { !allowed($0.kind) } }
 
         /// Takes what became of the ones that were tried: done, or refused, which stays so however often it's tried. The first that's neither
-        /// had to wait, and those after it weren't tried. Returns the kind of one that has had to wait too often, which goes.
+        /// has failed, and what's behind it waits. Returns the kind of one that has failed too often, which goes.
         mutating func settle(_ request: HealthWritesRequest) -> Kind? {
             let over = Set(request.done).union(request.refused)
             waiting.removeAll { over.contains($0.write.number) }

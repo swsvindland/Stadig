@@ -1,5 +1,8 @@
 package dev.svindland.stadig.health
 
+import android.health.connect.HealthConnectException
+import android.os.Build
+import android.os.RemoteException
 import android.os.SystemClock
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
@@ -36,6 +39,15 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.reflect.KClass
 
+/** From Android 14 on, where the library hands on Android's own error as the cause of its own, whatever has wrapped that since. */
+private fun healthConnectCode(error: Exception): Int? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        generateSequence<Throwable>(error) { it.cause }
+            .firstNotNullOfOrNull { (it as? HealthConnectException)?.errorCode }
+    } else {
+        null
+    }
+
 /**
  * What [HealthConnectGateway] reads and writes, over the library's client. Nothing is thrown but the end of the coroutine it runs in, and
  * the log has a kind and an error's class, never its message, which can have a value in it.
@@ -51,6 +63,8 @@ internal class HealthRecords(
     private val now: () -> ZonedDateTime,
     /** Milliseconds that no change of the clock moves. */
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    /** Health Connect's own number for what went wrong, where the error has one. */
+    private val codeOf: (Exception) -> Int? = ::healthConnectCode,
 ) {
     private suspend fun connected(): HealthConnectClient? =
         try {
@@ -82,40 +96,84 @@ internal class HealthRecords(
         val refused = mutableListOf<Int>()
         val client = connected() ?: return HealthWritten(done, refused)
         val end = elapsed() + WRITES_MILLIS
-        for (write in writes) {
-            // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
-            if (elapsed() + WRITE_MILLIS > end) break
+        // The next one is the last of these.
+        val waiting = groups(writes).asReversed().toMutableList()
+        // One that's begun has its whole time. What there's none left for is the next round's, which this one's have made shorter.
+        while (waiting.isNotEmpty() && elapsed() + WRITE_MILLIS <= end) {
+            val group = waiting.removeAt(waiting.lastIndex)
             try {
-                withTimeout(WRITE_MILLIS) { client.send(write) }
-                done += write.number
+                withTimeout(WRITE_MILLIS) { client.send(group) }
+                done += group.map(HealthWrite::number)
             } catch (e: Exception) {
-                note(write.kind.key, e)
-                if (isRefusal(e)) refused += write.number else break
+                note(group.first().kind.key, e)
+                if (isAboutHealthConnect(e)) {
+                    // As many again would get no answer in time either, on a slow phone.
+                    if (e is CancellationException) most = maxOf(1, group.size / 2)
+                    return HealthWritten(done, refused, isNotAllowed = e is SecurityException)
+                }
+                if (group.size > 1) {
+                    // It's taken whole or not at all, so the one it's about keeps out all beside it.
+                    val half = group.size / 2
+                    waiting += group.drop(half)
+                    waiting += group.take(half)
+                    continue
+                }
+                val number = group.single().number
+                if (!isRefusal(e)) return HealthWritten(done, refused, failed = number)
+                refused += number
             }
         }
         return HealthWritten(done, refused)
     }
 
-    /** The person took the permission back, or it's no record: a session that ends before it began, or in a zone there isn't. */
-    private fun isRefusal(e: Exception) =
-        e is SecurityException || e is IllegalArgumentException || e is DateTimeException
+    /** How many go in one call: [MOST_WRITES], or as many as there may be time for since some went without an answer. */
+    private var most = MOST_WRITES
 
-    private suspend fun HealthConnectClient.send(write: HealthWrite) {
-        when (write.kind) {
+    /**
+     * [writes] in their order, as many to a call as are alike: Android has a most for an app's calls in a quarter of an hour, however much is in
+     * each. No record is in a call twice, deleted, put back and deleted again: the later one holds, and in one call there's no later.
+     */
+    private fun groups(writes: List<HealthWrite>): List<List<HealthWrite>> {
+        val groups = mutableListOf<MutableList<HealthWrite>>()
+        val ids = mutableSetOf<String>()
+        for (write in writes) {
+            val last = groups.lastOrNull()?.takeIf { it.size < most && it.first().kind == write.kind }
+            if (last != null && ids.add(write.id)) {
+                last += write
+            } else {
+                groups += mutableListOf(write)
+                ids.clear()
+                ids += write.id
+            }
+        }
+        return groups
+    }
+
+    /** It lets nobody in, isn't there or doesn't answer, now or this often: every call would end the same way, whatever was in it. */
+    private fun isAboutHealthConnect(e: Exception) =
+        e is CancellationException || e is SecurityException || e is RemoteException ||
+            e is UnsupportedOperationException || codeOf(e) in NOT_NOW
+
+    /** It's no record: a session that ends before it began, or in a zone there isn't. */
+    private fun isRefusal(e: Exception) = e is IllegalArgumentException || e is DateTimeException
+
+    /** All of one kind. */
+    private suspend fun HealthConnectClient.send(writes: List<HealthWrite>) {
+        when (writes.first().kind) {
             HealthWrite.Kind.SAVE_SESSION -> {
-                insertRecords(listOf(session(write)))
+                insertRecords(writes.map(::session))
             }
 
             HealthWrite.Kind.SAVE_BODY_FAT -> {
-                insertRecords(listOf(bodyFat(write)))
+                insertRecords(writes.map(::bodyFat))
             }
 
             HealthWrite.Kind.DELETE_SESSION -> {
-                deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(write.id))
+                deleteRecords(ExerciseSessionRecord::class, emptyList(), writes.map(HealthWrite::id))
             }
 
             HealthWrite.Kind.DELETE_BODY_FAT -> {
-                deleteRecords(BodyFatRecord::class, emptyList(), listOf(write.id))
+                deleteRecords(BodyFatRecord::class, emptyList(), writes.map(HealthWrite::id))
             }
         }
     }
@@ -466,11 +524,17 @@ internal class HealthRecords(
         const val MOST_PAGES = 20
         const val MOST_NEW = 100
 
+        /** To save or delete in one call: half of what Android takes. */
+        const val MOST_WRITES = 500
+
+        /** ERROR_RATE_LIMIT_EXCEEDED, ERROR_DATA_SYNC_IN_PROGRESS and ERROR_UNSUPPORTED_OPERATION of Android's HealthConnectException. */
+        val NOT_NOW = setOf(7, 8, 9)
+
         /** Of [Round.around]: a minute, which a few weeks come down to in some twenty halvings. */
         const val SHORTEST = 60_000L
         const val MOST_QUESTIONS = 200
 
-        /** For one kind, for all of them, for one workout's totals, for one thing to save and for all there are to. */
+        /** For one kind, for all of them, for one workout's totals, for one call that saves and for all there are to. */
         const val KIND_MILLIS = 10_000L
         const val READ_MILLIS = 30_000L
         const val TOTALS_MILLIS = 2_000L

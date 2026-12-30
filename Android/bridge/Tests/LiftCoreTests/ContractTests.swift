@@ -932,7 +932,7 @@ extension HealthReading {
 
 extension HealthWritesRequest {
     /// The third had to wait, and the fourth wasn't looked at: `health-writes-request.json`.
-    fileprivate static let contractTried = HealthWritesRequest(tried: [1, 2, 3, 4], done: [1], refused: [2])
+    fileprivate static let contractTried = HealthWritesRequest(tried: [1, 2, 3], done: [1], refused: [2])
 }
 
 extension HealthWrites {

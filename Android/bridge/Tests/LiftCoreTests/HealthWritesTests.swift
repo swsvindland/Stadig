@@ -401,24 +401,24 @@ extension LiftCoreSuites {
             let (phone, sessions) = try Self.sample()
             for session in sessions.prefix(4) { #expect(try Records.ask(phone.app, "delete", "session", session.id).done) }
             #expect(try Self.ask(phone).map(\.number) == [1, 2, 3, 4])
-            // The second is refused, and the third had to wait.
-            #expect(try Self.ask(phone, tried: [1, 2, 3, 4], done: [1], refused: [2]).map(\.number) == [3, 4])
+            // The second is refused, and the third failed.
+            #expect(try Self.ask(phone, tried: [1, 2, 3], done: [1], refused: [2]).map(\.number) == [3, 4])
             let another = sessions[4]
             #expect(try Records.ask(phone.app, "delete", "session", another.id).done)
             #expect(try Self.ask(phone).map(\.number) == [3, 4, 5])
             #expect(try Self.ask(phone, tried: [3, 4, 5], done: [3, 4, 5]).isEmpty)
         }
 
-        /// One that Health Connect can never do just now would keep all behind it out.
-        @Test func oneThatAlwaysWaitsIsLetGoOf() throws {
+        /// One that fails every time would keep all behind it out. What only had to wait for Health Connect isn't named, and stays.
+        @Test func oneThatAlwaysFailsIsLetGoOf() throws {
             let (phone, sessions) = try Self.sample()
             for session in sessions.prefix(2) { #expect(try Records.ask(phone.app, "delete", "session", session.id).done) }
             for _ in 0..<4 {
-                #expect(try Self.ask(phone, tried: [1, 2]).map(\.number) == [1, 2])
-                // Asked without having tried, as on a return: that's no round.
-                #expect(try Self.ask(phone).map(\.number) == [1, 2])
+                #expect(try Self.ask(phone, tried: [1]).map(\.number) == [1, 2])
+                // Asked without one that failed, as on a return or when there were too many calls: that's no round.
+                for _ in 0..<2 { #expect(try Self.ask(phone).map(\.number) == [1, 2]) }
             }
-            #expect(try Self.ask(phone, tried: [1, 2]).map(\.number) == [2])
+            #expect(try Self.ask(phone, tried: [1]).map(\.number) == [2])
             #expect(try Self.ask(phone, tried: [2]).map(\.number) == [2], "it has its own five")
         }
 

@@ -35,6 +35,9 @@ internal class FakeHealthConnectClient(
     val inserted = mutableListOf<Record>()
     val deleted = mutableListOf<Pair<KClass<out Record>, List<String>>>()
 
+    /** How many records came with each call to insert some. */
+    val inserts = mutableListOf<Int>()
+
     /** What there is of each type, the newest first, and the token the last page of them ends with. */
     var records: Map<KClass<out Record>, List<Record>> = emptyMap()
     var token: (ReadRecordsRequest<*>) -> String? = { null }
@@ -46,6 +49,9 @@ internal class FakeHealthConnectClient(
 
     /** Called before anything is answered, with what's asked: to throw what Health Connect throws, or to take its time. */
     var before: suspend (Any) -> Unit = {}
+
+    /** Called with the app's own ids of what's to be deleted, before any of it is. */
+    var deletes: suspend (List<String>) -> Unit = {}
 
     override val permissionController get() = this
 
@@ -97,7 +103,9 @@ internal class FakeHealthConnectClient(
     }
 
     override suspend fun insertRecords(records: List<Record>): InsertRecordsResponse {
-        before(records.single())
+        inserts += records.size
+        // Whole or not at all, as Health Connect takes them.
+        records.forEach { before(it) }
         inserted += records
         return InsertRecordsResponse(records.map { "id" })
     }
@@ -109,6 +117,7 @@ internal class FakeHealthConnectClient(
     ) {
         check(recordIdsList.isEmpty()) { "What the app saved is found by the app's own id" }
         before(recordType)
+        deletes(clientRecordIdsList)
         deleted += recordType to clientRecordIdsList
     }
 

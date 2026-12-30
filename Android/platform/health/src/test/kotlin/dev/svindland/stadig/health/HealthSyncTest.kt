@@ -465,28 +465,47 @@ class HealthSyncTest {
         runTest {
             val sync = settled()
             swift.list += listOf(save(1), save(2), save(3))
-            gateway.written = { HealthWritten(listOf(1), emptyList()) }
+            gateway.written = { HealthWritten(listOf(1), emptyList(), failed = 2) }
             sync.changed()
             advanceUntilIdle()
             assertEquals("It says so once", listOf("writes?", "writes?"), log)
-            assertEquals(HealthWritesRequest(listOf(1, 2, 3), listOf(1), emptyList()), swift.became.last())
+            assertEquals(HealthWritesRequest(listOf(1, 2), listOf(1), emptyList()), swift.became.last())
             assertEquals(listOf(1, 2, 3), gateway.writes.map { it.number })
             sync.look()
             advanceUntilIdle()
             assertEquals(listOf(1, 2, 3, 2, 3), gateway.writes.map { it.number })
         }
 
+    /** Swift lets go of one that has been tried five times. Too many calls in a quarter of an hour mustn't be what loses a deletion. */
     @Test
-    fun aRefusedWriteLooksAgain() =
+    fun whatHadToWaitForHealthConnectWasntTried() =
+        runTest {
+            val sync = settled()
+            swift.list += listOf(save(1), save(2), save(3))
+            gateway.written = { HealthWritten(listOf(1), emptyList()) }
+            sync.changed()
+            advanceUntilIdle()
+            assertEquals(HealthWritesRequest(listOf(1), listOf(1), emptyList()), swift.became.last())
+            gateway.written = { HealthWritten(emptyList(), emptyList()) }
+            repeat(6) {
+                sync.changed()
+                advanceUntilIdle()
+                assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList()), swift.became.last())
+            }
+            assertEquals(listOf(2, 3), swift.list.map { it.number })
+        }
+
+    @Test
+    fun aWriteThatIsntAllowedLooksAgain() =
         runTest {
             val sync = settled()
             swift.list += listOf(save(1), save(2))
-            gateway.written = { writes ->
-                HealthWritten(writes.map { it.number }.filter { it != 1 }, writes.map { it.number }.filter { it == 1 })
-            }
+            gateway.written = { HealthWritten(emptyList(), emptyList(), isNotAllowed = true) }
             sync.changed()
             advanceUntilIdle()
-            assertEquals(listOf("writes?", "writes?", "look", "writes?"), log)
+            // Once: allowed by what the look found, and still not to be done, it would go round and round.
+            assertEquals(listOf("writes?", "writes?", "look", "writes?", "writes?"), log)
+            assertEquals(HealthWritesRequest(emptyList(), emptyList(), emptyList()), swift.became.last())
         }
 
     /** The body fat that was read last can be the one that's gone, and goes on counting until it's read again. */
@@ -535,7 +554,7 @@ class HealthSyncTest {
             sync.changed()
             advanceTimeBy(40_000)
             assertEquals("It isn't known what came of it", emptyList<Int>(), swift.became.last().done)
-            assertEquals(listOf(1), swift.became.last().tried)
+            assertEquals("Nor that it was tried", emptyList<Int>(), swift.became.last().tried)
         }
 
     /**
