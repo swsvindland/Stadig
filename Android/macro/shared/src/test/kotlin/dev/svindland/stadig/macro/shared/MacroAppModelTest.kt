@@ -68,13 +68,13 @@ class MacroAppModelTest {
         revision: Long = 0,
         today: String = "2026-12-13",
         analysis: Long = 1,
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, analysis, today))
+    ) = BridgeResult.Ok(MacroAppStatus(onboarded, revision, analysis, today, supplements = false))
 
     /** The day of the clock in the zone it was given, as Swift answers. */
     private fun answerTheDay() {
         fake.statusOf = { call ->
             val day = Instant.ofEpochMilli(call.nowMillis).atZone(ZoneId.of(call.zoneId)).toLocalDate()
-            MacroAppStatus(onboarded = true, revision = 0, analysis = 1, today = day.toString())
+            MacroAppStatus(onboarded = true, revision = 0, analysis = 1, today = day.toString(), supplements = false)
         }
     }
 
@@ -174,7 +174,16 @@ class MacroAppModelTest {
     @Test
     fun setupsCallsWaitForTheZoneToBeChecked() =
         runTest {
-            fake.statusOf = { MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = "2026-12-13") }
+            fake.statusOf =
+                {
+                    MacroAppStatus(
+                        onboarded = false,
+                        revision = 0,
+                        analysis = 1,
+                        today = "2026-12-13",
+                        supplements = false,
+                    )
+                }
             fake.onboardingAnswers += BridgeResult.Ok(OnboardingFixtures.screen("welcome"))
             fake.completeAnswers += ok(onboarded = true)
             val model = model()
@@ -284,7 +293,10 @@ class MacroAppModelTest {
             val model = model()
             assertEquals(MacroAppState.Opening, model.state.value)
             advanceUntilIdle()
-            assertEquals(MacroAppState.Ready(MacroAppStatus(false, 0, 1, "2026-12-13")), model.state.value)
+            assertEquals(
+                MacroAppState.Ready(MacroAppStatus(false, 0, 1, "2026-12-13", supplements = false)),
+                model.state.value,
+            )
         }
 
     @Test
@@ -978,12 +990,9 @@ class MacroAppModelTest {
             for (kind in listOf(MacroMealChanges.RENAME, MacroMealChanges.UPDATE, MacroMealChanges.DELETE)) {
                 again { model.changeMeal(MealFixtures.CHANGE.copy(action = it, kind = kind, name = it), "Sandwich") }
             }
-            // The record is what stays the same from one Save to the next, and the food from one amount to the next.
+            // The same foods keep their record from one Save to the next, until one is in (NewMealRecords).
             val save = MealFixtures.CHANGE.copy(kind = MacroMealChanges.SAVE, meal = null)
             again { model.changeMeal(save.copy(action = it, name = it), "Sandwich") }
-            val replace = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REPLACE, foods = emptyList())
-            val half = AmountFixtures.HALF
-            again { model.changeMeal(replace.copy(action = it, amount = half.copy(key = null, food = it)), OATS) }
             val remove = MealFixtures.CHANGE.copy(kind = MacroMealChanges.REMOVE, amount = null)
             again { model.changeMeal(remove.copy(action = it), OATS) }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
@@ -1056,26 +1065,16 @@ class MacroAppModelTest {
                 { model.changeMeal(log, "Lunch") },
             ) { model.changeMeal(log.copy(action = "another", day = null), "Lunch") }
             val remove = log.copy(kind = MacroMealChanges.REMOVE)
-            val replace =
-                remove.copy(
-                    kind = MacroMealChanges.REPLACE,
-                    foods = emptyList(),
-                    amount = AmountFixtures.HALF,
-                )
-            val cheese = AmountFixtures.HALF.copy(entry = "cheese")
             stays(
                 { model.changeMeal(remove, OATS) },
             ) { model.changeMeal(remove.copy(foods = listOf("cheese")), "Cheese") }
-            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(replace.copy(amount = cheese), "Cheese") }
-            val out = remove.copy(foods = listOfNotNull(replace.amount?.entry))
-            stays({ model.changeMeal(replace, OATS) }) { model.changeMeal(out, OATS) }
             val rename = log.copy(kind = MacroMealChanges.RENAME)
             stays({ model.changeMeal(rename, "Lunch") }) {
                 model.changeMeal(rename.copy(kind = MacroMealChanges.UPDATE), "Lunch")
             }
             stays(
-                { model.changeMeal(replace, OATS) },
-            ) { model.changeMeal(log.copy(kind = MacroMealChanges.RENAME), "Lunch") }
+                { model.changeMeal(remove, OATS) },
+            ) { model.changeMeal(rename, "Lunch") }
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
             advanceUntilIdle()
         }
@@ -1588,7 +1587,16 @@ class MacroAppModelTest {
     @Test
     fun aWriteAndItsAnalysisWaitForTheZoneToBeChecked() =
         runTest {
-            fake.statusOf = { MacroAppStatus(onboarded = true, revision = 4, analysis = 1, today = "2026-12-13") }
+            fake.statusOf =
+                {
+                    MacroAppStatus(
+                        onboarded = true,
+                        revision = 4,
+                        analysis = 1,
+                        today = "2026-12-13",
+                        supplements = false,
+                    )
+                }
             val model = model().also { runCurrent() }
             fake.receipts += receipt(revision = 4)
             fake.settleAnswers += ok(onboarded = true, revision = 4, analysis = 2)
@@ -1827,6 +1835,7 @@ class MacroAppModelTest {
             emptyYesterday = false,
             noMeals = false,
             upcoming = false,
+            ownFoods = false,
             checkIn = false,
             managedCut = false,
             cutDecision = false,
@@ -1835,6 +1844,12 @@ class MacroAppModelTest {
             planCheck = false,
             trip = false,
             phase = null,
+            supplements = false,
+            overLimit = false,
+            mealTiming = false,
+            fast = false,
+            reminders = false,
+            remindersAt = null,
             longHistoryYears = null,
         )
 
@@ -2522,7 +2537,7 @@ class MacroAppModelTest {
     )
 
     private fun TestScope.models(built: MutableList<Built>) =
-        MacroModels { choice ->
+        MacroModels { choice, _ ->
             val bridge = FakeMacroAppBridge().apply { statusAnswers += ok(onboarded = false) }
             built += Built(choice, bridge)
             MacroAppModel(bridge, { base }, zone, {}, CoroutineScope(StandardTestDispatcher(testScheduler)))

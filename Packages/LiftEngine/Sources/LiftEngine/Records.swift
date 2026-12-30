@@ -165,7 +165,7 @@ public enum SessionBlockKind: String, Codable, Sendable, CaseIterable, Comparabl
     }
 }
 
-public enum SlotRole: String, Codable, Sendable {
+public enum SlotRole: String, Codable, Sendable, CaseIterable {
     case main, accessory, mobility, warmup, conditioning, stretch, recovery
 }
 
@@ -301,7 +301,7 @@ extension SessionBlockPlan {
     }
 }
 
-public enum DayFocus: String, Codable, Sendable {
+public enum DayFocus: String, Codable, Sendable, CaseIterable {
     case full, upper, lower, push, pull, legs
 
     public var lowerBody: Bool { self == .lower || self == .legs }
@@ -386,7 +386,7 @@ public struct PlannedDay: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-public enum SplitKind: String, Codable, Sendable {
+public enum SplitKind: String, Codable, Sendable, CaseIterable {
     case fullBody, upperLower, upperLowerPushPullLegs, pushPullLegs
 
     public var label: String {
@@ -415,7 +415,7 @@ public struct Rationale: Codable, Hashable, Sendable {
 
 /// What a block's main lifts train for, which sets their rep ranges and rests. Accessories use
 /// hypertrophy ranges whatever the focus.
-public enum BlockFocus: String, Codable, Sendable {
+public enum BlockFocus: String, Codable, Sendable, CaseIterable {
     /// Heavier, with fewer reps and longer rests: bench 3–6.
     case strength
     /// More reps: bench 6–10.
@@ -579,12 +579,13 @@ extension ConditioningLog {
         minutes = clamp(try c.decode(Int.self, forKey: .minutes), 0, 1_000_000)
         // Said as a whole number, which one nobody has needn't be: that's as though it was never read.
         averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
-        zoneMinutes = try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]
+        zoneMinutes = (try c.decodeIfPresent([Int: Double].self, forKey: .zoneMinutes) ?? [:]).mapValues { clamp($0, 0, 1_000_000) }
         zone = try c.decode(Int.self, forKey: .zone)
         numbers = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .numbers)) ?? nil
-        setting = try c.decodeIfPresent(Double.self, forKey: .setting)
+        setting = try c.decodeIfPresent(Double.self, forKey: .setting).map(CardioNumbers.held)
         rating = (try? c.decodeIfPresent(SetRating.self, forKey: .rating)) ?? nil
-        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        // As a set's are.
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds).map { clamp($0, 0, 100_000_000) }
         asked = (try? c.decodeIfPresent(CardioNumbers.self, forKey: .asked)) ?? nil
         counts = try c.decodeIfPresent(Bool.self, forKey: .counts)
     }
@@ -629,8 +630,8 @@ extension HeatLog {
         minutes = clamp(try c.decode(Double.self, forKey: .minutes), 0, 1_000_000)
         temperatureC = try c.decodeIfPresent(Double.self, forKey: .temperatureC).flatMap { (-1_000...1_000).contains($0) ? $0 : nil }
         rating = try c.decodeIfPresent(SetRating.self, forKey: .rating)
-        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate)
-        peakHeartRate = try c.decodeIfPresent(Double.self, forKey: .peakHeartRate)
+        averageHeartRate = try c.decodeIfPresent(Double.self, forKey: .averageHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
+        peakHeartRate = try c.decodeIfPresent(Double.self, forKey: .peakHeartRate).flatMap { (0...1_000).contains($0) ? $0 : nil }
     }
 }
 

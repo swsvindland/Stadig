@@ -56,12 +56,12 @@ internal class MacroSheets(
 /**
  * One opening of a sheet: a [SheetEditor], with what failed in the words Macro says it in.
  *
- * [about] is what's saved here, the same as the save itself is said to be about ([MacroAppModel.write]): that settles what an earlier
+ * [opensAbout] is what's saved here, the same as the save itself is said to be about ([MacroAppModel.write]): that settles what an earlier
  * opening of a sheet for the same couldn't save. While it's open the root says nothing of it, nor of what the sheet couldn't read.
  */
 internal class MacroSheet<Request, Draft, Screen : Any>(
     private val sheets: MacroSheets,
-    private val about: Any,
+    opensAbout: Any,
     /** What it's of, for the words of what fails: "Couldn't save Oats". Null without a name. */
     private val name: () -> String?,
     calls: SheetCalls<Request, Draft, Screen>,
@@ -74,6 +74,10 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
 ) {
     private var latest: SheetState<Screen>? = null
     private var isDone = false
+
+    /** What's saved here by now ([isNowAbout]). */
+    var about: Any = opensAbout
+        private set
 
     /** Whether the person still has it in front of them. */
     val isOpen: Boolean get() = !isDone
@@ -92,24 +96,40 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         )
     private var saying: List<Job> = emptyList()
 
+    /** What the last [finish] is to be told as its button is pressed, also by Try again. */
+    private var press: () -> Unit = {}
+
     /** What's said about what's saved here, by whichever opening of a sheet for it failed last. */
     private var saidLast: MacroProblem? = null
 
     /** Shows it, and asks for it. One that was open before the process was ended is asked for again, since what it's of may have moved. */
     fun open() {
-        // What's said of either has come or gone when this is told, after the editor has shown the rest.
-        saying =
-            listOf(about, editor).map { what ->
-                sheets.scope.launch {
-                    sheets.model.sheetProblem(what).collect {
-                        if (what == about) saidLast = it
-                        publish()
-                    }
-                }
-            }
+        listen(about)
+        listen(editor)
         editor.open()
         // Until it's read, nobody knows whether what it had then is still what comes of it.
         if (before != null) editor.ask(keeps = true)
+    }
+
+    /** What's said of either has come or gone when this is told, after the editor has shown the rest. */
+    private fun listen(what: Any) {
+        saying +=
+            sheets.scope.launch {
+                sheets.model.sheetProblem(what).collect {
+                    if (what == about) saidLast = it
+                    publish()
+                }
+            }
+    }
+
+    /**
+     * What's saved from here on is about [what]: midnight can make it another day's than the one the sheet was opened for. It's told as the
+     * button is pressed ([finish]), and never while something is out. What failed here before that is still the sheet's to say.
+     */
+    fun isNowAbout(what: Any) {
+        if (what == about) return
+        about = what
+        listen(what)
     }
 
     /**
@@ -140,26 +160,36 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
      */
     fun tryAgain(problem: MacroProblem) {
         val own = latest?.problem
-        if (problem.tap?.doing == MacroDoing.SAVE && latest?.waiting == true) {
-            editor.sendAgain()
-        } else if (own != null && sheets.problems.said(own) == null && problem === saidLast) {
-            own.again()
-        } else {
-            sheets.model.tryAgain(problem)
+        val said = sheets.problems.said(own)
+        val isUnderAnOlder = own != null && said == null && problem === saidLast
+        if (problem.tap != null && problem.tap.doing != MacroDoing.DELETE &&
+            latest?.waiting == true
+        ) {
+            return editor.sendAgain()
         }
+        if (own?.write == true && latest?.saving == false && (said === problem || isUnderAnOlder)) press()
+        if (isUnderAnOlder) own.again() else sheets.model.tryAgain(problem)
     }
 
     /**
      * What the sheet is for, or its Delete. [request] is given the id of the action: a new one for each tap, also for Try again on the
      * open sheet, which saves what the sheet has by then. Once the sheet has closed it's sent again as it was, with the id it had. So the
      * id is kept here, with the save it's of, and not where a newer opening's would take its place.
+     *
+     * [press] is for what goes with it of the sheet as it is then, and what it's called is asked after that. By the time it's sent, or sent
+     * again, the sheet can show something else, or have closed.
      */
     fun finish(
         doing: MacroDoing,
+        press: () -> Unit = {},
         request: (Draft, action: String) -> Request,
     ) {
         if (isDone || latest?.saving == true) return
-        sheets.problems.asked(about, MacroTap(doing, name()))
+        this.press = {
+            press()
+            sheets.problems.asked(about, MacroTap(doing, name()))
+        }
+        this.press()
         var action = ""
         editor.finish { draft, again ->
             if (!again) action = newID()
@@ -167,11 +197,23 @@ internal class MacroSheet<Request, Draft, Screen : Any>(
         }
     }
 
+    /**
+     * What's sent now is called [name], if that's only known as it goes: a step that was still on its way as the button was pressed is in it
+     * by then.
+     */
+    fun isCalled(name: String?) = sheets.problems.isCalled(about, name)
+
     /** What Swift [answered] to that, as the editor has it: [screen] when it's in, and a refusal is a failure with nothing to try again. */
     fun outcome(
         answered: BridgeResult<MacroReceipt>,
         screen: () -> Screen,
     ): BridgeResult<Screen> = sheets.problems.outcome(about, answered, screen)
+
+    /** The same of a change to the plan: it's in when it's in force, by this or by the same before it. */
+    fun planOutcome(
+        answered: BridgeResult<MacroPlanResult>,
+        screen: () -> Screen,
+    ): BridgeResult<Screen> = sheets.problems.planOutcome(about, answered, screen)
 
     /** What it's of has gone: it goes down. What was asked of it still comes to something, and the root says that. */
     fun goes() {
@@ -219,7 +261,7 @@ internal class MacroSheetProblems(
     private val model: MacroAppModel,
 ) : ProblemPlace {
     private val taps = mutableMapOf<Any, MacroTap>()
-    private val refusals = mutableMapOf<Any, MacroReceipt>()
+    private val refusals = mutableMapOf<Any, MacroRefusal>()
 
     /** As it was said to the model, by what the editor said. */
     private val held = mutableMapOf<AppProblem, MacroProblem>()
@@ -229,6 +271,13 @@ internal class MacroSheetProblems(
         tap: MacroTap,
     ) {
         taps[about] = tap
+    }
+
+    fun isCalled(
+        about: Any,
+        name: String?,
+    ) {
+        taps.computeIfPresent(about) { _, tap -> tap.copy(name = name) }
     }
 
     fun <Screen> outcome(
@@ -247,6 +296,26 @@ internal class MacroSheetProblems(
                 refusals[about] = answered.value
                 // The one of the editor's own that has no Try again.
                 BridgeResult.Failed(if (canRetry) BridgeProblem.Unexpected else BridgeProblem.InvalidInput)
+            }
+        }
+    }
+
+    /** The same of a change to the plan. One that's refused would be again. */
+    fun <Screen> planOutcome(
+        about: Any,
+        answered: BridgeResult<MacroPlanResult>,
+        screen: () -> Screen,
+    ): BridgeResult<Screen> {
+        refusals -= about
+        return when (answered) {
+            is BridgeResult.Failed -> {
+                answered
+            }
+
+            is BridgeResult.Ok -> {
+                val refusal = answered.value.refusal() ?: return BridgeResult.Ok(screen())
+                refusals[about] = refusal
+                BridgeResult.Failed(BridgeProblem.InvalidInput)
             }
         }
     }

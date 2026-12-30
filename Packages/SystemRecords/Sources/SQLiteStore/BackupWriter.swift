@@ -25,57 +25,6 @@ public struct BackupReceipt: Sendable, Equatable {
     }
 }
 
-/// A `BackupFile` as `SystemJSON`'s pretty encoder lays it out, in parts, so a backup can be written without all of it in
-/// memory: `head`, each record in turn, then `tail`, which has the files the apps share: a handful of small ones.
-///
-/// The parts are the encoder's own output, not JSON put together here: a backup of no records split at them, and each record
-/// moved in by its depth. Should a later Foundation lay JSON out differently, the parts still make a valid file.
-struct BackupLayout {
-    let head: Data
-    let tail: Data
-    private let encoder = SystemJSON.encoder(pretty: true)
-
-    private static let newline = UInt8(ascii: "\n")
-    /// A record is an object in an array in the file's object: two levels in, at two spaces each.
-    private static let margin = Data("    ".utf8)
-
-    init(app: AppID, created: Date, shared: [String: Data]) throws(SystemStoreError) {
-        let empty = try Self.encode(BackupFile(app: app, created: created, records: [], shared: shared), encoder)
-        guard let key = empty.range(of: Data(#""records""#.utf8)),
-            let bracket = empty[key.upperBound...].firstIndex(of: UInt8(ascii: "["))
-        else { throw .database(code: 1, message: "Couldn't write the backup: no records in it") }
-        // An empty array has a blank line in it: its first break goes before the first record, the second after the last.
-        var split = empty.index(after: bracket)
-        if empty[split] == Self.newline { split = empty.index(after: split) }
-        head = Data(empty[..<split])
-        tail = Data(empty[split...])
-    }
-
-    func record(_ record: BackupRecord, isFirst: Bool) throws(SystemStoreError) -> Data {
-        let json = try Self.encode(record, encoder)
-        var part = Data(capacity: json.count + json.count / 4)
-        if !isFirst { part.append(contentsOf: [UInt8(ascii: ","), Self.newline]) }
-        var isFirstLine = true
-        // Every line break is the layout's: one in a text is escaped.
-        for line in json.split(separator: Self.newline, omittingEmptySubsequences: false) {
-            if !isFirstLine { part.append(Self.newline) }
-            isFirstLine = false
-            // The encoder leaves the blank line in an empty array or object without spaces.
-            if !line.isEmpty { part.append(Self.margin) }
-            part.append(line)
-        }
-        return part
-    }
-
-    private static func encode(_ value: some Encodable, _ encoder: JSONEncoder) throws(SystemStoreError) -> Data {
-        do {
-            return try encoder.encode(value)
-        } catch {
-            throw .database(code: 1, message: "Couldn't write the backup: \(error.localizedDescription)")
-        }
-    }
-}
-
 /// A file written beside the one it takes the place of, so that one stays whole until `finish` puts this one there in a single
 /// step. Whoever makes one calls `discard` when it's done with it, whichever way that went. Its errors are the system's words for
 /// what went wrong, never a file's name.

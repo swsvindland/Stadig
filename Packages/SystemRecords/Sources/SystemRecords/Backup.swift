@@ -32,6 +32,15 @@ public struct BackupFile: Codable, Sendable {
     /// Reads a backup, checking it is one and that this app version understands its format. Lets the
     /// app show what's inside (which app, when, how many records) before importing it.
     public init(data: Data) throws {
+        if let file = BackupReader.read(data) {
+            self = file
+        } else {
+            try self.init(decoding: data)
+        }
+    }
+
+    /// The same with the decoder, whatever the file is like: what `BackupReader` has to come to, and falls back on.
+    init(decoding data: Data) throws {
         struct Header: Decodable {
             var format: String?
             var formatVersion: Int?

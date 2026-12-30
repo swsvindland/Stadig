@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +35,7 @@ import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.ThinRuler
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.numeralStyle
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.R
@@ -62,7 +61,7 @@ internal fun TypingCover(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .atTheFoot()
             // Where the keyboard leaves little, the best match comes before the last of this.
-            .verticalScroll(rememberScrollState())
+            .pageScroll()
             .padding(top = 12.dp, bottom = 8.dp),
     ) {
         state.screen?.let { TypingHeader(it.header) }
@@ -75,7 +74,7 @@ internal fun ComposerProblem(onRetry: () -> Unit) {
     Column(
         Modifier
             .atTheFoot()
-            .verticalScroll(rememberScrollState())
+            .pageScroll()
             .padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

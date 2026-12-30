@@ -1,0 +1,24 @@
+{
+  "editor" : {
+    "canSave" : false,
+    "catalog" : "usda",
+    "copy" : "usda:173944-1797260400000",
+    "marker" : "🍌",
+    "own" : false,
+    "per" : "1 medium · 118 g",
+    "refused" : [
+      "fat"
+    ],
+    "short" : "Bananas",
+    "tooMuch" : true,
+    "typed" : {
+      "brand" : "Corner Kitchen",
+      "carbs" : "",
+      "fat" : "none",
+      "kcal" : "120",
+      "mark" : ",",
+      "name" : "Bananas, small",
+      "protein" : "1,5"
+    }
+  }
+}

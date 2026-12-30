@@ -691,33 +691,23 @@ class DockTest {
     }
 
     /**
-     * The dock's way to what's typed, which a finger can break off. What stood where before the keyboard came says nothing once it goes.
-     * This guards against a later Compose whose `bringIntoView` throws there: today's comes back as if it had arrived, and with a throw the
-     * places from before the keyboard would stay.
+     * What stood where before the keyboard came says nothing once it goes, also where a finger held the dock still meanwhile and it went to
+     * what's typed only after. (It has no glide a finger could break off: it follows the keyboard in the keyboard's own frames.)
      */
     @Test
-    fun aScrollBrokenOffLeavesNoOldPlaces() {
+    fun aDockHeldAsTheKeyboardComesLeavesNoOldPlaces() {
         sizes.resize(320, 700)
         withText(2f) {
             launchAgain("set")
             waitFor("logger.reps.entry")
             rule.onNodeWithTag("logger.reps.entry").performScrollTo()
             rule.letADoubleTapPass()
-            rule.mainClock.autoAdvance = false
-            rule.onNodeWithTag("logger.reps.entry").performClick()
-            var last = 0f
-            rule.waitUntil("The dock is on its way", timeoutMillis = 10_000) {
-                rule.mainClock.advanceTimeByFrame()
-                val now = scrolling(RATINGS[0]).config[SemanticsProperties.VerticalScrollAxisRange].value()
-                (now > last && last > 0).also { last = now }
-            }
-            val top = scrolling(RATINGS[0]).boundsInRoot.topCenter + Offset(0f, 4f)
-            rule.onRoot().performTouchInput {
-                down(top)
-                moveBy(Offset(0f, 4f))
-                up()
-            }
-            rule.mainClock.autoAdvance = true
+            click("logger.reps.entry")
+            val dock = scrolling(RATINGS[0]).boundsInRoot.topCenter + Offset(0f, 4f)
+            rule.onRoot().performTouchInput { down(dock) }
+            rule.waitUntil("The keyboard comes", timeoutMillis = 10_000) { keyboardHeight(checkNotNull(scenario)) > 0 }
+            rule.letADoubleTapPass()
+            rule.onRoot().performTouchInput { up() }
             rule.waitForTheKeyboard(checkNotNull(scenario), "logger.reps.entry")
             rule.onNodeWithTag("logger.reps.entry").performTextReplacement("7")
             assertTapGoesBy(RATINGS[0], RATINGS[1])
@@ -817,42 +807,138 @@ class DockTest {
         rule.onNodeWithTag(tag).performTextReplacement(text)
     }
 
-    /** The fourth burst comes into view with the rows going up under the finger, and its + to where "Add a burst" was. */
+    /**
+     * The fourth burst is the last there's room for: "Add a burst" goes, and what takes one off comes to where it was. Then the dock scrolls
+     * to the fourth, or grows by its row where it shows whole. The second of two taps takes nothing off again, and changes no other number,
+     * whether it comes before the row does or after.
+     */
     @Test
-    fun aSecondTapOnAddABurstChangesNoReps() {
-        sizes.resize(320, 640)
+    fun twoTapsOnTheLastAddABurstAddOne() {
+        val wrong = mutableListOf<String>()
+        for ((across, between) in listOf(0.9f to 0L, 0.9f to 100L, 0.5f to 100L, 0.1f to 100L)) {
+            inEachDock { size ->
+                val expected = numbers() + ("logger.part.4" to rule.drawn("logger.part.3"))
+                twoTaps("logger.addBurst", across, between) { exists("logger.part.4") }
+                if (numbers() != expected) wrong += "$size, $across across after $between: ${numbers()} for $expected"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** The other way round, "Add a burst" comes back under the finger, or what stands over the bursts comes down to it. */
+    @Test
+    fun twoTapsThatTakeTheFourthOffTakeOne() {
+        val wrong = mutableListOf<String>()
+        inEachDock { size ->
+            val expected = numbers()
+            addTheFourth()
+            twoTaps("logger.removeBurst") { !exists("logger.part.4") }
+            if (numbers() != expected) wrong += "$size: ${numbers()} for $expected"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** Where the same thing is still under the finger two quick taps are two: the dock's own hold and the page's both let the second through. */
+    @Test
+    fun twoTapsOnAddABurstAddTwoWhereItStaysPut() {
+        // Three bursts to a row, and the dock shows whole.
+        sizes.resize(411, 914)
         launchAgain("rest-pause")
-        waitFor("logger.addBurst")
-        rule.onNodeWithTag("logger.addBurst").performScrollTo()
-        rule.letADoubleTapPass()
-        val button = place("logger.addBurst")
-        val finger = Offset(button.left + button.width * 0.9f, button.center.y)
-        rule.mainClock.autoAdvance = false
-        rule.onRoot().performTouchInput { click(finger) }
-        rule.waitUntil("The fourth comes", timeoutMillis = 10_000) {
-            rule.mainClock.advanceTimeByFrame()
-            exists("logger.part.4")
+        for (burst in listOf(3, 2)) {
+            waitFor("logger.removeBurst")
+            rule.onNodeWithTag("logger.removeBurst").performScrollTo()
+            click("logger.removeBurst")
+            waitGone("logger.part.$burst")
+            rule.letADoubleTapPass()
         }
-        val planned = rule.drawn("logger.part.4")
-        // It comes below the edge, and a tap on rows that are still on their way only stops them.
-        val came = rule.mainClock.currentTime
-        val still = mutableListOf<Rect>()
-        while (still.size < 4 && rule.mainClock.currentTime - came < 2_000) {
-            rule.mainClock.advanceTimeByFrame()
-            val now = place("logger.part.4.plus")
-            if (now.isEmpty || now != still.lastOrNull()) still.clear()
-            still += now
+        val one = numbers()
+        val was = place("logger.addBurst")
+        twoTaps("logger.addBurst") { exists("logger.part.2") }
+        val more = listOf("logger.part.2", "logger.part.3").associateWith { rule.drawn("logger.part.1") }
+        assertEquals("It stays put", was, place("logger.addBurst"))
+        assertEquals("One, and the two", one + more, numbers())
+    }
+
+    /** Somebody quick who takes one off and means to add it after all: where there was nothing to press before, a tap is never lost. */
+    @Test
+    fun aQuickTapWhereNothingStoodCounts() =
+        inEachDock { size ->
+            addTheFourth()
+            val before = pressables()
+            val finger = place("logger.removeBurst").center
+            rule.letADoubleTapPass()
+            rule.mainClock.autoAdvance = false
+            rule.onRoot().performTouchInput { click(finger) }
+            rule.waitUntil("The fourth goes", timeoutMillis = 10_000) {
+                rule.mainClock.advanceTimeByFrame()
+                !exists("logger.part.4") && exists("logger.addBurst")
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            val add = place("logger.addBurst")
+            val clear = (0 until add.width.toInt()).map { add.centerLeft + Offset(it.toFloat(), 0f) }
+            val next = clear.firstOrNull { point -> before.none { point in it.inflate(1f) } }
+            assertTrue("$size: all of $add was on something: $before", next != null)
+            rule.onRoot().performTouchInput { click(checkNotNull(next)) }
+            rule.mainClock.autoAdvance = true
+            rule.waitUntil("$size: it's there again, tapped at $next", timeoutMillis = 10_000) {
+                exists("logger.part.4")
+            }
         }
-        val since = rule.mainClock.currentTime - came
-        assertTrue("$finger is on ${still.last()}", finger in still.last())
-        assertTrue("It's a double tap's second, $since ms after", since < ViewConfiguration.getDoubleTapTimeout())
-        rule.onRoot().performTouchInput { click(finger) }
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        Thread.sleep(500)
-        assertEquals("The fourth's reps, tapped $since ms after it came", planned, rule.drawn("logger.part.4"))
-        click("logger.part.4.plus")
-        rule.waitUntil("Later it's taken", timeoutMillis = 10_000) { rule.drawn("logger.part.4") != planned }
+
+    /** A rest-pause set whose dock scrolls, and one whose dock shows whole. */
+    private fun inEachDock(check: (String) -> Unit) {
+        for ((width, height) in listOf(320 to 640, 411 to 914)) {
+            sizes.resize(width, height)
+            launchAgain("rest-pause")
+            waitFor("logger.addBurst")
+            rule.onNodeWithTag("logger.addBurst").performScrollTo()
+            check("$width by $height")
+        }
+    }
+
+    private fun addTheFourth() {
+        click("logger.addBurst")
+        waitFor("logger.part.4")
+        rule.waitToStandStill("logger.part.4")
+        rule.onNodeWithTag("logger.removeBurst").performScrollTo()
+    }
+
+    /** The set's reps and those of its bursts, as the dock has them. */
+    private fun numbers(): Map<String, String> =
+        (listOf("logger.reps.entry") + (1..4).map { "logger.part.$it" })
+            .filter(::exists)
+            .associateWith { rule.drawn(it) }
+
+    private fun pressables(): List<Rect> =
+        rule
+            .onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("session.dock")))
+            .fetchSemanticsNodes()
+            .map { it.boundsInRoot }
+
+    /**
+     * Both in one place, the second as soon as the first is [answered] and laid out. The test's clock goes slower than the phone's until
+     * then: a double tap's time would be over before a busy emulator's answer, and the page moved. The app answers one after the other, so
+     * the second has its answer too once a tap on the weight, which stands clear of the bursts, has changed that.
+     */
+    private fun twoTaps(
+        tag: String,
+        across: Float = 0.5f,
+        between: Long = 100,
+        answered: () -> Boolean,
+    ) {
+        val asked = mutableListOf<Long>()
+        rule.doubleTapInPlace(tag, within = "session.dock", at = Offset(across, 0.5f), between = between) {
+            Thread.sleep(100)
+            asked += rule.mainClock.currentTime
+            answered()
+        }
+        // With the first frame and the touches themselves.
+        val apart = asked.last() - asked.first() + between + 50
+        assertTrue("$apart ms is too long for a double tap", apart < ViewConfiguration.getDoubleTapTimeout())
+        val load = rule.drawn("logger.load.entry")
+        rule.onNodeWithTag("logger.load.plus").performScrollTo()
+        click("logger.load.plus")
+        rule.waitUntil("Both are answered", timeoutMillis = 10_000) { rule.drawn("logger.load.entry") != load }
     }
 
     /** What's said to a screen reader stands in the dock too, and a set that just fits has nothing to give it. */

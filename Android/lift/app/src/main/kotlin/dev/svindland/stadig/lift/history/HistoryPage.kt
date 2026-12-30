@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -59,6 +58,7 @@ import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.MenuItem
 import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.PageFrame
+import dev.svindland.stadig.design.PageList
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.SwipeAction
 import dev.svindland.stadig.design.SwipedRow
@@ -73,6 +73,7 @@ import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.roomForTheMessage
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 import dev.svindland.stadig.design.tellsOfEnter
 import dev.svindland.stadig.design.textLocale
 import dev.svindland.stadig.lift.R
@@ -180,7 +181,7 @@ internal fun HistoryContent(
         // A list drawn shorter than the place it was left at moves to its end for good. Of a page made again that would be the heading.
         if (screen == null && !problem) return@PageFrame
         AsksForMore(list, onHistory.more)
-        LazyColumn(
+        PageList(
             Modifier.fillMaxSize().ignoringSecondTap(step, fromTheFirst = false),
             state = list,
             contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp + room),

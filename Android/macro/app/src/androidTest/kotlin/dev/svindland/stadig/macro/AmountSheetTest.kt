@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import android.view.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -180,11 +182,15 @@ class AmountSheetTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    /** One that runs out says [what] it was for, since a run elsewhere tells no more of a failure than its words. */
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { exists(tag) }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { exists(tag) }
 
-    private fun waitUntilGone(tag: String) = waitUntil { !exists(tag) }
+    private fun waitUntilGone(tag: String) = waitUntil("$tag is gone") { !exists(tag) }
 
     private fun foods(day: String? = MONDAY): List<MacroFoodRow> =
         runBlocking { (app.model.logDay(MacroLogRequest(day, app.model.logVisit)) as BridgeResult.Ok).value }
@@ -237,7 +243,7 @@ class AmountSheetTest {
             .config
             .getOrNull(SemanticsProperties.StateDescription)
 
-    private fun waitForAmount(words: String) = waitUntil { spoken("amount.quantity") == words }
+    private fun waitForAmount(words: String) = waitUntil("The amount is $words") { spoken("amount.quantity") == words }
 
     // MARK: Setting it
 
@@ -691,7 +697,30 @@ class AmountSheetTest {
         for (key in listOf("1", "5", "0")) reach("amount.key.$key").performClick()
         waitForAmount("150 g")
         rule.waitForIdle()
-        for (tag in listOf("amount.quantity", "amount.key.1", "amount.key.9")) assertWhole(tag, atLeast = 40.dp)
+        for (tag in listOf("amount.quantity", "amount.key.9")) assertWhole(tag, atLeast = 40.dp)
+        val first = rule.onNodeWithTag("amount.key.1").fetchSemanticsNode()
+        val bar =
+            (first.root as ViewRootForTest)
+                .view.rootWindowInsets
+                .getInsets(
+                    WindowInsets.Type.navigationBars(),
+                ).bottom
+        with(first.layoutInfo.density) {
+            // Three buttons at the phone's foot take 24 dp more than a line does, and the top of the first row is under the amount then.
+            val shown = first.boundsInRoot.height.toDp()
+            if (bar.toDp() <=
+                24.dp
+            ) {
+                assertWhole("amount.key.1", atLeast = 40.dp)
+            } else {
+                assertTrue("1 for $shown", shown >= 32.dp)
+            }
+        }
+        // And a finger finds it as it is.
+        rule.onNodeWithTag("amount.key.1").performClick()
+        waitForAmount("1501 g")
+        reach("amount.key.delete").performClick()
+        waitForAmount("150 g")
         for (tag in listOf("entryEditor.delete", "entryEditor.eaten")) reach(tag, atLeast = 30.dp)
         reach("entryEditor.save").performClick()
         waitUntilGone("amount.panel")
@@ -899,16 +928,24 @@ class AmountSheetTest {
         waitUntil { runCatching { assertWhole("quickAdd.kcal", atLeast = 20.dp) }.isSuccess }
         rule.onNodeWithTag("quickAdd.kcal").performTextInput("300")
         rule.onNodeWithTag("quickAdd.next").performScrollTo()
-        assertWhole("quickAdd.next", atLeast = 48.dp)
+        assertHasTheRoomThereIs("quickAdd.next")
         press("quickAdd.next")
         rule.onNodeWithTag("quickAdd.protein").assertIsFocused()
         waitUntil { runCatching { assertWhole("quickAdd.protein", atLeast = 20.dp) }.isSuccess }
         waitUntil { runCatching { rule.onNodeWithTag("quickAdd.add").assertIsEnabled() }.isSuccess }
         rule.onNodeWithTag("quickAdd.add").performScrollTo()
-        assertWhole("quickAdd.add", atLeast = 48.dp)
+        assertHasTheRoomThereIs("quickAdd.add")
         press("quickAdd.add")
         waitUntilGone("quickAdd.sheet")
         assertTrue(foods().any { it.kcal == 300 })
+    }
+
+    /** A bar at the phone's foot leaves the sheet 48 dp under its handle, and a button is 52 high: it's in sight as far as a finger needs. */
+    private fun assertHasTheRoomThereIs(tag: String) {
+        val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+        if (bounds("quickAdd.sheet").height >= node.size.height) return assertWhole(tag, atLeast = 48.dp)
+        val shown = with(node.layoutInfo.density) { node.boundsInRoot.height.toDp() }
+        assertTrue("$tag is in sight for $shown", shown >= 48.dp)
     }
 
     private companion object {

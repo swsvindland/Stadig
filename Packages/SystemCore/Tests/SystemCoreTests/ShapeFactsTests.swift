@@ -27,6 +27,12 @@ struct ShapeFactsTests {
         #expect(ShapeFacts(lines(lift: lift, macro: macro), bothApps: true).rows.map(\.stat) == StatsBoard.shown, "in the board's order")
     }
 
+    /// Strength at the top, and what the food says at the foot, on the phones and the watches alike.
+    @Test func theFigureHasEveryScoreOnce() {
+        #expect(ShapeFacts.corners == [.strength, .endurance, .agility, .vitality, .discipline, .physique])
+        #expect(Set(ShapeFacts.corners) == Set(StatsBoard.shown) && ShapeFacts.corners.count == StatsBoard.shown.count)
+    }
+
     @Test func whatTheSummarySays() {
         func said(_ lines: [StatLine], both: Bool = false) -> ShapeFacts.Summary { ShapeFacts(lines, bothApps: both).summary }
         #expect(said(lines(lift: lift, macro: macro), both: true) == .whole)

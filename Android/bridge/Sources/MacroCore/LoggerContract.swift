@@ -38,6 +38,8 @@ struct MacroLoggerScreen: Codable, Equatable {
     var groups: [MacroLoggerGroup]
     /// Whether something's typed that nothing was found for.
     var noMatches: Bool
+    /// Whether the packaged foods are among those searched. Without them a food that isn't listed may be one.
+    var packagedFoods: Bool
     /// What the words might be going on to be, best first. A tap on one types it.
     var completions: [String]
     /// What quick add opens with, when what's typed is calories.
@@ -87,7 +89,7 @@ enum MacroLoggerGroupKind: String, CaseIterable {
     case logAgain
     /// "Log again for 12:30 PM", which is the screen's `time`.
     case logAgainFor
-    /// The person's favourites and own foods. Nothing on Android writes either yet, so no answer has them.
+    /// The foods the person has starred, and their own.
     case favorites, myFoods
     /// What was found, where saved meals were as well.
     case foods
@@ -127,6 +129,8 @@ struct MacroLoggerRow: Codable, Equatable {
     var meal: String?
     /// Whether Return logs this one.
     var best: Bool
+    /// Whether it's a food the person has starred, which its row has a star for. Never for one from the log, as on iOS.
+    var starred: Bool
 }
 
 enum MacroLoggerRowKind: String, CaseIterable {

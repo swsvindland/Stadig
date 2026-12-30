@@ -146,6 +146,19 @@ extension MacroCoreSuites {
             }
         }
 
+        /// The sheet turns its Save off under a thousand. A save that comes all the same, setup's too, is refused with nothing kept.
+        @Test func ownTargetsUnderAThousandAreRefusedBySwiftToo() throws {
+            let app = try HandPlan.cutting()
+            let before = try PlanStored(app)
+            for kcal in [0.0, 600, 999] {
+                let few = MacroTargetNumbers(kcal: kcal, protein: kcal / 4, carbs: 0, fat: 0)
+                #expect(throws: MacroCoreError.self) { try HandTargets.save(app, few) }
+            }
+            #expect(try PlanStored(app) == before)
+            let enough = MacroTargetNumbers(kcal: 1_000, protein: 100, carbs: 82.5, fat: 30)
+            #expect(try HandTargets.save(app, enough) == "saved")
+        }
+
         // MARK: Days that aren't for cutting
 
         private func cutting(in mode: LifeModeKind) throws -> MacroPlanScreen {

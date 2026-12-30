@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 class MacroCheckInsViewModel(
     model: MacroAppModel,
 ) : ViewModel() {
-    private val reader = MacroPageReader(viewModelScope, model, model::checkIns)
+    private val reader = MacroPageReader(viewModelScope, model) { model.checkIns() }
     val state: StateFlow<MacroPageState<MacroCheckInsScreen>> = reader.state
 
     /** After a failure: asks again. */

@@ -1,0 +1,40 @@
+{
+  "analysis" : 7,
+  "finding" : false,
+  "fix" : {
+    "key" : "quality.ultra",
+    "kind" : "ultra",
+    "says" : "A homemade one has fewer additives.",
+    "sources" : [
+      "Frozen pizza"
+    ]
+  },
+  "numbers" : {
+    "days" : 7,
+    "fermentedDays" : 3,
+    "fermentedShare" : 0.375,
+    "fermentedStatus" : "fair",
+    "fiber" : {
+      "amount" : {
+        "unit" : "g",
+        "value" : 31
+      },
+      "label" : "Fiber",
+      "share" : 0.8125,
+      "shown" : 31,
+      "target" : {
+        "unit" : "g",
+        "value" : 38
+      }
+    },
+    "ultra" : {
+      "aim" : 20,
+      "mark" : 0.2,
+      "percent" : 22,
+      "share" : 0.21875,
+      "status" : "fair"
+    }
+  },
+  "revision" : 12,
+  "today" : "2026-12-14"
+}

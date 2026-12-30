@@ -1,0 +1,87 @@
+{
+  "ask" : {
+    "kind" : "food",
+    "typed" : "2 000000 001111"
+  },
+  "food" : {
+    "digits" : "2000000001111",
+    "food" : {
+      "brand" : "Made Up Foods",
+      "id" : "off:02000000001111",
+      "loggedBefore" : true
+    },
+    "meaning" : "food",
+    "missing" : [
+
+    ]
+  },
+  "label" : {
+    "digits" : "2000000007779",
+    "meaning" : "supplement",
+    "missing" : [
+
+    ],
+    "supplement" : {
+      "form" : "powder",
+      "label" : "dsld:4",
+      "name" : "Whey shake",
+      "paused" : false,
+      "schedule" : [
+
+      ]
+    }
+  },
+  "notABarcode" : {
+    "digits" : "2000000001112",
+    "meaning" : "notABarcode",
+    "missing" : [
+
+    ]
+  },
+  "notHereYet" : {
+    "digits" : "2000000008882",
+    "meaning" : "notHereYet",
+    "missing" : [
+      "foods",
+      "supplements"
+    ]
+  },
+  "supplement" : {
+    "digits" : "2000000004440",
+    "meaning" : "supplement",
+    "missing" : [
+
+    ],
+    "supplement" : {
+      "brand" : "Made Up Labs",
+      "form" : "softgel",
+      "name" : "Fish oil",
+      "paused" : false,
+      "schedule" : [
+        {
+          "days" : "mon, thu",
+          "serving" : {
+            "count" : 2,
+            "unit" : "softgels"
+          },
+          "times" : [
+            "morning",
+            "evening"
+          ]
+        }
+      ],
+      "stack" : "00000000-0000-0000-0000-000000000001",
+      "take" : {
+        "count" : 2,
+        "unit" : "softgels"
+      }
+    }
+  },
+  "unknown" : {
+    "digits" : "2000000008882",
+    "meaning" : "unknown",
+    "missing" : [
+
+    ]
+  }
+}

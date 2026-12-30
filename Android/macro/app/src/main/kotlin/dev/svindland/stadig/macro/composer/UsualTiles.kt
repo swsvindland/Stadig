@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +35,7 @@ import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.design.strings
@@ -66,7 +65,7 @@ internal fun UsualTiles(
     Column(
         modifier
             .atTheFoot()
-            .verticalScroll(rememberScrollState())
+            .pageScroll()
             .padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

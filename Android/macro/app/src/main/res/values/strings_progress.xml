@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Progress's own words (ProgressTab.swift). The sentences with numbers in them are :macro:shared's. -->
+<resources>
+    <!-- Android's own: iOS has nothing to load. -->
+    <string name="progress_problem">Couldn\'t load Progress.</string>
+
+    <!-- The weight's card without a weight, and then without a line to draw. -->
+    <string name="progress_weight_trend">Weight trend</string>
+    <string name="progress_weigh_in_each_morning">Weigh in each morning and the trend appears after a few days.</string>
+    <!-- What the chart's dots and its line are, and the day at its right edge. -->
+    <string name="progress_scale">Scale</string>
+    <string name="progress_trend">Trend</string>
+    <string name="progress_today">Today</string>
+    <!-- What a screen reader calls the picker of how far back the chart goes. -->
+    <string name="progress_range">Range</string>
+
+    <string name="progress_calories">Calories</string>
+    <string name="progress_discipline">Nutrition discipline</string>
+</resources>

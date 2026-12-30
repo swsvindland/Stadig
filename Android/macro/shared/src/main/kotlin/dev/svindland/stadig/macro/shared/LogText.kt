@@ -210,6 +210,32 @@ object LogText {
         locale: Locale,
     ): String = strings.get(R.string.list_joined, spokenFood(food, strings), spokenCalories(food, strings, locale))
 
+    /** The same with the macro it's most of, as a meal's own page has it: "Yogurt, Greek, plain, nonfat, 170 g, 165 calories, 22 g Protein". */
+    fun spokenMealFood(
+        food: MacroFoodRow,
+        strings: Strings,
+        locale: Locale,
+    ): String {
+        val said = spokenRow(food, strings, locale)
+        val (macro, grams) = food.lead ?: return said
+        val lead =
+            strings.get(
+                R.string.log_grams_spoken,
+                MacroNumbers.whole(grams, locale),
+                MacroTodayText.macro(macro, strings),
+            )
+        return strings.get(R.string.list_joined, said, lead)
+    }
+
+    /** "22 P": the macro a food is most of, under its calories. Null for one with none, as water. */
+    fun lead(
+        food: MacroFoodRow,
+        strings: Strings,
+        locale: Locale,
+    ): String? = food.lead?.let { (macro, grams) -> grams(macro, grams, strings, locale) }
+
+    private val MacroFoodRow.lead: Pair<String, Int>? get() = leadMacro?.let { macro -> leadGrams?.let { macro to it } }
+
     /** "165 calories", or "about 165 calories" for a guess. */
     fun spokenCalories(
         food: MacroFoodRow,

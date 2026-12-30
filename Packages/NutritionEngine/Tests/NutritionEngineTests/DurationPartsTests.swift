@@ -33,6 +33,25 @@ struct DurationPartsTests {
         #expect(DurationParts(.nan).label == "0 m")
     }
 
+    /// Whatever it says at a moment it says until the change, and from the change on something else.
+    @Test func whenItNextReadsDifferently() {
+        let start = Date(timeIntervalSince1970: 1_780_000_000.25)
+        func after(_ since: TimeInterval) -> TimeInterval {
+            DurationParts.change(since: start, after: start.addingTimeInterval(since)).timeIntervalSince(start)
+        }
+        let hour = 3600.0
+        for (since, next) in [
+            (0, 60), (59.5, 60), (60, 120), (3 * hour, 3 * hour + 60), (24 * hour - 1, 24 * hour), (24 * hour, 25 * hour),
+            (30 * hour + 17, 31 * hour), (48 * hour - 60, 48 * hour), (75 * hour, 76 * hour), (-600, 60),
+        ] {
+            #expect(after(since) == next, "\(since)")
+        }
+        for since in stride(from: 1.0, to: 80 * hour, by: 787) {
+            let (now, next) = (DurationParts(since), after(since))
+            #expect(next > since && DurationParts(next) != now && DurationParts(next - 1) == now, "\(since)")
+        }
+    }
+
     @Test func goalsInHoursAndDays() {
         let goals: [(Double, String)] = [
             (12, "12 h"), (13, "13 h"), (16.4, "16 h"), (24, "24 h"), (36, "36 h"), (47, "47 h"), (48, "2 days"), (60, "60 h"), (72, "3 days"),

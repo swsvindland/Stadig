@@ -49,13 +49,20 @@ extension RecordVersion {
     /// This copy of the record, live, as made at `time`: by its row and in its payload, where the rest stays as it was written, fields this
     /// version of the app doesn't read included.
     public func restamped(_ time: Date) throws -> RecordVersion {
+        let quick = BackupLayout.isTheEncoders ? EncodedJSON.restamped(payload, time.wholeMilliseconds) : nil
+        return RecordVersion(
+            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
+            payload: try quick ?? restampedByTheEncoder(time.wholeMilliseconds), deleted: false)
+    }
+
+    /// The payload read into values and encoded again with `milliseconds` for its `updatedAt`: what `EncodedJSON.restamped` has to come to
+    /// for each it takes, and what decides about the others. It takes twenty times as long, and thousands are deleted, and put back, at once.
+    func restampedByTheEncoder(_ milliseconds: Int64) throws -> Data {
         guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: payload) else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "The payload isn't a record"))
         }
-        fields["updatedAt"] = .int(time.wholeMilliseconds)
-        return RecordVersion(
-            kind: kind, uuid: uuid, updatedAt: time.roundedToMilliseconds, schemaVersion: schemaVersion,
-            payload: try SystemJSON.encoder().encode(JSONValue.object(fields)), deleted: false)
+        fields["updatedAt"] = .int(milliseconds)
+        return try SystemJSON.encoder().encode(JSONValue.object(fields))
     }
 }
 
@@ -69,10 +76,24 @@ enum JSONValue: Codable, Sendable, Equatable {
     case array([JSONValue])
     case object([String: JSONValue])
 
+    /// How many levels down a value is followed: past it, it's damaged. A file from outside can have hundreds, each takes its part of the
+    /// stack, and 150 used up the half a megabyte some threads have, which stopped the app. The deepest of ours, a training block, has twelve.
+    static let deepest = 100
+
+    /// The lists and objects around what's furthest in.
+    var levels: Int {
+        switch self {
+        case .array(let values): 1 + (values.lazy.map(\.levels).max() ?? 0)
+        case .object(let fields): 1 + (fields.values.lazy.map(\.levels).max() ?? 0)
+        default: 0
+        }
+    }
+
     /// Decodable can't ask a value's type, so each miss is a thrown error: the common leaf types go
     /// first (a payload is mostly strings and numbers), integers before doubles so they stay whole.
     /// JSONDecoder never reads a number as a Bool or the other way round, so the order is safe.
     init(from decoder: any Decoder) throws {
+        guard decoder.codingPath.count <= Self.deepest else { throw Self.tooDeep }
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             self = .null
@@ -105,7 +126,38 @@ enum JSONValue: Codable, Sendable, Equatable {
     }
 }
 
-/// Bytes that are JSON (an object or array) embed as that JSON; anything else as a base64 string.
+extension JSONValue {
+    /// Throws for JSON nested past `deepest`, before `JSONSerialization` gets it. That gives up past 512 levels, and some 400 use up the
+    /// same half a megabyte. What an older app wrote is read with it, to be brought up to date.
+    static func refuseNestedTooDeep(_ data: Data) throws {
+        let isShallow: Bool? = data.withUnsafeBytes { raw in
+            var levels = 0
+            var isText = false
+            var bytes = raw.makeIterator()
+            while let byte = bytes.next() {
+                switch byte {
+                // Only UTF-16 and UTF-32 have one, where the byte of a quote or a bracket can be half of another letter.
+                case 0: return nil
+                case UInt8(ascii: "\""): isText.toggle()
+                case UInt8(ascii: "\\"): _ = bytes.next()
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    if !isText { levels += 1 }
+                    if levels > deepest { return false }
+                case UInt8(ascii: "]"), UInt8(ascii: "}"):
+                    if !isText { levels -= 1 }
+                default: break
+                }
+            }
+            return true
+        }
+        guard isShallow ?? ((try? JSONDecoder().decode(JSONValue.self, from: data)) != nil) else { throw tooDeep }
+    }
+
+    fileprivate static var tooDeep: DecodingError { .dataCorrupted(.init(codingPath: [], debugDescription: "Nested too deep")) }
+}
+
+/// Bytes that are JSON (an object or array) embed as that JSON; anything else as a base64 string, and so does what would be nested too
+/// deep for a restore where it stands in the file.
 /// Decoding takes a string as base64 and re-encodes anything else, so either form reads back.
 struct EmbeddedJSONData: Codable, Sendable {
     var data: Data
@@ -126,7 +178,9 @@ struct EmbeddedJSONData: Codable, Sendable {
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        if !data.isEmpty, let value = try? JSONDecoder().decode(JSONValue.self, from: data) {
+        if !data.isEmpty, let value = try? JSONDecoder().decode(JSONValue.self, from: data),
+            value.levels <= JSONValue.deepest - BackupLayout.payloadDepth
+        {
             switch value {
             case .object, .array:
                 try container.encode(value)

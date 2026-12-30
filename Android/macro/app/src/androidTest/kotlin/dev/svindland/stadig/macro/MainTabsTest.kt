@@ -22,9 +22,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import dev.svindland.stadig.macro.shared.deleteFoods
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeResult
@@ -101,7 +103,7 @@ class MainTabsTest {
     @Test
     fun theBarHasTheTabsThereAre() {
         open(waitFor = "today.screen")
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(3)
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(4)
         rule.onNodeWithTag("tab.today").assertIsSelected()
         rule.onNodeWithTag("tab.log").assertIsNotSelected()
         choose("tab.log")
@@ -111,6 +113,24 @@ class MainTabsTest {
         choose("tab.plan")
         rule.onNodeWithTag("tab.plan").assertIsSelected()
         assertFalse("Two pages at once", exists("log.date"))
+        choose("tab.progress")
+        rule.onNodeWithTag("tab.progress").assertIsSelected()
+        assertFalse("Two pages at once", exists("plan.place"))
+    }
+
+    /** The page doesn't move by itself in an app that has come back, whoever tapped the Weight tile before. */
+    @Test
+    fun aRecreateEndsTheWayToTheWeight() {
+        val log = MacroLogViewModel(app.model, SavedStateHandle())
+        lateinit var tabs: MainTabs
+        screen.setContent { tabs = rememberMainTabs(asked = MacroTab.TODAY, log, LastTab.NONE) }
+        rule.runOnIdle { tabs.showWeight() }
+        assertTrue(rule.runOnIdle { tabs.goesToWeight })
+        screen.emulateSavedInstanceStateRestore()
+        rule.runOnIdle {
+            assertEquals(MacroTab.PROGRESS, tabs.shown)
+            assertFalse(tabs.goesToWeight)
+        }
     }
 
     @Test
@@ -345,7 +365,13 @@ class MainTabsTest {
         const val TODAY = "Wed, Dec 16"
 
         /** What each tab's page has as soon as it's there. */
-        val PAGES = mapOf("tab.today" to "today.screen", "tab.log" to "log.date", "tab.plan" to "plan.place")
+        val PAGES =
+            mapOf(
+                "tab.today" to "today.screen",
+                "tab.log" to "log.date",
+                "tab.plan" to "plan.place",
+                "tab.progress" to "progress.place",
+            )
         const val MONDAY = "Mon, Dec 14"
     }
 }

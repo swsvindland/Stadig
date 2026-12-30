@@ -61,7 +61,10 @@ class OnboardingProblemTest {
     private fun host(failing: Set<Int>) {
         val built =
             MacroAppModel(
-                SomeCallsFail(RealMacroAppBridge("", catalogPath = { null }, inMemory = true), failing),
+                SomeCallsFail(
+                    RealMacroAppBridge("", catalogPath = { null }, region = { "US" }, inMemory = true),
+                    failing,
+                ),
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },
@@ -69,7 +72,12 @@ class OnboardingProblemTest {
             )
         model = built
         rule.setContent {
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, null) { "en-US" } }) }
+            MacroTheme {
+                OnboardingFlow(
+                    remember { MacroOnboardingViewModel(built, null) { "en-US" } },
+                    onSetTargets = {},
+                )
+            }
         }
     }
 

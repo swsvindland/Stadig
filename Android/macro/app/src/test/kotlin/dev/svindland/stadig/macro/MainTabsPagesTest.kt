@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -29,8 +31,16 @@ class MainTabsPagesTest {
     /** Never run: the tabs have only to know of the Log tab's model, and nothing here goes there. */
     private val idle = StandardTestDispatcher()
     private val plan = NavBackStack<NavKey>(PlanKey)
+    private val progress = NavBackStack<NavKey>(ProgressKey)
     private val tabs by lazy {
-        val stacks = MacroTab.entries.associateWith { if (it == MacroTab.PLAN) plan else NavBackStack(it.root) }
+        val stacks =
+            MacroTab.entries.associateWith {
+                when (it) {
+                    MacroTab.PLAN -> plan
+                    MacroTab.PROGRESS -> progress
+                    else -> NavBackStack(it.root)
+                }
+            }
         val model = MacroAppModel(noBridge(), { 0 }, MutableStateFlow(null), {}, CoroutineScope(idle))
         MainTabs(mutableStateOf(MacroTab.PLAN), stacks, MacroLogViewModel(model, SavedStateHandle()), LastTab.NONE)
     }
@@ -64,6 +74,43 @@ class MainTabsPagesTest {
         tabs.close(CheckInsKey)
         tabs.close(PlanKey)
         assertEquals(listOf<NavKey>(PlanKey), plan.toList())
+    }
+
+    /** The Weight tile's way there: the page goes to the card once that's laid out, and says so. */
+    @Test
+    fun theWeightIsShownOnProgressOnce() {
+        tabs.showWeight()
+        assertEquals(MacroTab.PROGRESS, tabs.shown)
+        assertTrue(tabs.goesToWeight)
+        tabs.wentToWeight()
+        assertFalse(tabs.goesToWeight)
+        tabs.showWeight()
+        assertTrue("With the tab there already", tabs.goesToWeight)
+        assertEquals(MacroTab.PROGRESS, tabs.shown)
+    }
+
+    /** A page that's opened over Progress would hide the card. */
+    @Test
+    fun theWeightIsUnderNoOtherPage() {
+        progress.add(CheckInsKey)
+        tabs.showWeight()
+        assertEquals(listOf<NavKey>(ProgressKey), progress.toList())
+    }
+
+    /** Whoever goes on before the card is there finds Progress as it was left, whenever that is. */
+    @Test
+    fun aTapOnATabTakesTheWishForTheWeightBack() {
+        val ways =
+            mapOf<String, () -> Unit>(
+                "another tab" to { tabs.choose(MacroTab.PLAN) },
+                "the tab itself" to { tabs.choose(MacroTab.PROGRESS) },
+                "Back" to { tabs.back() },
+            )
+        for ((way, go) in ways) {
+            tabs.showWeight()
+            go()
+            assertFalse(way, tabs.goesToWeight)
+        }
     }
 
     /** It's covered, so its button can't have been tapped. */

@@ -29,6 +29,7 @@ class ReceiptTextTest {
         ReceiptMoments(
             day = { day -> LogText.relative(day, strings) { "Sat, Dec 12" } },
             time = { millis -> if (millis == 1_797_256_800_000) "9:00" else "?" },
+            moment = { at -> if (at.onToday) "8:05 PM" else "Sun 8:05 PM" },
         )
 
     /** What's said of a tap Swift couldn't answer, or answered with a [refusal]. */
@@ -99,11 +100,12 @@ class ReceiptTextTest {
     fun everyKindThatIsSentHasItsWords() {
         // A refusal is said as what failed.
         val weight = MacroWeight("82.3", "kg")
+        val news = LogFixtures.EVERY_FIELD.tracker
         val unsaid =
             MacroContractTest.RECEIPT_KINDS
                 .filter {
                     line(
-                        receipt(it, "Lunch").copy(weight = weight),
+                        receipt(it, "Lunch").copy(weight = weight, tracker = news),
                     ) == null
                 }.toSet()
         assertEquals(ReceiptText.SILENT + REFUSALS, unsaid - MacroContractTest.UNSENT_KINDS)
@@ -157,10 +159,117 @@ class ReceiptTextTest {
         assertEquals("Weighed in · 181 lb", line(receipt.copy(weight = MacroWeight("181", "lb"))))
     }
 
+    /** iOS's words, with the numbers as the phone writes them. */
+    @Test
+    fun whatWasDrunkAndTaken() {
+        val nothing = LogFixtures.NO_NEWS
+
+        fun water(
+            value: Double,
+            unit: String,
+            locale: Locale = Locale.US,
+        ) = line(LogFixtures.WATER.copy(tracker = nothing.copy(volume = MacroQuantity(value, unit))), locale)
+        assertEquals("Water · 250 ml", water(250.0, "ml"))
+        assertEquals("Water · 8 fl oz", water(8.0, "fl oz"))
+        assertEquals("Water · 1,5 L", water(1.5, "L", Locale.GERMANY))
+
+        val morning = nothing.copy(doses = 2, time = "morning")
+        val taken = receipt(MacroReceipts.DOSES_TAKEN, foods = 0).copy(tracker = morning)
+        assertEquals("Took 2 morning supplements", line(taken))
+
+        fun extra(
+            count: Double,
+            unit: String,
+            locale: Locale = Locale.US,
+        ): String? {
+            val receipt = receipt(MacroReceipts.EXTRA_TAKEN, "Fish oil", foods = 0)
+            return line(receipt.copy(tracker = nothing.copy(serving = MacroServing(count, unit))), locale)
+        }
+        assertEquals("Took Fish oil · 2 softgels", extra(2.0, "softgels"))
+        assertEquals("Took Fish oil · 0.5 tsp", extra(0.5, "tsp"))
+        assertEquals("Took Fish oil · 0,5 tsp", extra(0.5, "tsp", Locale.GERMANY))
+        // A dose that the store wouldn't take is known by its name, and a glass has none.
+        val refused = receipt(MacroReceipts.NOT_SAVED, "Fish oil")
+        assertEquals("Couldn't save Fish oil", failed(MacroDoing.SAVE, "Fish oil", refused))
+        assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED, foods = 0)))
+    }
+
+    /** By hand. The start is on the phone's clock, with its weekday when it isn't today's. */
+    @Test
+    fun aFastStartedOrEnded() {
+        fun started(
+            onToday: Boolean,
+            goal: MacroGoal,
+        ): String? {
+            val news = LogFixtures.NO_NEWS.copy(from = MacroMoment(1_797_210_300_000, onToday), goal = goal)
+            return line(receipt(MacroReceipts.FAST_STARTED, foods = 0).copy(tracker = news))
+        }
+        assertEquals("Fasting from 8:05 PM · goal 16 h", started(onToday = true, MacroGoal(16, days = null)))
+        assertEquals("Fasting from Sun 8:05 PM · goal 3 days", started(onToday = false, MacroGoal(72, days = 3)))
+
+        fun ended(lasted: MacroDuration): String? {
+            val news = LogFixtures.NO_NEWS.copy(lasted = lasted)
+            return line(receipt(MacroReceipts.FAST_ENDED, foods = 0).copy(tracker = news))
+        }
+        assertEquals("Fast ended · 14 h 20 m", ended(MacroDuration(days = null, hours = 14, minutes = 20)))
+        assertEquals("Fast ended · 0 m", ended(MacroDuration(days = null, hours = null, minutes = 0)))
+        assertEquals("Fast ended · 2 d 4 h", ended(MacroDuration(days = 2, hours = 4, minutes = null)))
+        assertEquals("Fast ended · 3 d", ended(MacroDuration(days = 3, hours = null, minutes = null)))
+    }
+
+    /** Said in place of the calories, however it was logged, as iOS says it. */
+    @Test
+    fun foodThatEndedAFast() {
+        assertEquals("Logged Oatmeal · ended your 14 h 20 m fast", line(LogFixtures.ENDED_A_FAST))
+        val ended = LogFixtures.ENDED_A_FAST.fast
+        val latte = receipt(MacroReceipts.LOGGED, "Latte", kcal = 3).copy(caffeine = 63, fast = ended)
+        assertEquals("Logged Latte · ended your 14 h 20 m fast", line(latte))
+        val lunch = receipt(MacroReceipts.LOGGED_MEAL, "Lunch", foods = 2, kcal = 650).copy(of = 3, unsaved = 1)
+        assertEquals(
+            "Logged Lunch, 2 of 3 · ended your 14 h 20 m fast. Couldn't save 1 food",
+            line(lunch.copy(fast = ended)),
+        )
+        val today = MacroRelativeDay("2026-12-14", MacroPlacedDays.TODAY)
+        val copied = receipt(MacroReceipts.COPIED, foods = 2, kcal = 410).copy(toDay = today, fast = ended)
+        assertEquals("Copied 2 foods to today · ended your 14 h 20 m fast", line(copied))
+    }
+
+    /** A move has no calories to say it in place of. */
+    @Test
+    fun foodMovedThatEndedAFastOrSetItRunning() {
+        val moved = receipt(MacroReceipts.MOVED, "Eggs", kcal = 210).copy(toNow = true)
+        val ended = LogFixtures.ENDED_A_FAST.fast
+        assertEquals("Moved 1 food to now · ended your 14 h 20 m fast", line(moved.copy(fast = ended)))
+        val runs = MacroFastChange(MacroFastChanges.RUNNING, lasted = null)
+        val yesterday = MacroRelativeDay("2026-12-13", MacroPlacedDays.YESTERDAY)
+        val away = moved.copy(toNow = false, toDay = yesterday, fast = runs)
+        assertEquals("Moved 1 food to yesterday · your fast is running again", line(away))
+        assertEquals(
+            "Moved 1 food to yesterday · your fast is running again. Couldn't save 1 food",
+            line(away.copy(unsaved = 1)),
+        )
+    }
+
     @Test
     fun foodDeleted() {
         assertEquals("Deleted Yogurt, Greek, plain, nonfat", line(LogFixtures.DELETED))
         assertEquals("Deleted 3 foods", line(receipt(MacroReceipts.DELETED, foods = 3)))
+    }
+
+    /** A row has it where nothing beside it says what was deleted. What was logged is no row's to take back, and neither is what can't be. */
+    @Test
+    fun undoOfARowSaysOfWhat() {
+        assertEquals(
+            "Undo deleting Yogurt, Greek, plain, nonfat",
+            ReceiptText.undoDeleting(LogFixtures.DELETED, strings),
+        )
+        val several = receipt(MacroReceipts.DELETED, foods = 3)
+        assertEquals("Undo deleting 3 foods", ReceiptText.undoDeleting(several, strings))
+        assertEquals("Undo deleting 1 food", ReceiptText.undoDeleting(several.copy(foods = 1), strings))
+        assertNull(ReceiptText.undoDeleting(several.copy(undo = null), strings))
+        val others =
+            listOf(MacroReceipts.LOGGED, MacroReceipts.MOVED, MacroReceipts.MEAL_DELETED, MacroReceipts.WEIGHED_IN)
+        for (kind in others) assertNull(ReceiptText.undoDeleting(receipt(kind, "Lunch"), strings), kind)
     }
 
     /** The store refused it, and Swift says what it was, or how many. */
@@ -227,7 +336,10 @@ class ReceiptTextTest {
         }
     }
 
-    /** A button on a card, and an answer to the week. Neither opens a plan to be shown "as it stands today". */
+    /**
+     * A button on a card, an answer to the week, and a life mode's Delete, which is only ever refused for a newer version's sake. None opens
+     * a plan to be shown "as it stands today".
+     */
     @Test
     fun aCardOrAnAnswerThatWasRefusedSaysWhy() {
         fun line(
@@ -242,7 +354,7 @@ class ReceiptTextTest {
             "That check-in can't be answered now, so your answer wasn't saved.",
             line(MacroDoing.ANSWER, MacroPlanResults.CHANGED),
         )
-        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER)) {
+        for (doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER, MacroDoing.DELETE)) {
             assertEquals(
                 "Couldn't save that. A newer version of Stadig Macro has changed it.",
                 line(doing, MacroPlanResults.NOT_SAVED),

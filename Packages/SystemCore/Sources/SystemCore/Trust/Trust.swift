@@ -2,7 +2,7 @@ import Foundation
 
 /// One piece of evidence about how well a rating matched reality.
 public struct CalibrationObservation: Hashable, Codable, Sendable {
-    public enum Source: String, Codable, Sendable {
+    public enum Source: String, Codable, CaseIterable, Sendable {
         /// A rep-out to failure right after the rated set: the reserve is known, near enough.
         case repOut
         /// A later, heavier set showed more was left than claimed.

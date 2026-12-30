@@ -42,14 +42,18 @@ import dev.svindland.stadig.macro.shared.LogText
 import dev.svindland.stadig.macro.shared.MacroDayItem
 import dev.svindland.stadig.macro.shared.MacroNowChip
 import dev.svindland.stadig.macro.shared.MacroNowChips
+import dev.svindland.stadig.macro.shared.MacroSelection
 
 /** A chip is drawn 34 dp tall with round ends, in a fingertip to hit. One whose words take two lines keeps the same corners. */
 private val CHIP_SHAPE = RoundedCornerShape(17.dp)
 
-/** The hour it is, on today: where to log what's being eaten, with what might be logged again under it. */
+/**
+ * The hour it is, on today: where to log what's being eaten or take what's picked out ([selection]), with what might be logged again under it.
+ */
 @Composable
 internal fun NowRow(
     now: MacroDayItem,
+    selection: MacroSelection,
     format: LogFormat,
     onChip: (MacroNowChip) -> Unit,
     onAdd: (Long) -> Unit,
@@ -69,8 +73,12 @@ internal fun NowRow(
                 Ink.words(accent).resolve(),
             )
             Box(Modifier.weight(1f).height(1.dp).background(accent.resolve().copy(alpha = 0.35f), CircleShape))
-            val at = stringResource(R.string.log_at, format.time(now.timeMillis))
-            PlusButton(at, "log.add.${format.hourOfDay(now.timeMillis)}", onClick = { onAdd(now.timeMillis) })
+            PlusButton(
+                selection.placeWords(format.time(now.timeMillis), format),
+                "log.add.${format.hourOfDay(now.timeMillis)}",
+                onClick = { onAdd(now.timeMillis) },
+                mark = selection.placeMark,
+            )
         }
         if (now.chips.isNotEmpty()) Chips(now.chips, format, onChip)
     }

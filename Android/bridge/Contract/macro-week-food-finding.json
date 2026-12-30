@@ -1,0 +1,21 @@
+{
+  "analysis" : 7,
+  "finding" : true,
+  "fix" : {
+    "key" : "magnesium",
+    "kind" : "low",
+    "nutrient" : "magnesium",
+    "says" : "Muscles, sleep and blood sugar.",
+    "sources" : [
+
+    ]
+  },
+  "numbers" : {
+    "days" : 3,
+    "fermentedDays" : 0,
+    "fermentedShare" : 0,
+    "fermentedStatus" : "off"
+  },
+  "revision" : 12,
+  "today" : "2026-12-14"
+}

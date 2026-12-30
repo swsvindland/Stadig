@@ -5,13 +5,18 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.SwiftThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
@@ -22,11 +27,22 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 import java.util.Locale
+import java.util.TimeZone
 
 /** What a tap's refusal is held by, so that something [about] the same that failed is held too. */
 private data class Refused(
     val about: Any,
+)
+
+/** What putting [key] away is held by. */
+private data class PuttingAway(
+    val key: String,
 )
 
 /** What the app knows of the person's setup: still reading it, read, or unable to. */
@@ -66,6 +82,11 @@ class MacroAppModel(
     private val zone: StateFlow<String?>,
     private val checkZone: suspend () -> Unit,
     private val scope: CoroutineScope,
+    private val putAwayStore: PutAwayStore = PutAwayStore.NONE,
+    /** What shows outside the window; null for a launch that isn't the person's, which nothing outside is to tell of. */
+    private val outside: MacroOutsideWindow? = null,
+    /** Whether the app is on screen now. */
+    private val inFront: () -> Boolean = { true },
 ) {
     private val current = MutableStateFlow<MacroAppState>(MacroAppState.Opening)
     val state: StateFlow<MacroAppState> = current.asStateFlow()
@@ -229,6 +250,14 @@ class MacroAppModel(
         logVisit += 1
     }
 
+    private val erased = MutableStateFlow(0)
+
+    /**
+     * How many times a debug build has erased everything ([debugErase]). What's held for a screen from before it is somebody else's: the
+     * activity keeps its ViewModels for as long as it lives, a setup that has finished among them, which would take no tap again.
+     */
+    val epoch: StateFlow<Int> = erased.asStateFlow()
+
     /** The actions of the starts that haven't been answered. */
     internal val starts = MacroStarts()
 
@@ -269,6 +298,18 @@ class MacroAppModel(
     /** The analysis waiting for the writes to stop; null once it's under way. */
     private var analysing: Job? = null
 
+    /** The app has left the screen, and what waited for the next tap waits no longer. */
+    private val leftTheFront =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private var tellingOutside: Job? = null
+
+    /**
+     * How many times what shows outside had to be told again whatever the status says: the records were others ([forgetWhatWasDone]), or
+     * the ask before had failed.
+     */
+    private val outsideAnew = MutableStateFlow(0)
+    private var outsideFailed = false
+
     init {
         refresh()
         watchingTheZone =
@@ -279,6 +320,33 @@ class MacroAppModel(
                     if (readIn != null && id != readIn) refresh()
                 }
             }
+        tellingOutside = outside?.let { window -> scope.launch { tell(window) } }
+    }
+
+    /**
+     * Tells the [window] what there is to show each time the status or the zone is another. It's a second after the last of a run of taps,
+     * and at once when the app is left: Android can end its process with it, and a dose marked just before would still be reminded of.
+     */
+    private suspend fun tell(window: MacroOutsideWindow) =
+        state
+            .filterIsInstance<MacroAppState.Ready>()
+            .combine(zone.filterNotNull()) { ready, id -> ready.status to id }
+            .combine(outsideAnew) { (status, id), anew -> Triple(status, id, anew) }
+            .distinctUntilChanged()
+            .collectLatest {
+                if (inFront()) withTimeoutOrNull(OUTSIDE_WAIT_MILLIS) { leftTheFront.first() }
+                val answer = ask { nowMillis, zoneId -> outside(nowMillis, zoneId) }
+                // One that fails leaves what's shown, and the next tap asks again, or the app opened again. And what's begun is done, though
+                // another tap comes: a reminder that's been written down as given has to be given.
+                when (answer) {
+                    is BridgeResult.Ok -> withContext(NonCancellable) { window.take(answer.value) }
+                    is BridgeResult.Failed -> outsideFailed = true
+                }
+            }
+
+    /** A window of the app has left the front, and [inFront] says by now whether another is there still, beside it on a split screen. */
+    fun leavesTheFront() {
+        if (!inFront()) leftTheFront.tryEmit(Unit)
     }
 
     /**
@@ -287,6 +355,10 @@ class MacroAppModel(
      * ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        if (outsideFailed) {
+            outsideFailed = false
+            outsideAnew.value += 1
+        }
         asked = true
         read()
     }
@@ -372,6 +444,16 @@ class MacroAppModel(
         return zone.filterNotNull().first()
     }
 
+    /** Whether [one] and the [other], in milliseconds, are on the same day where the phone is now. */
+    internal fun areOnOneDay(
+        one: Long,
+        other: Long,
+    ): Boolean {
+        val here = TimeZone.getTimeZone(zone.value ?: return false).toZoneId()
+        return Instant.ofEpochMilli(one).atZone(here).toLocalDate() ==
+            Instant.ofEpochMilli(other).atZone(here).toLocalDate()
+    }
+
     /**
      * Reads the status on each whole minute of the clock until the caller's scope ends: Swift says what today is, so midnight or
      * a clock set by hand reaches the screens within a minute with the app open, and food logged for later counts once its time
@@ -446,6 +528,7 @@ class MacroAppModel(
         putsRight: (T) -> Boolean = { true },
         halfWay: Boolean = false,
         again: Boolean = false,
+        row: String? = null,
     ): BridgeResult<T> {
         val sent =
             scope.async {
@@ -470,6 +553,7 @@ class MacroAppModel(
                                     putsRight,
                                     halfWay,
                                     again = true,
+                                    row,
                                 )
                             }.invokeOnCompletion { action?.let(outAgain::remove) }
                     }
@@ -496,7 +580,7 @@ class MacroAppModel(
                                         else -> false
                                     }
                                 if (answer != null && !answer.isSilent && (!answer.repeated || saidItFailed)) {
-                                    newest.value = MacroNews(answer)
+                                    newest.value = MacroNews(answer, row)
                                 }
                             }
                         }
@@ -541,6 +625,57 @@ class MacroAppModel(
             }
     }
 
+    private val away = MutableStateFlow(putAwayStore.read())
+
+    /** What "Not now" has put away on this phone. A page that shows less for it asks again when it moves. */
+    val putAway: StateFlow<List<MacroPutAway>> = away.asStateFlow()
+
+    /** One at a time: each is sent with the list there is, and answered with the whole of the next. */
+    private val puttingAway = Mutex()
+
+    /**
+     * "Not now" on what the week's food or Up next calls for, by its [key]. Until when is Swift's to say. It runs in the model's own scope,
+     * as a [write] does, and one that failed is said and can be tried again.
+     */
+    suspend fun putAway(key: String) {
+        scope
+            .async {
+                val answer =
+                    puttingAway.withLock {
+                        val answer =
+                            ask {
+                                nowMillis,
+                                zoneId,
+                                ->
+                                putAway(MacroPutAwayRequest(key, away.value), nowMillis, zoneId)
+                            }
+                        if (answer is BridgeResult.Ok && !closed) {
+                            putAwayStore.keep(answer.value.hidden)
+                            away.value = answer.value.hidden
+                        }
+                        answer
+                    }
+                val about = PuttingAway(key)
+                when (answer) {
+                    is BridgeResult.Ok -> {
+                        settle(about)
+                    }
+
+                    is BridgeResult.Failed -> {
+                        val again: () -> Unit = { scope.launch { putAway(key) } }
+                        say(
+                            MacroProblem(
+                                about,
+                                answer.problem,
+                                MacroTap(MacroDoing.PUT_AWAY, name = null),
+                                again = again,
+                            ),
+                        )
+                    }
+                }
+            }.await()
+    }
+
     /** Today, with the clock and zone of now. */
     suspend fun today(): BridgeResult<MacroTodayScreen> = ask { nowMillis, zoneId -> today(nowMillis, zoneId) }
 
@@ -549,14 +684,23 @@ class MacroAppModel(
         ask { nowMillis, zoneId -> onboarding(request, nowMillis, zoneId) }
 
     /**
-     * Finishes setup; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
+     * Finishes setup, with the person's [own] targets if they set any; when it works, the state is [MacroAppState.Ready] with the new status. A failure leaves the state as it
      * was. It runs in the model's own scope, and the caller only waits for it: a screen that goes meanwhile doesn't take the
      * answer with it, which would leave the state saying not set up over a store that is.
      */
-    suspend fun completeOnboarding(answers: MacroOnboardingAnswers): BridgeResult<MacroAppStatus> =
+    suspend fun completeOnboarding(
+        answers: MacroOnboardingAnswers,
+        own: MacroTargetNumbers? = null,
+    ): BridgeResult<MacroAppStatus> =
         scope
             .async {
-                val result = ask { nowMillis, zoneId -> completeOnboarding(answers, nowMillis, zoneId) }
+                val result =
+                    ask {
+                        nowMillis,
+                        zoneId,
+                        ->
+                        completeOnboarding(MacroOnboardingFinish(answers, own), nowMillis, zoneId)
+                    }
                 if (result is BridgeResult.Ok) ready(result.value)
                 result
             }.await()
@@ -584,6 +728,67 @@ class MacroAppModel(
             is BridgeResult.Ok -> Unit
             is BridgeResult.Failed -> failed(done.problem)
         }
+    }
+
+    /** Writes a backup into [folder]. What the person has stays as it is, and whoever asked says what came of it. */
+    suspend fun makeBackup(folder: String): BridgeResult<MacroBackupMade> =
+        ask { nowMillis, zoneId -> makeBackup(folder, nowMillis, zoneId) }
+
+    /** Writes the CSV files into [folder], as [makeBackup]. */
+    suspend fun makeCsv(folder: String): BridgeResult<MacroCSVMade> =
+        ask { nowMillis, zoneId -> makeCsv(folder, nowMillis, zoneId) }
+
+    /**
+     * Restores the backup at [path]. Once it's in, the status is the one after it, and what's held here about the records there were before
+     * is let go of ([forgetWhatWasDone]): tried again or taken back now, it would go over what came in. It runs in the model's own scope,
+     * as [completeOnboarding] does, so that's done whatever becomes of the screen. A file that's refused, and a failure, change nothing.
+     */
+    suspend fun restoreBackup(path: String): BridgeResult<MacroRestoreAnswer> =
+        scope
+            .async {
+                val result = ask { nowMillis, zoneId -> restoreBackup(path, nowMillis, zoneId) }
+                if (result is BridgeResult.Ok && !closed) {
+                    if (result.value.refused == null) forgetWhatWasDone()
+                    // In, and not read again: what's shown is from before, until a read works.
+                    result.value.status?.let(::ready) ?: refresh()
+                }
+                result
+            }.await()
+
+    /** Whether something wasn't saved that a restore gives up trying, to be said before it. */
+    val restoreLetsGo: Boolean
+        get() = unresolved.values.any { it.tap != null && it.again != null }
+
+    /** For debug builds: erases everything, and all that's held here with it. Setup comes up as for somebody new. */
+    suspend fun debugErase(): BridgeResult<MacroAppStatus> =
+        scope
+            .async {
+                val result = ask { nowMillis, zoneId -> debugErase(nowMillis, zoneId) }
+                if (result is BridgeResult.Ok && !closed) {
+                    forgetWhatWasDone()
+                    starts.forget()
+                    outAgain.clear()
+                    // First, so that nobody sees setup with a screen's things from before.
+                    erased.value += 1
+                    ready(result.value)
+                }
+                result
+            }.await()
+
+    /**
+     * The records are others now. What wasn't saved, and what was refused, was about those there were, so it isn't tried again and nothing
+     * more is said of it, and the last thing done isn't taken back. The Now row is taken again. A tap that's still out is another thing:
+     * Swift has one thread, so it's answered after this, by what there is now.
+     */
+    private fun forgetWhatWasDone() {
+        val over = unresolved.filterValues { it.tap != null }
+        over.values.forEach { it.letGo() }
+        if (over.isNotEmpty()) end(*over.keys.toTypedArray(), putRight = false)
+        newest.value = null
+        endLogVisit()
+        // What there is now goes there after it.
+        outside?.let { window -> scope.launch { window.forget() } }
+        outsideAnew.value += 1
     }
 
     /**
@@ -617,6 +822,7 @@ class MacroAppModel(
         closed = true
         watchingTheZone.cancel()
         analysing?.cancel()
+        tellingOutside?.cancel()
         SwiftThread.scope.launch { bridge.close() }
     }
 }
@@ -629,6 +835,9 @@ private const val MINUTE_MILLIS = 60_000L
 /** How long after the last write the analysis goes: longer than between two quick taps, and too short to be seen waiting. */
 private const val SETTLE_MILLIS = 150L
 
+/** How long after the last write what shows outside the window is asked for. It's behind the app, so nobody waits for it. */
+private const val OUTSIDE_WAIT_MILLIS = 1_000L
+
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class MacroStoreChoice { File, InMemory }
 
@@ -638,10 +847,11 @@ enum class MacroStoreChoice { File, InMemory }
  * - a recreate (rotation, a resize) keeps the model it has;
  * - a fresh launch that wants [MacroStoreChoice.InMemory] gets a new in-memory model, and the old one is closed;
  * - a fresh launch that wants [MacroStoreChoice.File] keeps the file model, or reopens it if the one held is in memory.
- * [build] makes a model for a choice; a model let go is closed with [MacroAppModel.close], which frees its bridge on SwiftThread.
+ * [build] makes a model for a choice, and for whether what shows outside the window is this person's; a model let go is closed with
+ * [MacroAppModel.close], which frees its bridge on SwiftThread.
  */
 class MacroModels(
-    private val build: (MacroStoreChoice) -> MacroAppModel,
+    private val build: (MacroStoreChoice, tellsOutside: Boolean) -> MacroAppModel,
 ) {
     private var held: Pair<MacroStoreChoice, MacroAppModel>? = null
 
@@ -649,6 +859,7 @@ class MacroModels(
     fun model(
         store: MacroStoreChoice,
         freshLaunch: Boolean,
+        tellsOutside: Boolean = false,
     ): MacroAppModel {
         val have = held
         if (have != null) {
@@ -661,7 +872,7 @@ class MacroModels(
             if (keep) return have.second
             have.second.close()
         }
-        return build(store).also { held = store to it }
+        return build(store, tellsOutside).also { held = store to it }
     }
 
     /** Has the model there is let go of what it can find again. */

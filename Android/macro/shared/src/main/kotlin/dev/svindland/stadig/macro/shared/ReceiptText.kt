@@ -3,10 +3,14 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.design.Strings
 import java.util.Locale
 
-/** How the page writes a day within a sentence, "tomorrow" or "Sat, Dec 12", and a time, "12:30" or "12:30 PM", as the phone has it. */
+/**
+ * How the page writes a day within a sentence, "tomorrow" or "Sat, Dec 12", a time, "12:30" or "12:30 PM", and a time that may be on
+ * another day, "Mon 12:30 PM", as the phone has them.
+ */
 class ReceiptMoments(
     val day: (MacroRelativeDay) -> String,
     val time: (Long) -> String,
+    val moment: (MacroMoment) -> String,
 )
 
 /**
@@ -45,7 +49,7 @@ object ReceiptText {
         planShows: Boolean,
         strings: Strings,
     ): String {
-        val onAPage = doing == MacroDoing.CHANGE || doing == MacroDoing.ANSWER
+        val onAPage = doing in listOf(MacroDoing.CHANGE, MacroDoing.ANSWER, MacroDoing.DELETE)
         val notSaved = answer.result == MacroPlanResults.NOT_SAVED
         return strings.get(
             when {
@@ -79,6 +83,8 @@ object ReceiptText {
             MacroDoing.ANSWER -> strings.get(R.string.receipt_answer_not_finished)
 
             MacroDoing.MARK -> strings.get(R.string.receipt_day_not_marked)
+
+            MacroDoing.PUT_AWAY -> strings.get(R.string.receipt_not_put_away)
         }
 
     private fun notSaved(
@@ -114,6 +120,18 @@ object ReceiptText {
         return strings.get(R.string.receipt_some_not_saved, done, not)
     }
 
+    /**
+     * What Undo does, on a row that's near what was deleted and has nothing else to say so: "Undo deleting Oats". Null when nothing was
+     * deleted, or there's no taking it back: no row has an Undo of a food that was logged, say, which it isn't about.
+     */
+    fun undoDeleting(
+        receipt: MacroReceipt,
+        strings: Strings,
+    ): String? {
+        if (receipt.kind != MacroReceipts.DELETED || receipt.undo == null) return null
+        return named(receipt, R.string.receipt_undo_deleted, R.plurals.receipt_undo_deleted_foods, strings)
+    }
+
     private fun done(
         receipt: MacroReceipt,
         strings: Strings,
@@ -131,7 +149,9 @@ object ReceiptText {
 
             // Counted, and not named, as iOS has it. What was copied is new to its day, so its calories are said too.
             MacroReceipts.MOVED -> {
-                strings.plural(R.plurals.receipt_moved, receipt.foods, receipt.foods, place(receipt, strings, moments))
+                val place = place(receipt, strings, moments)
+                val moved = strings.plural(R.plurals.receipt_moved, receipt.foods, receipt.foods, place)
+                fast(receipt, strings)?.let { strings.get(R.string.receipt_and_fast, moved, it) } ?: moved
             }
 
             MacroReceipts.COPIED -> {
@@ -168,10 +188,53 @@ object ReceiptText {
                 }
             }
 
+            MacroReceipts.WATER -> {
+                receipt.tracker?.volume?.let {
+                    strings.get(R.string.receipt_water, counted(it.value, it.unit, strings, locale))
+                }
+            }
+
+            MacroReceipts.DOSES_TAKEN -> {
+                receipt.tracker?.doses?.let {
+                    strings.plural(R.plurals.receipt_doses_taken, it, it, receipt.tracker.time.orEmpty())
+                }
+            }
+
+            MacroReceipts.EXTRA_TAKEN -> {
+                receipt.tracker?.serving?.let {
+                    val serving = counted(it.count, it.unit, strings, locale)
+                    strings.get(R.string.receipt_extra_taken, receipt.name.orEmpty(), serving)
+                }
+            }
+
+            MacroReceipts.FAST_STARTED -> {
+                val from = receipt.tracker?.from
+                val goal = receipt.tracker?.goal
+                if (from == null || goal == null) {
+                    null
+                } else {
+                    strings.get(R.string.receipt_fast_started, moments.moment(from), FastText.goal(goal, strings))
+                }
+            }
+
+            MacroReceipts.FAST_ENDED -> {
+                receipt.tracker?.lasted?.let {
+                    strings.get(R.string.receipt_fast_ended, FastText.duration(it, strings))
+                }
+            }
+
             else -> {
                 null
             }
         }
+
+    /** "250 ml" or "2 softgels". */
+    private fun counted(
+        value: Double,
+        unit: String,
+        strings: Strings,
+        locale: Locale,
+    ): String = strings.get(R.string.number_with_unit, MacroNumbers.amount(value, locale), unit)
 
     /** Where foods were taken: "today, 9:00", "tomorrow", "3 days" or "now". */
     private fun place(
@@ -220,17 +283,30 @@ object ReceiptText {
         }
     }
 
-    /** "165 kcal", or "63 mg caffeine" for a drink with next to none. */
+    /** "165 kcal", or "63 mg caffeine" for a drink with next to none. "Ended your 14 h fast" goes before either. */
     private fun amount(
         receipt: MacroReceipt,
         strings: Strings,
         locale: Locale,
     ): String {
         val caffeine = receipt.caffeine
-        return if (caffeine == null) {
-            strings.get(R.string.receipt_kcal, MacroNumbers.whole(receipt.kcal, locale))
-        } else {
-            strings.get(R.string.receipt_caffeine, MacroNumbers.whole(caffeine, locale))
+        return fast(receipt, strings)
+            ?: if (caffeine == null) {
+                strings.get(R.string.receipt_kcal, MacroNumbers.whole(receipt.kcal, locale))
+            } else {
+                strings.get(R.string.receipt_caffeine, MacroNumbers.whole(caffeine, locale))
+            }
+    }
+
+    /** What the food did to a fast: "ended your 14 h fast". */
+    private fun fast(
+        receipt: MacroReceipt,
+        strings: Strings,
+    ): String? {
+        val change = receipt.fast ?: return null
+        return when (change.kind) {
+            MacroFastChanges.RUNNING -> strings.get(R.string.receipt_fast_runs)
+            else -> change.lasted?.let { strings.get(R.string.receipt_ended_fast, FastText.duration(it, strings)) }
         }
     }
 

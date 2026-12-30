@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +25,11 @@ data class MacroTodayState(
     val problem: BridgeProblem?,
     /** What's waiting, the Weight tile and the day's mark. */
     val more: MacroTodayMore? = null,
+    /**
+     * What fits' Log takes no tap: its dinner is on its way, or it's in and [more] is from before that. So it is when [more] couldn't be
+     * read since something else was written, but not while it's being read: the button would go off and on with each write.
+     */
+    val holdsFits: Boolean = false,
 )
 
 /**
@@ -34,7 +40,8 @@ data class MacroTodayState(
  * slow answer never replaces a newer one.
  *
  * What's waiting moves with the clock too: What fits tonight comes at five. So [MacroTodayState.more] is asked for with all of those, on
- * each whole minute, and at once as the page is shown again, whether another tab was over it or the app was away.
+ * each whole minute, when something has been put away, and at once as the page is shown again, whether another tab was over it or the app
+ * was away.
  */
 class MacroTodayViewModel(
     private val model: MacroAppModel,
@@ -56,7 +63,7 @@ class MacroTodayViewModel(
     init {
         viewModelScope.launch { shownAt().filterNotNull().distinctUntilChanged().collect { pull() } }
         viewModelScope.launch {
-            shownAt().distinctUntilChanged().collectLatest { status ->
+            combine(shownAt(), model.putAway, ::Pair).distinctUntilChanged().collectLatest { (status, _) ->
                 while (status != null) {
                     pullMore()
                     model.nextMinute()
@@ -105,7 +112,19 @@ class MacroTodayViewModel(
                 screen = (screen as? BridgeResult.Ok)?.value ?: before.screen,
                 problem = (screen as? BridgeResult.Failed)?.problem ?: (more as? BridgeResult.Failed)?.problem,
                 more = (more as? BridgeResult.Ok)?.value ?: before.more,
+                holdsFits = before.holdsFits,
             )
+        if (logging?.isActive != true) holdOrLetGoOfFits()
+    }
+
+    /** What fits takes a tap again once the page has been read since the last write, and none from when that failed until then. */
+    private fun holdOrLetGoOfFits() =
+        mutableState.update { it.copy(holdsFits = isBehind() && (it.holdsFits || more is BridgeResult.Failed)) }
+
+    private fun isBehind(): Boolean {
+        val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return true
+        val read = mutableState.value.more?.revision ?: return true
+        return read < written
     }
 
     /**
@@ -114,15 +133,21 @@ class MacroTodayViewModel(
      * and what it offers from then on is another, the same foods too: Undo brings back the row as it was.
      */
     fun log(row: MacroUpNextItem) {
-        val written = (model.state.value as? MacroAppState.Ready)?.status?.revision ?: return
-        val read = mutableState.value.more?.revision ?: return
-        if (logging?.isActive == true || lost.isTriedAgain || read < written) return
+        if (logging?.isActive == true || lost.isTriedAgain || isBehind()) return
+        mutableState.update { it.copy(holdsFits = true) }
         val tap = lost.again(MacroSentTap(MacroFitsRequest(newID(), row.id), row.foods, model.stretch))
         logging =
             viewModelScope.launch {
                 if (model.logFits(tap.request.action, row) is BridgeResult.Failed) lost.lost(tap)
                 pullMore()
+                holdOrLetGoOfFits()
             }
+    }
+
+    /** "Not now" on a nutrient past its limit: it's away for a few days, and what waits after it is up. */
+    fun putAway(row: MacroUpNextItem) {
+        val key = row.overLimit?.key ?: return
+        viewModelScope.launch { model.putAway(key) }
     }
 
     /** Marks the day, or takes the mark back when it's the one it has. */

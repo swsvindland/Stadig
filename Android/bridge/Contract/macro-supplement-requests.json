@@ -1,0 +1,236 @@
+{
+  "add" : {
+    "mark" : "."
+  },
+  "more" : {
+    "draft" : {
+      "brand" : "Own",
+      "doses" : [
+        {
+          "count" : 1,
+          "days" : {
+            "kind" : "everyDay",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-000000000029",
+          "time" : "morning"
+        },
+        {
+          "count" : 2,
+          "days" : {
+            "kind" : "weekdays",
+            "weekdays" : [
+              1,
+              4
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002A",
+          "time" : "midday"
+        },
+        {
+          "count" : 50,
+          "days" : {
+            "from" : "2026-12-14",
+            "kind" : "everyOtherDay",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002B",
+          "time" : "evening"
+        },
+        {
+          "count" : 1,
+          "days" : {
+            "kind" : "trainingDays",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002C",
+          "time" : "bedtime"
+        }
+      ],
+      "id" : "00000000-0000-0000-0000-000000000028",
+      "isNew" : false,
+      "lines" : [
+        {
+          "amount" : "15",
+          "id" : 0,
+          "name" : "Calories",
+          "unit" : "kcal"
+        },
+        {
+          "amount" : "50",
+          "id" : 1,
+          "name" : "Magnesium",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "1,000",
+          "id" : 2,
+          "name" : "Vitamin D3",
+          "unit" : "IU"
+        },
+        {
+          "amount" : "216",
+          "id" : 3,
+          "name" : "EPA",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "2",
+          "id" : 4,
+          "name" : "Sugar",
+          "unit" : "g"
+        },
+        {
+          "amount" : "3",
+          "id" : 5,
+          "name" : "Melatonin",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "11 mg",
+          "id" : 7,
+          "name" : "Zinc",
+          "unit" : "mg"
+        }
+      ],
+      "mark" : ".",
+      "name" : "Night mix",
+      "nextLine" : 8,
+      "paused" : true,
+      "serving" : "2.5",
+      "showsAll" : false,
+      "unit" : "wafer"
+    },
+    "edit" : {
+      "id" : "00000000-0000-0000-0000-00000000002A",
+      "kind" : "more"
+    },
+    "mark" : "."
+  },
+  "open" : {
+    "id" : "00000000-0000-0000-0000-000000000001",
+    "mark" : ","
+  },
+  "pause" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "id" : "00000000-0000-0000-0000-000000000002",
+    "paused" : true
+  },
+  "remove" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "id" : "00000000-0000-0000-0000-000000000003"
+  },
+  "save" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "draft" : {
+      "brand" : "Own",
+      "doses" : [
+        {
+          "count" : 1,
+          "days" : {
+            "kind" : "everyDay",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-000000000029",
+          "time" : "morning"
+        },
+        {
+          "count" : 2,
+          "days" : {
+            "kind" : "weekdays",
+            "weekdays" : [
+              1,
+              4
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002A",
+          "time" : "midday"
+        },
+        {
+          "count" : 50,
+          "days" : {
+            "from" : "2026-12-14",
+            "kind" : "everyOtherDay",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002B",
+          "time" : "evening"
+        },
+        {
+          "count" : 1,
+          "days" : {
+            "kind" : "trainingDays",
+            "weekdays" : [
+
+            ]
+          },
+          "id" : "00000000-0000-0000-0000-00000000002C",
+          "time" : "bedtime"
+        }
+      ],
+      "id" : "00000000-0000-0000-0000-000000000028",
+      "isNew" : false,
+      "lines" : [
+        {
+          "amount" : "15",
+          "id" : 0,
+          "name" : "Calories",
+          "unit" : "kcal"
+        },
+        {
+          "amount" : "50",
+          "id" : 1,
+          "name" : "Magnesium",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "1,000",
+          "id" : 2,
+          "name" : "Vitamin D3",
+          "unit" : "IU"
+        },
+        {
+          "amount" : "216",
+          "id" : 3,
+          "name" : "EPA",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "2",
+          "id" : 4,
+          "name" : "Sugar",
+          "unit" : "g"
+        },
+        {
+          "amount" : "3",
+          "id" : 5,
+          "name" : "Melatonin",
+          "unit" : "mg"
+        },
+        {
+          "amount" : "11 mg",
+          "id" : 7,
+          "name" : "Zinc",
+          "unit" : "mg"
+        }
+      ],
+      "mark" : ".",
+      "name" : "Night mix",
+      "nextLine" : 8,
+      "paused" : true,
+      "serving" : "2.5",
+      "showsAll" : false,
+      "unit" : "wafer"
+    }
+  }
+}

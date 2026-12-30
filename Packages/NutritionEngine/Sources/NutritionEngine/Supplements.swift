@@ -39,14 +39,38 @@ public enum DoseTime: String, Codable, Sendable, CaseIterable, Comparable, Ident
         }
     }
 
-    /// The time of day it's nearest to now: what "take it now" means for an extra dose.
+    /// Whether a bedtime, in minutes after midnight, is past the end of its day: before noon it's still that night.
+    static func isPastMidnight(bedtime minutes: Int) -> Bool { minutes < 12 * 60 }
+
+    /// The time of day it's nearest to now: what "take it now" means for an extra dose. A bedtime past midnight is both that night's and the
+    /// one the day began with, so ten to twelve is nearer to a bedtime of half past than to the evening.
     public static func nearest(minutes: Int, times: [DoseTime: Int] = [:]) -> DoseTime {
-        allCases.min { abs((times[$0] ?? $0.defaultMinutes) - minutes) < abs((times[$1] ?? $1.defaultMinutes) - minutes) } ?? .morning
+        func away(_ time: DoseTime) -> Int {
+            let at = times[time] ?? time.defaultMinutes
+            guard time == .bedtime, isPastMidnight(bedtime: at) else { return abs(at - minutes) }
+            return min(abs(at - minutes), abs(at + 24 * 60 - minutes))
+        }
+        return allCases.min { away($0) < away($1) } ?? .morning
     }
 
     /// The time of day it is at `now`, by the person's own times.
     public static func at(_ now: Date, settings: MacroSettings, calendar: Calendar) -> DoseTime {
         nearest(minutes: SupplementPlan.minutes(now, calendar: calendar), times: settings.doseTimes ?? [:])
+    }
+
+    /// When it's another time of day than it is at `now` (`at`), if that's before the day is over. Looked for a minute at a time, as the
+    /// clock goes: on the days the clocks change an hour of them isn't there, or is there twice.
+    public static func change(after now: Date, settings: MacroSettings, calendar: Calendar) -> Date? {
+        let times = settings.doseTimes ?? [:]
+        let present = at(now, settings: settings, calendar: calendar)
+        let midnight = Day(now, calendar: calendar).adding(days: 1).date(calendar: calendar)
+        var clock = WallClock(calendar.timeZone)
+        var minute = Date(timeIntervalSinceReferenceDate: ((now.timeIntervalSinceReferenceDate / 60).rounded(.down) + 1) * 60)
+        while minute < midnight {
+            if nearest(minutes: Int(whole: clock.hour(of: minute) * 60), times: times) != present { return minute }
+            minute += 60
+        }
+        return nil
     }
 
     private var order: Int { DoseTime.allCases.firstIndex(of: self) ?? 0 }
@@ -104,14 +128,22 @@ public struct Dose: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension Dose {
-    /// As it was written, within a million of the label's units: more is from a damaged backup (`Nutrients.held`).
+    /// As it was written, within a million of the label's units and no less than none: the rest is from a damaged backup.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         time = try c.decode(DoseTime.self, forKey: .time)
-        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        count = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .count)))
         days = try c.decode(DoseDays.self, forKey: .days)
     }
+}
+
+/// As many at some times of day, on the same days: "1 tablet, morning and evening".
+public struct SupplementSchedule: Hashable, Sendable {
+    public var count: Double
+    public var days: DoseDays
+    /// Morning first, and never none.
+    public var times: [DoseTime]
 }
 
 /// A supplement in the person's stack: its label, and when and how much they take of it.
@@ -141,18 +173,23 @@ public struct Supplement: Hashable, Codable, Sendable, Identifiable {
 
     public func nutrients(count: Double) -> Nutrients? { facts.nutrients?.scaled(count / facts.servingCount) }
 
-    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
-    public var scheduleLabel: String {
-        guard !paused else { return "Paused" }
-        var groups: [(count: Double, days: DoseDays, times: [DoseTime])] = []
+    /// Its doses as they're said: those of as many on the same days together, morning first.
+    public var schedule: [SupplementSchedule] {
+        var groups: [SupplementSchedule] = []
         for dose in doses.sorted(by: { $0.time < $1.time }) {
             if let i = groups.firstIndex(where: { $0.count == dose.count && $0.days == dose.days }) {
                 groups[i].times.append(dose.time)
             } else {
-                groups.append((dose.count, dose.days, [dose.time]))
+                groups.append(SupplementSchedule(count: dose.count, days: dose.days, times: [dose.time]))
             }
         }
-        return groups.map { group in
+        return groups
+    }
+
+    /// "2 softgels · morning", "1 tablet · morning and evening", "1 scoop · afternoon, training days".
+    public var scheduleLabel: String {
+        guard !paused else { return "Paused" }
+        return schedule.map { group in
             let times = group.times.map { $0.label.lowercased() }
             let when = times.count > 1 ? times.dropLast().joined(separator: ", ") + " and " + times.last! : times[0]
             return "\(facts.amountLabel(group.count)) · \(when)\(group.days == .everyDay ? "" : ", \(group.days.label.lowercased())")"
@@ -201,7 +238,8 @@ public struct SupplementLog: Hashable, Codable, Sendable, Identifiable {
 }
 
 extension SupplementLog {
-    /// As it was written, within a million of the label's units, as a dose is.
+    /// As it was written, within a million of the label's units and no less than none, as a dose is, and what it held with it: five scoops
+    /// fewer than none took their iron away from the day.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -210,12 +248,21 @@ extension SupplementLog {
         day = try c.decode(Day.self, forKey: .day)
         date = try c.decode(Date.self, forKey: .date)
         name = try c.decode(String.self, forKey: .name)
-        count = Nutrients.heldAmount(try c.decode(Double.self, forKey: .count))
+        count = max(0, Nutrients.heldAmount(try c.decode(Double.self, forKey: .count)))
         unit = try c.decode(String.self, forKey: .unit)
         taken = try c.decode(Bool.self, forKey: .taken)
-        amounts = try c.decode([String: Double].self, forKey: .amounts)
-        nutrients = try c.decodeIfPresent(Nutrients.self, forKey: .nutrients)
+        amounts = try c.decode([String: Double].self, forKey: .amounts).mapValues { max(0, $0) }
+        nutrients = try c.decodeIfPresent(Nutrients.self, forKey: .nutrients)?.orNone
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+}
+
+extension Nutrients {
+    /// Nothing of what there's less than nothing of.
+    fileprivate var orNone: Nutrients {
+        Nutrients(
+            kcal: max(0, kcal), protein: max(0, protein), carbs: max(0, carbs), fat: max(0, fat), fiber: fiber.map { max(0, $0) },
+            sugar: sugar.map { max(0, $0) }, saturatedFat: saturatedFat.map { max(0, $0) }, sodium: sodium.map { max(0, $0) })
     }
 }
 

@@ -67,15 +67,18 @@ extension MacroSettings {
     }
 
     /// With bedtime at `minutes` after midnight, and the other times of day as they are.
-    public func withBedtime(_ minutes: Int) -> MacroSettings {
+    public func withBedtime(_ minutes: Int) -> MacroSettings { with(.bedtime, at: minutes) }
+
+    /// With one time of day at `minutes` after midnight, and the others as they are.
+    public func with(_ time: DoseTime, at minutes: Int) -> MacroSettings {
         var settings = self
         var times = doseTimes ?? [:]
-        times[.bedtime] = minutes
+        times[time] = minutes
         settings.doseTimes = times
         return settings
     }
 
-    /// Whether nothing but what's tracked, its limits and its times sets these apart from `old`, stamps aside: what a switch or a
+    /// Whether nothing but what's tracked, its limits, its times and its reminders sets these apart from `old`, stamps aside: what a switch or a
     /// stepper of Tracking changes. Compared by making those the same in a copy, so a setting added later counts as something else until
     /// it's named here.
     public func differsOnlyInTracking(from old: MacroSettings) -> Bool {
@@ -85,9 +88,23 @@ extension MacroSettings {
         settings.caffeineCutBack = old.caffeineCutBack
         settings.waterTarget = old.waterTarget
         settings.doseTimes = old.doseTimes
+        settings.supplementReminders = old.supplementReminders
+        settings.fastAlerts = old.fastAlerts
         settings.tracksMealTiming = old.tracksMealTiming
         settings.tracksSupplements = old.tracksSupplements
         settings.fastingScreenSeen = old.fastingScreenSeen
+        settings.updatedAt = old.updatedAt
+        return settings == old
+    }
+
+    /// Whether nothing but what the pages show sets these apart from `old`, stamps aside: carbs and fat, and the Log tab's first and last
+    /// hours. No target, score or check-in goes by any of them, nor what's offered to log, so nothing has to be worked out again. Compared as
+    /// above, for the same reason.
+    public func differsOnlyInWhatsShown(from old: MacroSettings) -> Bool {
+        var settings = self
+        settings.showAllMacros = old.showAllMacros
+        settings.logFirstHour = old.logFirstHour
+        settings.logLastHour = old.logLastHour
         settings.updatedAt = old.updatedAt
         return settings == old
     }

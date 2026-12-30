@@ -8,51 +8,34 @@ import SystemStore
 
 extension AppModel {
     /// The plan being eaten from, or the next one when it's waiting for its prep day.
-    var mealPlan: MealPlan? {
-        mealPlans.last { $0.end >= today }
-    }
+    var mealPlan: MealPlan? { MealPlans.current(mealPlans, today: today) }
 
     /// The plan with meals on a day.
-    func mealPlan(covering day: Day) -> MealPlan? {
-        mealPlans.last { $0.covers(day) }
-    }
+    func mealPlan(covering day: Day) -> MealPlan? { MealPlans.covering(day, in: mealPlans) }
 
-    /// The targets most days of a meal plan from `start` share, for planning (`DailyTargets.mostShared`):
-    /// a week planned on Sunday starts Monday, on the numbers that day's check-in, made that Sunday,
-    /// sets, and one whose Monday and Tuesday are still a deload's, at maintenance, is sized to the cut
-    /// the other five run on. While the assessment runs (no calorie target yet), maintenance.
+    /// The targets a week from `start` is sized to (`MealPlans.targets`).
     func planTargets(from start: Day) -> PlanTargets {
         let analysis = analysis
-        let shared = DailyTargets.mostShared((0..<MealPlan.length).compactMap { targets(on: start.adding(days: $0)) })
-        let kcal = shared?.kcal ?? analysis?.maintenance.kcal ?? 2200
-        let macros = Targets.macros(kcal: kcal, referenceKg: analysis?.referenceKg ?? 75, phase: analysis?.phase?.kind)
-        return PlanTargets(
-            kcal: kcal, protein: shared?.protein ?? macros.protein, carbs: shared?.carbs ?? macros.carbs, fat: shared?.fat ?? macros.fat)
+        return MealPlans.targets(
+            from: start, maintenanceKcal: analysis?.maintenance.kcal, referenceKg: analysis?.referenceKg, phase: analysis?.phase?.kind
+        ) { targets(on: $0) }
     }
 
     /// The Monday after today, prepped on Sunday; or tomorrow, prepped today.
-    func planStart(tomorrow: Bool) -> Day {
-        if tomorrow { return today.adding(days: 1) }
-        return today.startOfWeek.adding(days: 7)
-    }
+    func planStart(tomorrow: Bool) -> Day { MealPlans.start(tomorrow: tomorrow, today: today) }
 
-    /// What the last plan asked for, to start the next one from.
-    var lastPlanPreferences: PlanPreferences { mealPlans.last?.preferences ?? PlanPreferences() }
+    /// What the next plan's setup starts from.
+    var nextPlanPreferences: PlanPreferences { MealPlans.setup(after: mealPlans) }
 
     /// A new week. It replaces a plan that hasn't started; one being eaten from ends where this begins.
     /// A week replaced from the same day keeps its id, so a screen showing it shows the new one.
     @discardableResult
     func makeMealPlan(preferences: PlanPreferences, start: Day) -> MealPlan {
-        let recent = Set(mealPlans.last?.recipes.map(\.id) ?? [])
         planVariation = 0
-        var plan = planner.plan(start: start, targets: planTargets(from: start), preferences: preferences, recent: recent)
-        if let replaced = mealPlans.first(where: { $0.start == start && $0.start > today }) {
-            plan.id = replaced.id
-            plan.createdAt = replaced.createdAt
-        }
-        for old in mealPlans where old.id != plan.id && (old.start >= start || (old.covers(start) && old.start > today)) {
-            store.delete(MealPlan.self, id: old.id)
-        }
+        let (plan, replaces) = MealPlans.make(
+            with: planner, preferences: preferences, start: start, targets: planTargets(from: start), plans: mealPlans, id: UUID(), today: today,
+            now: Date())
+        for id in replaces { store.delete(MealPlan.self, id: id) }
         save(plan)
         return plan
     }
@@ -136,47 +119,19 @@ extension AppModel {
 
     // MARK: Eating from the plan
 
-    /// Logged, as long as what was logged is still there (Undo or a delete un-logs it). Looked for
-    /// from the newest entry back, where a meal logged from the plan is: years of history aren't
-    /// walked for each meal on screen.
-    func isLogged(_ meal: PlannedMeal, in plan: MealPlan) -> Bool {
-        guard let ids = plan.logged[meal.id] else { return false }
-        return foodLog.all.reversed().contains { ids.contains($0.id) }
-    }
+    /// Logged, as long as what was logged is still there (Undo or a delete un-logs it).
+    func isLogged(_ meal: PlannedMeal, in plan: MealPlan) -> Bool { MealPlans.isLogged(meal, in: plan, entries: foodLog.all) }
 
-    /// The plan's meals logged and still in the log, by meal id: `isLogged` for a whole week at once,
-    /// looking only at the plan's own days, where a meal from it is logged.
-    func loggedMeals(in plan: MealPlan) -> Set<String> {
-        guard !plan.logged.isEmpty else { return [] }
-        let present = Set(plan.days.flatMap { allEntries(on: $0) }.map(\.id))
-        return Set(plan.logged.filter { !present.isDisjoint(with: $0.value) }.keys)
-    }
+    /// The plan's meals logged and still in the log, by meal id: `isLogged` for a whole week at once.
+    func loggedMeals(in plan: MealPlan) -> Set<String> { MealPlans.loggedMeals(in: plan, entries: plan.days.flatMap { allEntries(on: $0) }) }
 
     /// One tap: the container (and what goes with it) as one entry, at the time it's logged.
     func logPlanned(_ meal: PlannedMeal, in plan: MealPlan) {
         guard let recipe = plan.recipe(meal.recipeID) else { return }
-        // Today, when it's logged; a day being caught up, at the meal's usual time.
-        let date = meal.day == today ? logDate() : meal.day.at(minutes: Int((meal.slot.hour * 60).rounded()))
-        let entry = Self.entry(for: recipe, date: date)
+        let date = MealPlans.logTime(meal, today: today, now: logDate(), calendar: .current)
+        let entry = MealPlans.entry(for: recipe, date: date, calendar: .current, now: Date())
         guard log([entry], message: "Logged \(recipe.title)"), var plan = mealPlans.first(where: { $0.id == plan.id }) else { return }
         plan.logged[meal.id] = [entry.id]
         save(plan)
-    }
-
-    /// A planned dish as one entry: its numbers summed, its processing the group most of its
-    /// calories come from, fermented if anything in it is.
-    static func entry(for recipe: PlannedRecipe, date: Date) -> FoodEntry {
-        let n = recipe.nutrients
-        var micros: [String: Double] = [:]
-        for item in recipe.items { for (key, value) in item.micros { micros[key, default: 0] += value } }
-        var byGroup: [Processing: Double] = [:]
-        for item in recipe.items { if let p = item.processing { byGroup[p, default: 0] += item.nutrients.kcal } }
-        let processing = byGroup.max { $0.value < $1.value }?.key
-        let fermented = recipe.items.contains { $0.fermented == true }
-        let label = recipe.kind == .bowl ? "1 container" : "1 serving"
-        return FoodEntry(
-            date: date, name: recipe.title, amountLabel: label,
-            grams: recipe.items.map(\.grams).reduce(0, +), nutrients: n, micros: micros, processing: processing,
-            fermented: fermented, source: .plan)
     }
 }

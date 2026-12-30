@@ -11,6 +11,12 @@ interface HealthCore {
     /** Returns once the person's data has been read. With a store that won't open it doesn't, and nothing is asked of Health Connect. */
     suspend fun opened()
 
+    /**
+     * Returns once the app's start is over, which the first round waits for: nobody waits for that one, and it would have Health Connect and the
+     * one Swift thread at work while the first screen is made. With a store that won't open it doesn't return.
+     */
+    suspend fun started()
+
     /** How things stand after a look, or after what the person chose, and what to read (`healthJSON`). */
     suspend fun look(request: String): BridgeResult<String>
 

@@ -1,0 +1,36 @@
+{
+  "others" : [
+    {
+      "citations" : [
+        {
+          "authors" : "Berg",
+          "published" : "Sleep Rev, 2020",
+          "title" : "Caffeine and sleep",
+          "url" : "https:\/\/example.org\/sleep"
+        }
+      ],
+      "summary" : "How long it stays with you.",
+      "title" : "Caffeine"
+    }
+  ],
+  "topics" : [
+    {
+      "citations" : [
+        {
+          "authors" : "Hansen et al.",
+          "published" : "J Nutrition, 2018",
+          "title" : "Energy at rest",
+          "url" : "https:\/\/example.org\/rest"
+        },
+        {
+          "authors" : "A health body",
+          "published" : "example.org",
+          "title" : "Guidelines",
+          "url" : "https:\/\/example.org\/guidelines"
+        }
+      ],
+      "summary" : "Your maintenance, from what you eat and weigh.",
+      "title" : "Calorie targets"
+    }
+  ]
+}

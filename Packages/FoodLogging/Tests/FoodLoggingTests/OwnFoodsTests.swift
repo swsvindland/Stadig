@@ -114,6 +114,14 @@ struct OwnFoodsTests {
         // A can's eight digits, and the twelve they're short for.
         #expect(foods.food(barcode: "04252614", symbology: .upcE)?.name == "Cola")
         #expect(foods.food(barcode: "042100005264")?.name == "Cola")
+        // Kept under the twelve, the eight are its own only when that's how the can was read.
+        can.barcode = "042100005264"
+        let twelve = OwnFoods(foods: [try record(can, 2)])
+        #expect(twelve.food(barcode: "04252614", symbology: .upcE)?.name == "Cola" && twelve.food(barcode: "04252614", symbology: .ean8) == nil)
+        // One made at home has no code, and isn't what any code finds.
+        var homemade = granola
+        homemade.barcode = nil
+        #expect(OwnFoods(foods: [try record(homemade, 3)]).food(barcode: "012345678905") == nil)
         for code in ["012345678912", "", "granola"] { #expect(foods.food(barcode: code) == nil, "\(code)") }
         #expect(OwnFoods(corrections: [FoodCorrection(food: granola, updatedAt: noon)]).food(barcode: "012345678905") == nil, "the catalog finds it")
         // One kept under a code no catalog could have is found by just that.

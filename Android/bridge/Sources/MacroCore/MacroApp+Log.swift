@@ -1,4 +1,5 @@
 import BridgeSupport
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -29,8 +30,8 @@ extension MacroApp {
         let request: MacroLogRequest = try Self.decode(requestJSON)
         let day = try Self.day(request.day, moment)
         let (records, analysed) = try analysed(at: moment)
-        let chips = day == moment.today ? nowChips(visit: request.visit, records, moment) : nil
-        let usual = usualOffers.offer(records.catchUp(day, moment), records)
+        let chips = day == moment.today ? MacroNowChip.row(nowChips(visit: request.visit, records, moment), id: nowChips.id(of:), moment) : []
+        let usual = usualOffers.offer(day < moment.today ? records.catchUp(day, suggested: suggested(records), moment) : [], records)
         return BridgeJSON.string(
             MacroLogDay(
                 day: day, records: records, analysis: analysed.analysis, chips: chips, usual: usual, status: status(moment), moment: moment))
@@ -110,14 +111,14 @@ extension MacroApp {
 
     /// Logs food made by any of the engine's ways of making it, as new entries (`newEntries`), in one write with one Undo.
     func log(_ made: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        try log(ready: Self.newEntries(made, moment), as: what, moment)
+        try log(ready: try newEntries(made, moment), as: what, moment)
     }
 
     /// Logs the one food of a sheet, as the record the sheet has had an id for since it opened. Another tap, when the answer to the one
     /// before was lost, takes the place of what that one logged, and keeps when it was first logged.
     func log(_ made: FoodEntry, record: String, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard let id = UUID(uuidString: record) else { throw .invalidRequest("A record's id is a UUID, not '\(record)'") }
-        var entries = Self.newEntries([made], moment)
+        var entries = try newEntries([made], moment)
         entries[0].id = id
         entries[0].updatedAt = try later(than: FoodEntry.self, id: id, moment.now)
         entries[0].loggedAt = records.entries([id]).first?.firstLogged
@@ -127,17 +128,24 @@ extension MacroApp {
     /// Logs new entries as they are, which are kept from one try to the next when the first fails.
     func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !entries.isEmpty else { return nothing(moment) }
+        let fasting = try records(at: moment).runningFast(at: moment.now)
         let stored = try store(entries, moment)
         guard !stored.isEmpty else { return notSaved(entries.map(\.name), moment) }
+        var receipt = logged(stored, of: entries.count, as: what, moment)
+        receipt.fast = change(since: fasting, moment)
+        return receipt
+    }
+
+    private func logged(_ stored: [FoodEntry], of all: Int, as what: Logged, _ moment: Moment) -> MacroReceipt {
         let undo = actions.undoable(.added(stored.map(\.id)))
         let one = stored.count == 1 ? FoodLabel.short(stored[0].name) : nil
-        let unsaved = entries.count - stored.count
+        let unsaved = all - stored.count
         switch what {
-        case .again where entries.count > 1: return receipt(.loggedAgain, stored, unsaved: unsaved, undo: undo, moment)
+        case .again where all > 1: return receipt(.loggedAgain, stored, unsaved: unsaved, undo: undo, moment)
         case .foods, .again: return receipt(.logged, stored, unsaved: unsaved, name: one, undo: undo, moment)
         case .meal(let name, let of):
             return receipt(
-                .loggedMeal, stored, of: of.flatMap { $0 > entries.count ? $0 : nil }, unsaved: unsaved, name: name, undo: undo, moment)
+                .loggedMeal, stored, of: of.flatMap { $0 > all ? $0 : nil }, unsaved: unsaved, name: name, undo: undo, moment)
         case .meals(let count): return receipt(.loggedMeals, stored, unsaved: unsaved, meals: count, undo: undo, moment)
         }
     }
@@ -164,10 +172,13 @@ extension MacroApp {
 
     /// Every new entry is made ready here, whichever engine function or package made it, since most of those read the clock and
     /// the zone of the process: an id nothing else has, the day its time falls on in the call's zone, and the call's moment as
-    /// its stamp, which is also when it was first logged. Then the batch is closed up to now, as iOS does (`LogAgain.settled`).
-    static func newEntries(_ made: [FoodEntry], _ moment: Moment) -> [FoodEntry] {
+    /// its stamp, which is also when it was first logged. A food the person has corrected gets their numbers here and nowhere else, so
+    /// there's no way to log one without them: a tap that failed before the correction, whose foods were made ready then, is too late
+    /// (`FoodTap.outdate`). Then the batch is closed up to now, as iOS does (`LogAgain.settled`).
+    func newEntries(_ made: [FoodEntry], _ moment: Moment) throws(MacroCoreError) -> [FoodEntry] {
+        let corrections = try records(at: moment).own.corrections
         let entries = made.map { entry in
-            var entry = entry
+            var entry = FoodEntries.withCorrection(entry, from: corrections)
             entry.id = UUID()
             entry.day = Day(entry.date, calendar: moment.calendar)
             entry.updatedAt = moment.now
@@ -201,6 +212,10 @@ extension MacroApp {
             let back = SavedMealEdits.stamped(meal, at: max(moment.now, past))
             guard try save([back], moment)[back.id] == .written else { return notSaved(meal.foods.map(\.name), as: .notUndone, moment) }
             return receipt(.undone, meal.foods, name: meal.name, moment)
+        case .water(let id): return try takeBack(water: id, records, moment)
+        case .doses(let marks): return try takeBack(doses: marks, records, moment)
+        case .fastStarted(let id): return try takeBack(startOf: id, moment)
+        case .fastEnded(let id): return try takeBack(endOf: id, records, moment)
         }
     }
 
@@ -235,7 +250,7 @@ extension MacroApp {
             case .meal(let name): .meal(name)
             case .meals(let count): .meals(count)
             }
-        let entries = Self.newEntries(caughtUp.entries, moment)
+        let entries = try newEntries(caughtUp.entries, moment)
         let receipt = try log(ready: entries, as: what, moment)
         usualOffers.log(out, as: entries)
         return receipt
@@ -310,6 +325,20 @@ struct NowChips {
 
     private var lines: [Line] = []
 
+    /// How many times the lines have been let go of, which a chip's id then says.
+    private var times = 0
+
+    /// What a chip is known by, from the line's own id for it: another once the lines have been let go of, or a tap on a chip from before
+    /// would be one on the chip that has its place now.
+    func id(of chip: String) -> String { times == 0 ? chip : "\(chip)~\(times)" }
+
+    /// Lets go of what has been offered. With nothing offered since the last time there's no chip from before.
+    mutating func forget() {
+        guard !lines.isEmpty else { return }
+        lines = []
+        times += 1
+    }
+
     /// The line of a visit to a day, unless it's due to be taken.
     func held(visit: Int, day: Day) -> NowLine? {
         guard let last = lines.last, !last.line.isDue(newVisit: last.visit != visit || last.day != day) else { return nil }
@@ -325,8 +354,8 @@ struct NowChips {
     /// hasn't heard yet that it's over.
     func chip(_ id: String, visit: Int) -> Chip? {
         for line in lines.reversed() where line.visit == visit {
-            if let meal = line.line.meals.first(where: { $0.id == id }) { return .meal(meal) }
-            if let food = line.line.foods.first(where: { $0.id == id }) { return .food(food) }
+            if let meal = line.line.meals.first(where: { self.id(of: $0.id) == id }) { return .meal(meal) }
+            if let food = line.line.foods.first(where: { self.id(of: $0.id) == id }) { return .food(food) }
         }
         return nil
     }
@@ -375,6 +404,9 @@ struct UsualOffers {
         logged = logged.filter { times.contains($0.key) }
         return offered
     }
+
+    /// Lets go of what has been offered. The numbers go on, so nothing offered after it has the id of one from before.
+    mutating func forget() { offers = [] }
 
     /// The offers with these ids, earliest first; nil unless all of them are known.
     func offers(_ ids: [String]) -> [Offer]? {
@@ -435,9 +467,14 @@ extension MacroApp {
     func nowChips(visit: Int, _ records: MacroRecords, _ moment: Moment) -> NowLine {
         if let held = nowChips.held(visit: visit, day: moment.today) { return held }
         let ranking = ranking(records, moment)
-        let line = NowLine(
-            at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: records.foodLog.eaten,
+        var line = NowLine(
+            at: moment.now, logAgain: ranking.logAgain, suggestions: ranking.meals, eaten: suggested(records),
             logged: records.entries(on: moment.today), today: moment.today, calendar: moment.calendar)
+        // A chip says what a tap on it logs.
+        line.meals = line.meals.map { chip in
+            guard case .saved(let meal) = chip else { return chip }
+            return .saved(records.own.asLogged(meal))
+        }
         nowChips.take(NowChips.Line(visit: visit, day: moment.today, line: line))
         return line
     }
@@ -445,7 +482,7 @@ extension MacroApp {
     /// What's worth logging again about now: the last ranking, or a new one once that's from another time of day.
     func ranking(_ records: MacroRecords, _ moment: Moment) -> Ranking {
         if let made = analysed?.ranking, abs(moment.now.timeIntervalSince(made.at)) < Ranking.lasts { return made }
-        let ranking = Ranking(records, moment)
+        let ranking = Ranking(records, suggested: suggested(records), moment)
         analysed?.ranking = ranking
         return ranking
     }

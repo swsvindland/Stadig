@@ -1,11 +1,8 @@
-import MealPlanner
-import SystemStore
+import Foundation
+import SystemRecords
 
-// Stadig Macro's record of meal plans, which only this app has. Its records of foods are in FoodLogging (FoodRecords.swift), and the
-// rest, which the Watch app reads and writes too, in NutritionEngine (StoredRecords.swift). Kinds never change once shipped; bump a
-// schemaVersion (and teach `migrate`) when a record's shape changes.
-
-nonisolated extension MealPlan: @retroactive StoredRecord {
+// A meal plan as it's stored. The kind never changes: bump the schemaVersion, and teach `migrate`, when a plan's shape does.
+extension MealPlan: StoredRecord {
     public static var kind: String { "meal-plan" }
     public static var schemaVersion: Int { 2 }
 

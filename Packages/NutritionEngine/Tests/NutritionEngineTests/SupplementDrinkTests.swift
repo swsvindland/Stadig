@@ -72,6 +72,7 @@ struct SupplementDrinkTests {
         #expect(!rest.contains { $0.supplement.name == "Pre-workout" })
         #expect(multi.scheduleLabel == "1 tablet · morning and evening")
         #expect(preWorkout.scheduleLabel == "1 scoop · afternoon, training days")
+        #expect(multi.schedule == [SupplementSchedule(count: 1, days: .everyDay, times: [.morning, .evening])])
         #expect(SupplementPlan.isTrainingDay(today, profile: profile(), lift: nil))
         #expect(!SupplementPlan.isTrainingDay(today.adding(days: 2), profile: profile(), lift: nil))
         // Every other day, and chosen weekdays.
@@ -329,6 +330,17 @@ struct SupplementDrinkTests {
         let night = MacroState(profile: profile(), settings: late, today: today).bedtime(on: Day(year: 2026, month: 3, day: 7), calendar: calendar)
         let parts = calendar.dateComponents([.day, .hour, .minute], from: night)
         #expect(parts.day == 8 && parts.hour == 1 && parts.minute == 15, "\(parts)")
+    }
+
+    @Test("a bedtime before noon is the night's, midnight itself too, and one from noon on is the day's")
+    func bedtimeFromMidnightToNoon() {
+        let day = Day(year: 2026, month: 6, day: 1)
+        for (minutes, next) in [(0, true), (1, true), (30, true), (2 * 60, true), (12 * 60 - 1, true), (12 * 60, false), (24 * 60 - 1, false)] {
+            var settings = MacroSettings()
+            settings.doseTimes = [.bedtime: minutes]
+            let night = MacroState(profile: profile(), settings: settings, today: today).bedtime(on: day, calendar: losAngeles)
+            #expect(night == day.adding(days: next ? 1 : 0).at(minutes: minutes, calendar: losAngeles), "\(minutes)")
+        }
     }
 
     @Test("bedtime is the same moment on a phone set to the Buddhist calendar")

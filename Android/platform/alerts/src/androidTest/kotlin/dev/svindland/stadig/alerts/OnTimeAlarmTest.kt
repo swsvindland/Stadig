@@ -89,7 +89,7 @@ class OnTimeAlarmTest {
             assertEquals("The backup is set beside it", 1, waiting(BACKUP))
             waitUntil("It rings, on the main thread", AWAY + LATE) { rang.get() != 0L }
             val late = rang.get() - due
-            assertTrue("It came $late ms late", late in 0..LATE)
+            assertTrue("It came $late ms late", late in -EARLY..LATE)
             onMain(alarm::cancel)
             assertEquals("The backup goes when it's told", 0, waiting(BACKUP))
         }
@@ -215,5 +215,8 @@ class OnTimeAlarmTest {
         /** Android brings no app's alarm sooner than five seconds from now. */
         const val AWAY = 6_000L
         const val LATE = 2_000L
+
+        /** Android counts to it by the time since the phone started, and rounds each of the two clocks: on 12 it has come a millisecond early. */
+        const val EARLY = 5L
     }
 }

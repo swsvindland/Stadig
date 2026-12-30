@@ -2,7 +2,9 @@ package dev.svindland.stadig.macro
 
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaunchArgumentsTest {
@@ -25,6 +27,28 @@ class LaunchArgumentsTest {
         assertEquals(none.copy(sheet = "phase", miniCutLength = true), debug("-sheet", "phase", "-miniCutLength"))
     }
 
+    /** A reminder of a made-up person's supplements would come on this phone, days after somebody looked at a page. */
+    @Test
+    fun onlyThePersonsOwnLaunchTellsOutside() {
+        for (own in listOf(debug(), debug("-tab", "log"), debug("-locale", "nb-NO"), LaunchArguments.NONE)) {
+            assertTrue("$own", own.tellsOutside)
+        }
+        for (other in listOf(
+            "-inMemoryStore",
+            "-uiTesting",
+            "-seedSampleData",
+            "-skipOnboarding",
+            "-seedSupplements",
+            "-seedFast",
+        )) {
+            assertFalse(other, debug(other).tellsOutside)
+            assertTrue(other, debug(other, "-reminders").tellsOutside)
+            assertTrue(other, debug(other, "-remindersAt", "2").tellsOutside)
+        }
+        // Not a number of minutes, so nothing was asked for.
+        assertFalse(debug("-uiTesting", "-remindersAt", "soon").tellsOutside)
+    }
+
     @Test
     fun eachPartOfTheSeedReadsIntoItsOwnField() {
         val nothing =
@@ -38,6 +62,7 @@ class LaunchArgumentsTest {
                 emptyYesterday = false,
                 noMeals = false,
                 upcoming = false,
+                ownFoods = false,
                 checkIn = false,
                 managedCut = false,
                 cutDecision = false,
@@ -46,6 +71,12 @@ class LaunchArgumentsTest {
                 planCheck = false,
                 trip = false,
                 phase = null,
+                supplements = false,
+                overLimit = false,
+                mealTiming = false,
+                fast = false,
+                reminders = false,
+                remindersAt = null,
                 longHistoryYears = null,
             )
         val parts =
@@ -59,6 +90,7 @@ class LaunchArgumentsTest {
                 "-sampleEmptyYesterday" to nothing.copy(emptyYesterday = true),
                 "-sampleNoMeals" to nothing.copy(noMeals = true),
                 "-seedUpcoming" to nothing.copy(upcoming = true),
+                "-seedOwnFoods" to nothing.copy(ownFoods = true),
                 "-seedCheckIn" to nothing.copy(checkIn = true),
                 "-seedManagedCut" to nothing.copy(managedCut = true),
                 "-seedCutDecision" to nothing.copy(cutDecision = true),
@@ -67,6 +99,12 @@ class LaunchArgumentsTest {
                 "-seedPlanCheck" to nothing.copy(planCheck = true),
                 "-seedTrip" to nothing.copy(trip = true),
                 "-seedPhase leanBulk" to nothing.copy(phase = "leanBulk"),
+                "-seedSupplements" to nothing.copy(supplements = true),
+                "-seedOverLimit" to nothing.copy(overLimit = true),
+                "-seedMealTiming" to nothing.copy(mealTiming = true),
+                "-seedFast" to nothing.copy(fast = true),
+                "-reminders" to nothing.copy(reminders = true),
+                "-remindersAt 2" to nothing.copy(remindersAt = 2),
                 "-seedLongHistory" to nothing.copy(longHistoryYears = 5),
             )
         for ((flag, seed) in parts) {
@@ -83,6 +121,7 @@ class LaunchArgumentsTest {
                 emptyYesterday = true,
                 noMeals = true,
                 upcoming = true,
+                ownFoods = true,
                 checkIn = true,
                 managedCut = true,
                 cutDecision = true,
@@ -91,6 +130,12 @@ class LaunchArgumentsTest {
                 planCheck = true,
                 trip = true,
                 phase = "leanBulk",
+                supplements = true,
+                overLimit = true,
+                mealTiming = true,
+                fast = true,
+                reminders = true,
+                remindersAt = 2,
                 longHistoryYears = 5,
             )
         assertEquals(all, debug(*parts.keys.flatMap { it.split(" ") }.toTypedArray()).seed)
@@ -128,6 +173,7 @@ class LaunchArgumentsTest {
         assertEquals(true, another.inMemoryStore)
         assertNull(debug("-locale", "-uiTesting").locale)
         assertNull(debug("-seedPhase", "-seedSampleData").seed?.phase)
+        assertNull(debug("-remindersAt", "-seedSampleData").seed?.remindersAt)
         assertNull(debug("-tab", "-daysAgo", "1").tab)
         assertNull(debug("-daysAgo", "-tab", "log").daysAgo)
         assertNull("Not a number of days", debug("-daysAgo", "yesterday").daysAgo)
@@ -152,6 +198,7 @@ class LaunchArgumentsTest {
                     "-seedGoalsChanged",
                     "-seedPlanCheck",
                 ) +
+                listOf("-reminders", "-remindersAt", "2") +
                 listOf("-tab", "log", "-daysAgo", "1", "-sheet", "phase", "-miniCutLength")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }

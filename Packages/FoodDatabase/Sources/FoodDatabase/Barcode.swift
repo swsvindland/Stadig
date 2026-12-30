@@ -26,6 +26,11 @@ public enum Barcode {
         return keys.map { String(repeating: "0", count: 14 - $0.count) + $0 }
     }
 
+    /// The digits of a code as somebody typed it, in whichever script: without the spaces and dashes a package prints among them.
+    public static func digits(in text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.compactMap(\.asciiDigit)))
+    }
+
     /// Whether a code is a barcode some catalog could store: the right length and a check digit that fits.
     public static func isValid(_ code: String) -> Bool { !keys(for: code).isEmpty }
 

@@ -149,43 +149,60 @@ struct CutBackDraftTests {
         var later = settings
         later.doseTimes = [.morning: 7 * 60, .bedtime: 30]
         #expect(settings.withBedtime(30) == later)
+        later.doseTimes = [.morning: 7 * 60, .bedtime: 22 * 60, .midday: 750]
+        #expect(settings.with(.midday, at: 750) == later)
     }
 
-    @Test func onlyTrackingChanged() {
+    /// What a change leaves to work out again: something of the day's for what's tracked, nothing for what the pages show, and
+    /// everything for the rest.
+    @Test func whatAChangeOfSettingsIsIn() {
         let old = MacroSettings(updatedAt: Date(timeIntervalSince1970: 0))
-        func differs(_ change: (inout MacroSettings) -> Void) -> Bool {
+        /// Whether the change is one of tracking alone, and whether it's one of what's shown alone, asked both ways round.
+        func isIn(_ change: (inout MacroSettings) -> Void) -> [Bool] {
             var settings = old
             change(&settings)
             settings.updatedAt = Date(timeIntervalSince1970: 60)
-            return settings.differsOnlyInTracking(from: old) && old.differsOnlyInTracking(from: settings)
+            let tracking = settings.differsOnlyInTracking(from: old)
+            let shown = settings.differsOnlyInWhatsShown(from: old)
+            #expect(old.differsOnlyInTracking(from: settings) == tracking && old.differsOnlyInWhatsShown(from: settings) == shown)
+            return [tracking, shown]
         }
+        #expect(isIn { _ in } == [true, true], "nothing but the stamp")
         let tracking: [String: (inout MacroSettings) -> Void] = [
             "tracksDrinks": { $0.tracksDrinks = true }, "caffeineLimit": { $0.caffeineLimit = 300 },
             "caffeineCutBack": { $0.caffeineCutBack = CaffeineCutBack(start: today, from: 400, goal: 200) },
             "waterTarget": { $0.waterTarget = 2_500 },
             "doseTimes": { $0.doseTimes = [.bedtime: 60] }, "tracksMealTiming": { $0.tracksMealTiming = true },
+            "supplementReminders": { $0.supplementReminders = true }, "fastAlerts": { $0.fastAlerts = false },
             "tracksSupplements": { $0.tracksSupplements = false }, "fastingScreenSeen": { $0.fastingScreenSeen = Date(timeIntervalSince1970: 5) },
-            "nothing but the stamp": { _ in },
         ]
-        for (name, change) in tracking { #expect(differs(change), "\(name)") }
+        for (name, change) in tracking { #expect(isIn(change) == [true, false], "\(name)") }
+        let shown: [String: (inout MacroSettings) -> Void] = [
+            "showAllMacros": { $0.showAllMacros.toggle() }, "logFirstHour": { $0.logFirstHour = 5 }, "logLastHour": { $0.logLastHour = 22 },
+        ]
+        for (name, change) in shown { #expect(isIn(change) == [false, true], "\(name)") }
         let others: [String: (inout MacroSettings) -> Void] = [
             "id": { $0.id = UUID() }, "onboardedAt": { $0.onboardedAt = Date(timeIntervalSince1970: 5) },
             "assessmentStart": { $0.assessmentStart = today },
             "dietHistory": { $0.dietHistory = .longCut }, "phaseOverride": { $0.phaseOverride = .cut },
-            "showAllMacros": { $0.showAllMacros.toggle() },
             "allowCloudAI": { $0.allowCloudAI.toggle() }, "saveToHealth": { $0.saveToHealth.toggle() },
-            "supplementReminders": { $0.supplementReminders = true }, "fastAlerts": { $0.fastAlerts = false },
             "checkInPutAway": { $0.checkInPutAway = today },
-            "logFirstHour": { $0.logFirstHour = 5 }, "logLastHour": { $0.logLastHour = 22 }, "finishWaistCm": { $0.finishWaistCm = 80 },
+            "finishWaistCm": { $0.finishWaistCm = 80 },
         ]
         for (name, change) in others {
-            #expect(!differs(change), "\(name)")
-            #expect(
-                !differs {
-                    change(&$0)
-                    $0.tracksDrinks = true
-                }, "\(name), with one that is")
+            #expect(isIn(change) == [false, false], "\(name)")
+            let withOne = isIn {
+                change(&$0)
+                $0.tracksDrinks = true
+            }
+            let withAnother = isIn {
+                change(&$0)
+                $0.showAllMacros.toggle()
+            }
+            #expect(withOne == [false, false] && withAnother == [false, false], "\(name), with one that is")
         }
-        #expect(tracking.count + others.count == Mirror(reflecting: old).children.count, "every setting is in one of the two lists, and the stamp")
+        #expect(
+            Set(tracking.keys).union(shown.keys).union(others.keys).union(["updatedAt"]) == Set(Mirror(reflecting: old).children.compactMap(\.label)),
+            "every setting is in one of the three lists")
     }
 }

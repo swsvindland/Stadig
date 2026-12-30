@@ -6,8 +6,6 @@ import NutritionEngine
 /// What the composer and the logger find food with: the catalog, the foods the person eats, and what was found for the words typed so
 /// far. It's given all it needs and reads nothing of `MacroApp`, so that the whole of it can move to a thread of its own, should a search
 /// ever hold up the log.
-///
-/// Favourites, the person's own foods and their corrections come from records that nothing on Android writes yet: they go in empty.
 struct FoodSearch {
     let catalog: FoodCatalog
 
@@ -29,7 +27,10 @@ struct FoodSearch {
     /// The foods read from the catalog for `personal`, by id.
     private var read: [String: Food] = [:]
 
-    /// Whether the log has changed since `personal` was made of it.
+    /// The person's own numbers for the catalog's foods, which every food found here has.
+    private var corrections: [String: Food] = [:]
+
+    /// Whether the log, or the person's own foods, have changed since `personal` was made of them.
     private var isDue = true
 
     /// Tests: called with the words just before the catalog is searched for them.
@@ -40,21 +41,33 @@ struct FoodSearch {
         hasCatalog = !catalog.sources.isEmpty
     }
 
-    /// Food was logged, changed, deleted or eaten: the person's foods are made again when they're next needed.
+    /// One over another `catalog`. Nothing found in the one before goes with it: the person's foods are made again when they're next needed,
+    /// with those that only the new one has a name for.
+    func over(_ catalog: FoodCatalog) -> FoodSearch {
+        var search = FoodSearch(catalog: catalog)
+        search.beforeSearch = beforeSearch
+        return search
+    }
+
+    /// Food was logged, changed, deleted or eaten, or one of the person's own foods, stars or corrections has changed: the person's foods
+    /// are made again when they're next needed.
     mutating func logChanged() { isDue = true }
 
-    /// Ranks the person's foods, `eaten` in date order, if the log has changed since. The answers go with the old ones: each has the
-    /// person's own foods first.
-    mutating func follow(_ eaten: [FoodEntry], now: Date) {
+    /// Ranks the person's foods, from what's `eaten` in date order and their `own`, if either has changed since. The answers go with the
+    /// old ones: each has the person's own foods first, at the person's numbers.
+    mutating func follow(_ eaten: [FoodEntry], own: OwnFoods, now: Date) {
         guard isDue else { return }
         isDue = false
         answers = Answers()
         lists = Answers()
         let ranked = PersonalFoods.ranked(
-            eaten, favorites: [], own: [], corrections: [:], known: read, now: now, food: { [catalog] in catalog.food(id: $0) })
+            eaten, favorites: own.favorites, own: own.foods, corrections: own.corrections, known: read, now: now,
+            food: { [catalog] in catalog.food(id: $0) })
         guard let ranked else { return }
         personal = ranked.foods
-        read = ranked.read
+        corrections = own.corrections
+        // The catalog's alone: one of the person's own is `own`'s to say, and would be found here after it's gone.
+        read = ranked.read.filter { CustomFoodRecord.recordID(fromFoodID: $0.key) == nil }
     }
 
     /// What was found for each of the words in `text` that are enough to search for (`ComposerReading.searchable`). With `searching` the
@@ -65,7 +78,7 @@ struct FoodSearch {
             found[query] = answers.found(for: query)
             guard found[query] == nil, searching else { continue }
             beforeSearch?(query)
-            let answer = ComposerReading.search(query, in: catalog, personal: personal)
+            let answer = FoodEntries.corrected(ComposerReading.search(query, in: catalog, personal: personal), by: corrections)
             found[query] = answer
             answers.keep(answer, for: query)
         }
@@ -79,7 +92,7 @@ struct FoodSearch {
         if let found = lists.found(for: query) { return found }
         guard searching else { return nil }
         beforeSearch?(query)
-        let found = catalog.search(query, personal: personal, limit: LoggerList.mostFoods)
+        let found = FoodEntries.corrected(catalog.search(query, personal: personal, limit: LoggerList.mostFoods), by: corrections)
         lists.keep(found, for: query)
         return found
     }
@@ -87,14 +100,28 @@ struct FoodSearch {
     /// The person's own foods for `query`, to list until the catalog has answered: it has them first too, in this order.
     func own(for query: String) -> [FoodMatch] { ownOnly.search(query, personal: personal, limit: LoggerList.mostFoods) }
 
-    /// A food of the catalog's by its id; nil for one it hasn't got.
-    func food(_ id: String) -> Food? { read[id] ?? catalog.food(id: id) }
+    /// A food by its id, which is all that asks the catalog for one: the person's own or their correction of it, as `own` has it now, else
+    /// the catalog's. Nil for one that neither has.
+    func food(_ id: String, own: OwnFoods) -> Food? { own.food(id) ?? catalogFood(id) }
+
+    /// The catalog's own, whatever the person has made of it.
+    func catalogFood(_ id: String) -> Food? { read[id] ?? catalog.food(id: id) }
 
     /// Lets go of what can be found again: the answers, and what the catalog keeps between searches.
     mutating func releaseMemory() {
         answers = Answers()
         lists = Answers()
         catalog.releaseMemory()
+    }
+
+    /// Lets go of everything that was made of the person's records, for others to take their place.
+    mutating func forget() {
+        answers = Answers()
+        lists = Answers()
+        personal = []
+        read = [:]
+        corrections = [:]
+        isDue = true
     }
 }
 

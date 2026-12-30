@@ -22,6 +22,18 @@ struct SupplementParsingTests {
         #expect(SupplementServing.label(2, "tbsp") == "2 tbsp")
     }
 
+    /// The amount is said in the locale it's asked for, whatever the phone's.
+    @Test(arguments: [
+        ("en_US", "1.5 capsules", "1,250 mg"), ("de_DE", "1,5 capsules", "1.250 mg"), ("ar_EG", "١٫٥ capsules", "١٬٢٥٠ mg"),
+        ("en_US_POSIX", "1.5 capsules", "1250 mg"),
+    ])
+    func anAmountInALocale(id: String, some: String, many: String) {
+        let locale = Locale(identifier: id)
+        let facts = SupplementFacts(id: "custom:test", name: "Test", servingCount: 1, unit: "capsule", ingredients: [], source: .custom)
+        #expect(facts.amountLabel(1.5, locale: locale) == some && SupplementServing.label(1.5, "capsule", locale: locale) == some)
+        #expect(SupplementServing.label(1_250, "mg", locale: locale) == many)
+    }
+
     @Test func aMacroLineWithNoUnitIsGrams() throws {
         let protein = try #require(SupplementIngredients.read(name: "Protein", amount: 25, unit: ""))
         #expect(protein.key == "protein" && protein.value == 25)

@@ -88,6 +88,48 @@ struct LiveLabelTests {
         #expect(reading.estimatedCalories && reading.nutrients.kcal == 9 * 8 + 4 * 37 + 4 * 3)
     }
 
+    /// A spray's 0.25 g was a serving of 0.3 g, which made everything per 100 g a sixth too low, and 0.04 g was none.
+    @Test func aSpraysSmallNumbersAreKeptAsPrinted() throws {
+        let spray = [
+            "Nutrition Facts", "Serving size 1 spray (0.25 g)", "Calories 2", "Total Fat 0.25g", "Saturated Fat 0,04 g",
+            "Total Carbohydrate 0g", "Protein 0g",
+        ]
+        let misread = ["Nutrition Facts", "Serving size 1 spray (0.2 g)", "Calories 2", "Total Fat 0.2g", "Saturated Fat 4 g"]
+        var live = LiveLabel()
+        for lines in [misread, spray, spray] { live.add(frame(lines)) }
+        #expect(live.value("fat") == .locked(0.25) && live.value("saturatedFat") == .locked(0.04))
+        let reading = try #require(live.reading)
+        #expect(reading.servingGrams == 0.25)
+        let food = reading.food(name: "Oil spray", brand: nil, barcode: nil)
+        #expect(food.nutrients.kcal == 800 && food.nutrients.fat == 100 && food.nutrients.saturatedFat == 16)
+    }
+
+    /// Those over ten were whole ones, and a model's check agrees with a frame only when it's the same number.
+    @Test func soAreTheLargerOnesAndAModelsCheck() {
+        let lines = ["Nutrition Facts", "Serving size 1 pouch (62.55 ml)", "Calories 112.5", "Protein 12.5g", "Sodium 142.5mg"]
+        var live = LiveLabel()
+        live.add(frame(lines))
+        live.check(values: ["protein": 12.5, "sodium": 143, "fat": 0.04])
+        #expect(live.serving.milliliters == 62.55 && live.value("kcal") == .reading(112.5))
+        #expect(live.value("protein") == .locked(12.5) && live.value("fat") == .locked(0.04))
+        live.add(frame(lines))
+        #expect(live.value("kcal") == .locked(112.5) && live.value("protein") == .locked(12.5))
+        #expect(!live.value("sodium").isLocked, "two frames against a check that says otherwise")
+        live.check(values: [:], servingGrams: 0.04)
+        #expect(live.serving.grams == 0.04)
+    }
+
+    /// Two frames of a footer were enough to save it as the food's own.
+    @Test(arguments: ["Less than", "Less then", "Less thar", "Max.", "17% Less than", "160 Less than"])
+    func aFootersLimitIsNeverSettledOn(words: String) {
+        var live = LiveLabel()
+        let rows = ["Nutrition Facts", "Calories 230", "Protein 3g", "Sodium \(words) 2,400mg"]
+        var boxes = rows.enumerated().map { LabelTextBox(text: $1, x: 0.05, y: 0.1 + Double($0) * 0.06, width: 0.6, height: 0.05) }
+        boxes.append(LabelTextBox(text: "2,400mg", x: 0.7, y: 0.28, width: 0.2, height: 0.05))
+        for _ in 0..<3 { live.add(NutritionLabel.frame(boxes: boxes)) }
+        #expect(live.value("kcal") == .locked(230) && live.value("sodium") == .missing)
+    }
+
     @Test func aSupplementPanelIsReadLineByLineAcrossFrames() throws {
         let head = [
             "Supplement Facts", "Serving Size 2 Softgels", "Amount Per Serving % DV", "Calories 20", "Total Fat 2 g 3%",
@@ -121,6 +163,19 @@ struct LiveLabelTests {
         #expect(facts.servingLabel == "2 softgels")
         #expect(facts.amounts["vitaminD"] == 25 && abs(facts.amounts["omega3"]! - 1.1) < 0.001)
         #expect(facts.nutrients?.kcal == 20)
+    }
+
+    /// "0.04 mg" was saved as 0, and "0,125 mg" as 0.1.
+    @Test(arguments: [("0.04 mg", 0.04), ("0,125 mg", 0.125), ("1,25 mg", 1.25), ("0.0025 mg", 0.0025), ("13.5 mg", 13.5), ("1,160 mg", 1160)])
+    func aSupplementsAmountIsKeptAsPrinted(printed: String, amount: Double) throws {
+        var live = LiveSupplementLabel()
+        let read = { (text: String) in SupplementLabel.parse(lines: ["Supplement Facts", "Copper \(text)"]) }
+        live.add(read(printed))
+        #expect(live.lockedCount == 0)
+        live.add(read(printed))
+        live.add(read("9 mg"))
+        #expect(live.lockedCount == 1, "a misread frame is outvoted")
+        #expect(try #require(live.facts).ingredients.map(\.amount) == [amount])
     }
 
     @Test func aModelCheckSettlesTiesAndFillsGapsButCantOverturnTheFrames() {

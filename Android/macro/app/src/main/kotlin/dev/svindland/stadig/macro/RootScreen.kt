@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +29,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.MessageButton
@@ -41,19 +39,24 @@ import dev.svindland.stadig.design.RootProblem
 import dev.svindland.stadig.design.TextLayoutDirection
 import dev.svindland.stadig.design.UndoMessage
 import dev.svindland.stadig.design.ignoringSecondTap
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.macro.log.logFormat
 import dev.svindland.stadig.macro.onboarding.OnboardingFlow
+import dev.svindland.stadig.macro.plan.TargetsSheet
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroNews
 import dev.svindland.stadig.macro.shared.MacroOnboardingViewModel
 import dev.svindland.stadig.macro.shared.MacroProblem
+import dev.svindland.stadig.macro.shared.MacroTargetsViewModel
+import dev.svindland.stadig.macro.shared.MacroWaysIn
 import dev.svindland.stadig.macro.shared.ReceiptMoments
 import dev.svindland.stadig.macro.shared.ReceiptText
 import dev.svindland.stadig.swift.BridgeProblem
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -63,7 +66,7 @@ internal val MAX_CONTENT_WIDTH = 560.dp
 /**
  * The app's root: what the model's status says to show. Reading it is the plain Ink page; a store that won't open is
  * said in words with Try again (never setup laid over it); a person who hasn't set up gets setup, and one who has gets the
- * main screen, which goes by [clock] for how long the app has been away. Test tags are exposed as resource ids here, for UI
+ * main screen, which goes by [clock] for how long the app has been away and follows [waysIn]. Test tags are exposed as resource ids here, for UI
  * automation.
  */
 @Composable
@@ -72,10 +75,11 @@ fun RootScreen(
     arguments: LaunchArguments,
     lastTab: LastTab = LastTab.NONE,
     clock: () -> Long = System::currentTimeMillis,
+    waysIn: MacroWaysIn? = null,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     TextLayoutDirection {
-        RootContent(model, arguments, state, lastTab, clock)
+        RootContent(model, arguments, state, lastTab, clock, waysIn)
     }
 }
 
@@ -90,6 +94,7 @@ private fun RootContent(
     state: MacroAppState,
     lastTab: LastTab,
     clock: () -> Long,
+    waysIn: MacroWaysIn?,
 ) {
     val problem by model.problem.collectAsStateWithLifecycle()
     val news by model.news.collectAsStateWithLifecycle()
@@ -105,7 +110,7 @@ private fun RootContent(
             .semantics { testTagsAsResourceId = true },
     ) {
         CompositionLocalProvider(LocalRoomForTheField provides room) {
-            Page(model, arguments, state, lastTab, clock, onPlanShows = { planShows = it })
+            Page(model, arguments, state, lastTab, clock, waysIn, onPlanShows = { planShows = it })
         }
     }
 }
@@ -118,6 +123,7 @@ private fun Page(
     state: MacroAppState,
     lastTab: LastTab,
     clock: () -> Long,
+    waysIn: MacroWaysIn?,
     onPlanShows: (Boolean) -> Unit,
 ) {
     when (state) {
@@ -135,16 +141,39 @@ private fun Page(
             // as setup gives way, and never as the app opens.
             Box(Modifier.fillMaxSize().ignoringSecondTap(onboarded, fromTheFirst = false)) {
                 if (onboarded) {
-                    MainScreen(model, arguments, clock, lastTab, onPlanShows)
+                    MainScreen(model, arguments, clock, lastTab, onPlanShows, waysIn = waysIn)
                 } else {
                     // Setup ends on Today, wherever the app was left before.
                     LaunchedEffect(lastTab) { lastTab.forget() }
-                    // Held by the activity's ViewModel store: a recreate keeps the step and the answers.
-                    OnboardingFlow(viewModel { onboarding(model, arguments) })
+                    // Nothing is left to follow once it's done.
+                    LaunchedEffect(waysIn) { waysIn?.each {} }
+                    Setup(model, arguments)
                 }
             }
         }
     }
+}
+
+/** Setup, with the person's own targets over its last step. */
+@Composable
+private fun Setup(
+    model: MacroAppModel,
+    arguments: LaunchArguments,
+) {
+    // Both are held by the activity's ViewModel store: a recreate keeps the step and the answers, and the numbers.
+    val setup = model.sinceTheErase { onboarding(model, arguments) }
+    val targets = model.sinceTheErase { MacroTargetsViewModel(model, createSavedStateHandle()) }
+    if (arguments.sheet == "targets") {
+        var done by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (done) return@LaunchedEffect
+            val last = setup.state.mapNotNull { it.screen }.first { it.step == "start" }
+            done = true
+            targets.open(last.answers, setup::finishWith)
+        }
+    }
+    OnboardingFlow(setup, onSetTargets = { targets.open(it, setup::finishWith) })
+    TargetsSheet(targets)
 }
 
 /** What failed while the app was open, or was refused. There's no Try again on what Swift has said it wouldn't change. */
@@ -176,7 +205,7 @@ private fun said(
             news.receipt,
             format.strings,
             format.numbers,
-            ReceiptMoments(format::relative, format::time),
+            ReceiptMoments(format::relative, format::time, format::onItsDay),
         )
     if (words == null) {
         LaunchedEffect(news) { model.shown(news) }
@@ -186,9 +215,11 @@ private fun said(
         about = news,
         words = words,
         undo = stringResource(R.string.root_undo).takeIf { news.receipt.undo != null },
+        undoFromARow = ReceiptText.undoDeleting(news.receipt, format.strings),
         dismiss = stringResource(R.string.root_dismiss),
         onUndo = { model.undo(news) },
         onGone = { model.shown(news) },
+        row = news.row,
     )
 }
 
@@ -224,7 +255,7 @@ private fun Problem(
             Modifier
                 .safeDrawingPadding()
                 .widthIn(max = MAX_CONTENT_WIDTH)
-                .verticalScroll(rememberScrollState())
+                .pageScroll()
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

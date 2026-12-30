@@ -45,7 +45,7 @@ enum HandLog {
         try MacroAppTests.finish(app, MacroAppTests.answers, at(9, daysAgo: 30))
         try app.database.save(entries)
         try app.database.save(meals)
-        app.records = nil
+        app.forgetRecords()
         return app
     }
 
@@ -1069,7 +1069,9 @@ extension MacroCoreSuites {
             // The status is the one now, or a retry after another tap would take the app back a write.
             _ = try HandLog.settle(app)
             var second = try HandLog.again(app, "food", [soup.id.uuidString], action: action.lowercased(), at: HandLog.now + 5_000)
-            #expect(second.status == MacroAppStatus(onboarded: true, revision: app.revision, analysis: app.analyses, today: HandLog.today))
+            #expect(
+                second.status
+                    == MacroAppStatus(onboarded: true, revision: app.revision, analysis: app.analyses, today: HandLog.today, supplements: false))
             #expect(second.status != first.status)
             // It says that it's the answer given before: a line that said it then doesn't say it again.
             #expect(second.repeated && !first.repeated)
@@ -1347,7 +1349,9 @@ extension MacroCoreSuites {
             let app = try MacroApp(path: "", catalogPath: "", inMemory: true)
             try SteadyEater.seed(app.database, today: MacroAppTests.monday.adding(days: 1))
             let tuesday = HandLog.now + MacroAppTests.day
-            #expect(try HandLog.settle(app, at: tuesday) == MacroAppStatus(onboarded: true, revision: 1, analysis: 1, today: "2026-12-15"))
+            #expect(
+                try HandLog.settle(app, at: tuesday)
+                    == MacroAppStatus(onboarded: true, revision: 1, analysis: 1, today: "2026-12-15", supplements: false))
             #expect(try app.database.get(CheckIn.self, id: SteadyEater.thisWeek.id) == SteadyEater.thisWeek)
         }
 

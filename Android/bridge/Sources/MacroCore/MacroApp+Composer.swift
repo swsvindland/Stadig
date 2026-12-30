@@ -21,13 +21,13 @@ extension MacroApp {
         let (records, analysed) = try analysed(at: moment)
 
         let text = request.submitted.map { ComposerSubmission.left(in: request.text, submitted: $0, keeping: request.keeping ?? "") } ?? request.text
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
         let reading = reading(TypedText(text), searching: request.search, moment)
 
         var offered: ComposerTiles?
         if day == moment.today, text.allSatisfy(\.isWhitespace) {
             offered = ComposerTiles(
-                today: records.entries(on: day), entries: records.foodLog.eaten, logAgain: ranking(records, moment).logAgain, now: moment.now,
+                today: records.entries(on: day), entries: suggested(records), logAgain: ranking(records, moment).logAgain, now: moment.now,
                 calendar: moment.calendar)
         }
         return BridgeJSON.string(
@@ -66,12 +66,13 @@ extension MacroApp {
     }
 
     /// Logs what a tap is for, as `making` works it out, and keeps that while it can be tried again. Nil when `making` finds that what was
-    /// tapped isn't known any more.
+    /// tapped isn't known any more, and for one that failed before a food's numbers changed (`FoodTap.outdate`).
     func log(
         _ action: String, asked: FoodTap.Asked, _ moment: Moment, making: () throws(MacroCoreError) -> FoodTap?
     ) throws(MacroCoreError) -> (tap: FoodTap, receipt: MacroReceipt)? {
         var made = failedTaps[action]
         if let made, made.asked != asked { throw Self.anothers(action, sentTo: made.asked.call, now: asked.call) }
+        if made?.isOutdated == true { return nil }
         if made == nil { made = try making() }
         guard let tap = made else { return nil }
         let receipt: MacroReceipt
@@ -88,7 +89,11 @@ extension MacroApp {
 
     /// Lets go of what search holds only to be quick, as the app leaves the screen or the phone runs short: the next key has it found
     /// again.
-    public func releaseMemory() { search.releaseMemory() }
+    public func releaseMemory() {
+        search.releaseMemory()
+        supplementCatalog?.releaseMemory()
+        suggestedLog = nil
+    }
 
     // MARK: - What's read, and what a tap logs
 
@@ -111,11 +116,10 @@ extension MacroApp {
     private func tap(_ request: MacroComposerLog, on day: Day, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> FoodTap? {
         let start = LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
         if let tile = request.tile {
-            return tileOffers[tile].map {
-                FoodTap(asked: .composer(request), foods: Self.newEntries([LogAgain.copy($0, to: start, calendar: moment.calendar)], moment))
-            }
+            guard let food = tileOffers[tile] else { return nil }
+            return FoodTap(asked: .composer(request), foods: try newEntries([LogAgain.copy(food, to: start, calendar: moment.calendar)], moment))
         }
-        search.follow(records.foodLog.eaten, now: moment.now)
+        search.follow(records.foodLog.eaten, own: records.own, now: moment.now)
         let typed: TypedFoods
         if let pick = request.pick {
             guard let offer = matchOffers[pick] else { return nil }
@@ -126,7 +130,7 @@ extension MacroApp {
         }
         // A meal's foods go in a second apart, so that they keep the order they were typed in.
         let foods = ComposerSubmission.timed(typed.entries, from: start, calendar: moment.calendar)
-        return FoodTap(asked: .composer(request), foods: Self.newEntries(foods, moment), typed: typed)
+        return FoodTap(asked: .composer(request), foods: try newEntries(foods, moment), typed: typed)
     }
 
     /// What Return logs.
@@ -243,6 +247,12 @@ struct FoodTap {
     var said = MacroApp.Logged.foods
     /// What a composer's took of the words. Nil for a tile's, and the logger's.
     var typed: TypedFoods?
+    /// Whether it's too late to try it again.
+    private(set) var isOutdated = false
+
+    /// It said numbers that may not be the ones there are now. The tap itself is still known, since one that wasn't would be worked out
+    /// anew, at numbers that weren't on the screen.
+    mutating func outdate() { (foods, typed, isOutdated) = ([], nil, true) }
 }
 
 /// What a tap takes of the words typed, and what it leaves.
@@ -288,10 +298,22 @@ struct Offers<Offered> {
 
     private var offered: [(id: String, what: Offered)] = []
 
+    /// How many times all of it has been let go of, which the ids then say.
+    private var times = 0
+
     init(kept: Int) { self.kept = kept }
 
+    /// Lets go of what has been offered. What's offered from then on goes by another id, or a tap on a screen from before would be one on
+    /// what has its place now. With nothing offered since the last time there's no screen from before.
+    mutating func forget() {
+        guard !offered.isEmpty else { return }
+        offered = []
+        times += 1
+    }
+
     /// Offers something, and gives the id a tap on it sends back. Offered again it's new again.
-    mutating func offer(_ what: Offered, as id: String) -> String {
+    mutating func offer(_ what: Offered, as name: String) -> String {
+        let id = times == 0 ? name : "\(name)~\(times)"
         offered.removeAll { $0.id == id }
         offered.append((id, what))
         if offered.count > kept { offered.removeFirst() }
@@ -299,6 +321,14 @@ struct Offers<Offered> {
     }
 
     mutating func remove(_ id: String) { offered.removeAll { $0.id == id } }
+
+    /// Lets go of all of it where the ids are looked up by name (`openedFoods`): what's kept from then on goes by the same names.
+    mutating func empty() { offered = [] }
+
+    /// Changes each one where it is.
+    mutating func change(_ change: (inout Offered) -> Void) {
+        for index in offered.indices { change(&offered[index].what) }
+    }
 
     /// Nil for one that was never offered, or too long ago to know.
     subscript(id: String) -> Offered? { offered.first { $0.id == id }?.what }

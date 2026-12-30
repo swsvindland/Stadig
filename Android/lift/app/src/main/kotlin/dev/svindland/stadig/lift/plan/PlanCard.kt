@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +32,7 @@ import dev.svindland.stadig.design.PageFrame
 import dev.svindland.stadig.design.TightCard
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.inkCard
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.lift.R
 import dev.svindland.stadig.lift.shared.PageState
@@ -56,7 +55,7 @@ internal fun PlanColumn(
 ) = PageFrame(tag, bar, modifier) {
     // A page drawn shorter than the place it was left at moves to its end for good. Of one made again that would be the top, so it has its
     // place back with the first answer.
-    val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val scrolls = if (answered) Modifier.pageScroll() else Modifier
     Column(
         Modifier
             .fillMaxSize()

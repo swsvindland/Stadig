@@ -54,6 +54,8 @@ object PlanFixtures {
             targets = null,
             year = null,
             nextCheckIn = null,
+            finishLine = null,
+            life = emptyList(),
             assessment =
                 MacroAssessment(
                     day = 9,
@@ -103,6 +105,8 @@ object PlanFixtures {
             targets = null,
             year = null,
             nextCheckIn = null,
+            finishLine = null,
+            life = emptyList(),
             assessment =
                 MacroAssessment(
                     day = 21,
@@ -260,6 +264,8 @@ object PlanFixtures {
                     arc = "Cuts with a slow gain between them.",
                 ),
             nextCheckIn = MacroNextCheckIn(day = "2026-12-27", on = MacroNextCheckIns.WEEK, keepsYours = false),
+            finishLine = LifeFixtures.DEFAULT,
+            life = emptyList(),
             assessment = null,
             maintenance = FORMULA,
             recommendation = null,
@@ -381,6 +387,8 @@ object PlanFixtures {
                     arc = "Lean by spring.",
                 ),
             nextCheckIn = MacroNextCheckIn(day = "2026-12-20", on = MacroNextCheckIns.WEEK, keepsYours = true),
+            finishLine = null,
+            life = emptyList(),
             assessment = null,
             maintenance =
                 MacroMaintenance(
@@ -470,6 +478,17 @@ object PlanFixtures {
                 ),
             year = MacroYear(until = null, parts = emptyList(), arc = "Lean by spring."),
             nextCheckIn = MacroNextCheckIn(day = "2026-12-20", on = MacroNextCheckIns.WEEK, keepsYours = false),
+            finishLine = null,
+            life =
+                listOf(
+                    MacroLifeRow("00000000-0000-0000-0000-000000000003", MacroLifeKinds.ILLNESS, "Illness", end = null),
+                    MacroLifeRow(
+                        "00000000-0000-0000-0000-000000000004",
+                        MacroLifeKinds.VACATION,
+                        "Vacation",
+                        end = "2027-01-10",
+                    ),
+                ),
             assessment = null,
             maintenance = FORMULA,
             recommendation = null,
@@ -775,7 +794,14 @@ object PlanFixtures {
         MacroPlanResult(
             result = MacroPlanResults.SAVED,
             finished = listOf(id(4)),
-            status = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14"),
+            status =
+                MacroAppStatus(
+                    onboarded = true,
+                    revision = 3,
+                    analysis = 2,
+                    today = "2026-12-14",
+                    supplements = false,
+                ),
         )
 
     /** An id that's the same in every run, as Swift's fixtures have them. */

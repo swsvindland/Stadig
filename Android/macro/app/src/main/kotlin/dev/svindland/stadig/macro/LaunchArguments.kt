@@ -25,8 +25,10 @@ data class LaunchArguments(
     /**
      * What to fill an empty store with before the first screen, by iOS's names for it: `-seedSampleData`, the sample person, and
      * with them `-seedPlan`, `-seedToday`, `-seedOwnTargets`, `-imperial`, `-sampleProcessed`, `-sampleEmptyYesterday`,
-     * `-sampleNoMeals` and `-seedUpcoming` (food for later); for Plan, `-seedCheckIn`, `-seedPhase <kind>`, `-seedManagedCut`,
-     * `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and Android's own `-seedPlanCheck`; or
+     * `-sampleNoMeals`, `-seedUpcoming` (food for later) and Android's own `-seedOwnFoods`; for Plan, `-seedCheckIn`,
+     * `-seedPhase <kind>`, `-seedManagedCut`, `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and
+     * Android's own `-seedPlanCheck`; for what else is tracked, `-seedSupplements`, `-seedMealTiming`, `-seedFast` and Android's own
+     * `-seedOverLimit`, `-reminders` (the doses', turned on) and `-remindersAt <minutes>` (and the next of them that soon); or
      * `-seedLongHistory [years]`, a person with that many years of log, five without a number. Null when none is given. What each does,
      * and that the others do nothing alone, is Swift's.
      */
@@ -36,8 +38,8 @@ data class LaunchArguments(
     /** `-daysAgo <n>`: the day the Log tab opens on, that many before today. It goes with `-tab log`. */
     val daysAgo: Int?,
     /**
-     * `-sheet <name>`: the sheet to open on, `weighIn`, `replan`, or `phase` for the phases to choose from; or `time`, with `-log search`,
-     * for the logger's clock. The others open nothing yet.
+     * `-sheet <name>`: the sheet to open on, `weighIn`, `targets` (at the end of setup too), `finishLine`, `lifeMode` for a new vacation,
+     * `replan`, or `phase` for the phases to choose from; or `time`, with `-log search`, for the logger's clock.
      */
     val sheet: String?,
     /** `-miniCutLength`, with `-sheet phase`: on to how long a mini-cut runs. */
@@ -47,6 +49,15 @@ data class LaunchArguments(
     /** `-logHour <h>`, with `-log search`: the hour it logs at, as from that hour's +. */
     val logHour: Int?,
 ) {
+    /**
+     * Whether what shows outside the window goes by this launch: the person's own, or one that asks for reminders (`-reminders`,
+     * `-remindersAt`). A made-up person's supplements would else ring on the phone days later.
+     */
+    val tellsOutside: Boolean
+        get() =
+            seed.let { it != null && (it.reminders || it.remindersAt != null) } ||
+                (!inMemoryStore && !skipOnboarding && seed == null)
+
     companion object {
         val NONE =
             LaunchArguments(
@@ -86,6 +97,7 @@ data class LaunchArguments(
         private const val LONG_HISTORY = "-seedLongHistory"
         private const val HISTORY_YEARS = 5
         private const val PHASE = "-seedPhase"
+        private const val REMINDERS_AT = "-remindersAt"
 
         private fun seed(args: List<String>): MacroDebugSeed? {
             if (SEEDS.none { it in args }) return null
@@ -99,6 +111,7 @@ data class LaunchArguments(
                 emptyYesterday = "-sampleEmptyYesterday" in args,
                 noMeals = "-sampleNoMeals" in args,
                 upcoming = "-seedUpcoming" in args,
+                ownFoods = "-seedOwnFoods" in args,
                 checkIn = "-seedCheckIn" in args,
                 managedCut = "-seedManagedCut" in args,
                 cutDecision = "-seedCutDecision" in args,
@@ -107,6 +120,12 @@ data class LaunchArguments(
                 planCheck = "-seedPlanCheck" in args,
                 trip = "-seedTrip" in args,
                 phase = valueAfter(PHASE, args),
+                supplements = "-seedSupplements" in args,
+                overLimit = "-seedOverLimit" in args,
+                mealTiming = "-seedMealTiming" in args,
+                fast = "-seedFast" in args,
+                reminders = "-reminders" in args,
+                remindersAt = valueAfter(REMINDERS_AT, args)?.toIntOrNull(),
                 longHistoryYears =
                     if (LONG_HISTORY in args) valueAfter(LONG_HISTORY, args)?.toIntOrNull() ?: HISTORY_YEARS else null,
             )
@@ -123,6 +142,7 @@ data class LaunchArguments(
                 "-sampleEmptyYesterday",
                 "-sampleNoMeals",
                 "-seedUpcoming",
+                "-seedOwnFoods",
                 "-seedCheckIn",
                 "-seedManagedCut",
                 "-seedCutDecision",
@@ -130,6 +150,12 @@ data class LaunchArguments(
                 "-seedGoalsChanged",
                 "-seedPlanCheck",
                 "-seedTrip",
+                "-seedSupplements",
+                "-seedOverLimit",
+                "-seedMealTiming",
+                "-seedFast",
+                "-reminders",
+                REMINDERS_AT,
                 PHASE,
                 LONG_HISTORY,
             )

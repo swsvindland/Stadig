@@ -33,6 +33,7 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
+import dev.svindland.stadig.macro.shared.MacroShapeRow
 import dev.svindland.stadig.macro.shared.MacroTodayMore
 import dev.svindland.stadig.macro.shared.MacroTodayState
 import dev.svindland.stadig.macro.shared.MacroUpNextActions
@@ -111,9 +112,12 @@ class TodayMoreTest {
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { exists(tag) }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { exists(tag) }
 
     private fun heard(tag: String): String {
         val config = rule.onNodeWithTag(tag).fetchSemanticsNode().config
@@ -234,11 +238,18 @@ class TodayMoreTest {
         assertEquals("How complete is this day? Complete", heard("today.dayState.complete"))
         rule.letADoubleTapPass()
         rule.onNodeWithTag("today.dayState.partial").performClick()
-        waitUntil { runCatching { rule.onNodeWithTag("today.dayState.partial").assertIsSelected() }.isSuccess }
+        // Only a whole day has nothing left to catch up on: a usual meal comes in over the mark, and can take it out of sight.
+        waitUntil {
+            runCatching {
+                scrollLogTo("today.dayState.partial")
+                rule.onNodeWithTag("today.dayState.partial").assertIsSelected()
+            }.isSuccess
+        }
         rule.onNodeWithTag("today.dayState.complete").assertIsNotSelected()
     }
 
-    private fun scrollLogTo(tag: String) = rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(tag))
+    private fun scrollLogTo(tag: String) =
+        rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(tag) and isPlaced)
 
     // MARK: Its size
 
@@ -326,6 +337,7 @@ class TodayMoreTest {
                             leaves = null,
                             change = null,
                             questions = null,
+                            overLimit = null,
                             onTarget = false,
                         ),
                         MacroUpNextItem(
@@ -344,6 +356,7 @@ class TodayMoreTest {
                             leaves = 1_035,
                             change = null,
                             questions = null,
+                            overLimit = null,
                             onTarget = false,
                         ),
                     ),
@@ -363,6 +376,7 @@ class TodayMoreTest {
                         chosen = "partial",
                         choices = listOf(MacroChoice("complete", "Complete"), MacroChoice("partial", "Partly logged")),
                     ),
+                shape = MacroShapeRow(axes = emptyList(), known = emptyList()),
             )
     }
 }

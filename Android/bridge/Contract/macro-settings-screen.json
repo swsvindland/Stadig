@@ -1,0 +1,33 @@
+{
+  "allMacros" : false,
+  "automaticFirst" : 7,
+  "automaticLast" : 22,
+  "firstHour" : 22,
+  "lastHour" : 5,
+  "lately" : "longCut",
+  "latelyChoices" : [
+    {
+      "id" : "none",
+      "label" : "Eating normally"
+    },
+    {
+      "id" : "recentCut",
+      "label" : "Dieting for a few weeks"
+    },
+    {
+      "id" : "longCut",
+      "label" : "Dieting for months"
+    },
+    {
+      "id" : "bulking",
+      "label" : "Eating to gain"
+    }
+  ],
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "supplements" : false,
+    "today" : "2026-12-14"
+  }
+}

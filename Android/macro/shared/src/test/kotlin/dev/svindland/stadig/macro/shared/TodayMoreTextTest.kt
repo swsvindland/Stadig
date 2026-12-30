@@ -47,6 +47,25 @@ class TodayMoreTextTest {
         assertEquals(catchUp.detail, words.spoken)
     }
 
+    /** What to do comes last in the line, and the doctor at its end, so it's never cut. */
+    @Test
+    fun theDoctorIsInTheLine() {
+        val zinc = WeightFixtures.OVER_LIMIT.upNext.single()
+        val from =
+            "Most is from Zinc 50: take it every other day, or a lower strength. " +
+                "Ask your doctor first if it was prescribed."
+        assertEquals(UpNextWords("Zinc is over the safe upper limit", from, inFull = true), words(zinc))
+        val limit = checkNotNull(zinc.overLimit).copy(source = null)
+        assertEquals("The safe upper limit is 40 mg a day.", words(zinc.copy(overLimit = limit)).caption)
+        val iodine = limit.copy(key = "iodine", label = "Iodine", upper = MacroQuantity(1_100.5, "µg"))
+        assertEquals(
+            "The safe upper limit is 1.100,5 µg a day.",
+            words(zinc.copy(overLimit = iodine), Locale.GERMANY).caption,
+        )
+        assertEquals(listOf(UpNextAction("putAway", "Not now", "Not now: put Zinc away for a few days")), actions(zinc))
+        assertEquals(emptyList(), actions(zinc.copy(overLimit = null)), "a row that can't say what about isn't drawn")
+    }
+
     /** What follows a deload, and which goals have changed, are the point of their rows: neither is cut to two lines. */
     @Test
     fun whatThePlanHasToSay() {
@@ -145,5 +164,15 @@ class TodayMoreTextTest {
         assertEquals("Couldn't load your weigh-ins.", TodayMoreText.failed(said(null), strings))
         assertEquals("Couldn't save that", TodayMoreText.failed(said(MacroTap(MacroDoing.SAVE, null)), strings))
         assertEquals("Couldn't delete that", TodayMoreText.failed(said(MacroTap(MacroDoing.DELETE, null)), strings))
+        // One of the recent ones, beside what the sheet itself couldn't do.
+        val row = "Sat, Dec 12, 81.4 kg"
+        assertEquals("Couldn't save $row", TodayMoreText.failed(said(MacroTap(MacroDoing.SAVE, row)), strings))
+        assertEquals("Couldn't delete $row", TodayMoreText.failed(said(MacroTap(MacroDoing.DELETE, row)), strings))
+    }
+
+    /** Setup's words without the field being one that can be left empty. */
+    @Test
+    fun whyAWeightIsRefused() {
+        assertEquals("That doesn't look like a weight in lb. Check the number.", TodayMoreText.refused("lb", strings))
     }
 }

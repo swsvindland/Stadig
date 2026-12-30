@@ -14,7 +14,24 @@ import dev.svindland.stadig.macro.shared.MacroAmountSave
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroCaffeineRequest
 import dev.svindland.stadig.macro.shared.MacroChooserRequest
+import dev.svindland.stadig.macro.shared.MacroDoseId
+import dev.svindland.stadig.macro.shared.MacroDoseMark
+import dev.svindland.stadig.macro.shared.MacroDoseStates
+import dev.svindland.stadig.macro.shared.MacroDoseTimes
+import dev.svindland.stadig.macro.shared.MacroDosesRequest
+import dev.svindland.stadig.macro.shared.MacroDrinkRequest
+import dev.svindland.stadig.macro.shared.MacroExtraRequest
+import dev.svindland.stadig.macro.shared.MacroFastChanges
+import dev.svindland.stadig.macro.shared.MacroFastDelete
+import dev.svindland.stadig.macro.shared.MacroFastDraft
+import dev.svindland.stadig.macro.shared.MacroFastEdit
+import dev.svindland.stadig.macro.shared.MacroFastEdits
+import dev.svindland.stadig.macro.shared.MacroFastEnd
+import dev.svindland.stadig.macro.shared.MacroFastReadingKinds
+import dev.svindland.stadig.macro.shared.MacroFastRequest
+import dev.svindland.stadig.macro.shared.MacroFastStart
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
@@ -22,6 +39,7 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroNowChips
 import dev.svindland.stadig.macro.shared.MacroOffers
 import dev.svindland.stadig.macro.shared.MacroOnboardingAnswers
+import dev.svindland.stadig.macro.shared.MacroOnboardingFinish
 import dev.svindland.stadig.macro.shared.MacroOnboardingRequest
 import dev.svindland.stadig.macro.shared.MacroPlanChange
 import dev.svindland.stadig.macro.shared.MacroPlanChanges
@@ -33,7 +51,20 @@ import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
+import dev.svindland.stadig.macro.shared.MacroReminderChange
+import dev.svindland.stadig.macro.shared.MacroReminderKinds
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementDraft
+import dev.svindland.stadig.macro.shared.MacroSupplementEdit
+import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementEdits
+import dev.svindland.stadig.macro.shared.MacroSupplementPause
+import dev.svindland.stadig.macro.shared.MacroSupplementRemove
+import dev.svindland.stadig.macro.shared.MacroSupplementSave
+import dev.svindland.stadig.macro.shared.MacroTrackersRequest
+import dev.svindland.stadig.macro.shared.MacroTrackingChange
+import dev.svindland.stadig.macro.shared.MacroTrackingKinds
+import dev.svindland.stadig.macro.shared.MacroWaterRequest
 import dev.svindland.stadig.macro.shared.MacroWeekAnswer
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.macro.shared.logAgain
@@ -95,7 +126,14 @@ class MacroAppDeviceTest {
         runBlocking {
             val done =
                 bridge(inMemory = false) { bridge ->
-                    val fresh = MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = TODAY)
+                    val fresh =
+                        MacroAppStatus(
+                            onboarded = false,
+                            revision = 0,
+                            analysis = 1,
+                            today = TODAY,
+                            supplements = false,
+                        )
                     assertEquals(fresh, bridge.status(NOW, OSLO).ok())
                     val welcome = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok()
                     val answers = welcome.answers.copy(goals = listOf("leaner"), weightText = "82")
@@ -103,7 +141,7 @@ class MacroAppDeviceTest {
                     val start = bridge.onboarding(request("weight", "nb-NO", answers, move = 1), NOW, OSLO).ok()
                     assertEquals("start", start.step)
                     assertTrue("A starting point of ${start.start}", (start.start?.kcal ?: 0) > 1000)
-                    val done = bridge.completeOnboarding(answers, NOW, OSLO).ok()
+                    val done = bridge.completeOnboarding(MacroOnboardingFinish(answers, own = null), NOW, OSLO).ok()
                     assertTrue(done.onboarded)
                     assertEquals(TODAY, done.today)
                     assertTrue("Swift wrote nothing", done.revision > 0)
@@ -118,7 +156,8 @@ class MacroAppDeviceTest {
                 assertEquals(done.today, again.today)
                 // Finishing again over a store that is set up saves nothing more.
                 val answers = reopened.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
-                val twice = reopened.completeOnboarding(answers.copy(goals = listOf("fitter")), NOW, OSLO).ok()
+                val finish = MacroOnboardingFinish(answers.copy(goals = listOf("fitter")), own = null)
+                val twice = reopened.completeOnboarding(finish, NOW, OSLO).ok()
                 assertTrue(twice.onboarded)
                 assertEquals(0L, twice.revision)
             }
@@ -174,7 +213,7 @@ class MacroAppDeviceTest {
     fun badRequestIsInvalidInput() =
         runBlocking {
             // The bridge sends typed answers, so a bad request goes to MacroApp directly, through the same swiftCall.
-            val app = SwiftHandle(open = { arena -> MacroApp.init(file.path, "", true, arena) })
+            val app = SwiftHandle(open = { arena -> MacroApp.init(file.path, "", "US", true, arena) })
             try {
                 val result = swiftCall("MacroAppDeviceTest") { app.use { it.completeOnboarding("{", NOW, OSLO) } }
                 assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), result)
@@ -253,6 +292,261 @@ class MacroAppDeviceTest {
                 assertEquals(null, bridge.amount(opened, NOW, OSLO).ok().amount)
             }
         }
+
+    /** Every tap on what's tracked, each in the page that's read after it: a dose, one outside the plan, a glass and a drink of their own. */
+    @Test
+    fun whatsTrackedEndToEnd() =
+        runBlocking {
+            bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
+            bridge(inMemory = false) { it.trackEverything(NOW, OSLO) }
+            bridge(inMemory = false) { bridge ->
+                suspend fun page() = bridge.trackers(MacroTrackersRequest(day = null), NOW, OSLO).ok()
+                val before = page()
+                assertEquals(TODAY, before.day)
+
+                val dose =
+                    before.doses!!
+                        .times
+                        .first()
+                        .doses
+                        .first()
+
+                suspend fun mark(state: String): String {
+                    val mark = MacroDoseMark(newAction(), before.day, state, listOf(dose.id), time = null)
+                    assertEquals(MacroReceipts.SAVED, bridge.markDoses(mark, NOW, OSLO).ok().kind)
+                    return page()
+                        .doses!!
+                        .times
+                        .flatMap { it.doses }
+                        .single { it.id == dose.id }
+                        .state
+                }
+                val (taken, skipped) = MacroDoseStates.TAKEN to MacroDoseStates.SKIPPED
+                for (state in listOf(if (dose.state == skipped) taken else skipped, MacroDoseStates.OPEN, taken)) {
+                    assertEquals(state, mark(state))
+                }
+
+                val bottle = before.doses!!.canTake.first()
+                val extra = bridge.takeExtra(MacroExtraRequest(newAction(), before.day, bottle.id), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.EXTRA_TAKEN to bottle.name, extra.kind to extra.name)
+                val row = page().doses!!.extras.single()
+                assertEquals(extra.tracker!!.serving, row.serving)
+                val delete = MacroDosesRequest(newAction(), listOf(row.id))
+                assertEquals(MacroReceipts.SAVED, bridge.deleteDoses(delete, NOW, OSLO).ok().kind)
+                assertTrue(page().doses!!.extras.isEmpty())
+
+                val glass = before.drinks!!.glasses.first()
+                val water = bridge.addWater(MacroWaterRequest(newAction(), before.day, glass.ml), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.WATER to glass.volume, water.kind to water.tracker!!.volume)
+                val full = page().drinks!!
+                assertTrue(full.fraction > before.drinks!!.fraction)
+
+                val shake = full.usual.first()
+                val drink = MacroDrinkRequest(newAction(), before.day, quick = null, usual = shake.id)
+                val logged = bridge.logDrink(drink, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.LOGGED to shake.name, logged.kind to logged.name)
+                assertTrue(page().drinks!!.fraction > full.fraction)
+            }
+        }
+
+    /** A fast from its start to its end, by a meal and by hand, each in the page that's read after it. None is started for over a day. */
+    @Test
+    fun aFastEndToEnd() =
+        runBlocking {
+            bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
+            bridge(inMemory = false) { it.trackEverything(NOW, OSLO) }
+            bridge(inMemory = false) { bridge ->
+                suspend fun page(draft: MacroFastDraft? = null) = bridge.fast(MacroFastRequest(draft), NOW, OSLO).ok()
+                val new = page().new!!
+                assertEquals(16, new.draft.goalHours)
+                val long = page(new.draft.copy(goalHours = 48, read = true)).new!!
+                assertEquals(24 to null, long.goal.hours to long.more)
+
+                val asked = MacroFastStart(newAction(), new.draft.copy(goalHours = 48, read = true), NOW)
+                val started = bridge.startFast(asked, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.FAST_STARTED, started.kind)
+                assertEquals(new.start to long.goal, started.tracker!!.from to started.tracker!!.goal)
+                val id = page().running!!.id
+                assertEquals(asked.action.uppercase(), id)
+
+                val goal = MacroFastEdit(newAction(), id, MacroFastEdits.GOAL, goalHours = 18, startMillis = null)
+                assertEquals(MacroReceipts.SAVED, bridge.changeFast(goal, NOW, OSLO).ok().kind)
+                assertEquals(18, page().running!!.goal.hours)
+
+                // Four hours on, a meal ends it, and its Undo sets it running again.
+                val noon = NOW + 4 * 3_600_000L
+                val eaten = bridge.logDay(MacroLogRequest("2026-12-11", visit = 0), NOW, OSLO).ok().foods()
+                val meal = listOf(eaten.maxBy { it.kcal }.id)
+                val again = MacroAgainRequest(newAction(), null, 0, MacroAgain.FOOD, meal, toMillis = null)
+                val logged = bridge.logAgain(again, noon, OSLO).ok()
+                assertEquals(MacroFastChanges.ENDED, logged.fast!!.kind)
+                assertEquals(MacroReceipts.UNDONE, bridge.undo(logged.undo!!, noon, OSLO).ok().kind)
+
+                val ended = bridge.endFast(MacroFastEnd(newAction(), id, NOW), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.FAST_ENDED, ended.kind)
+                val after = page()
+                assertEquals(null, after.running)
+                assertEquals(id to ended.tracker!!.lasted, after.past.first().id to after.past.first().lasted)
+                val delete = MacroFastDelete(newAction(), id)
+                assertEquals(MacroReceipts.SAVED, bridge.deleteFast(delete, NOW, OSLO).ok().kind)
+                assertTrue(page().past.none { it.id == id })
+            }
+        }
+
+    /** The stack with a supplement typed, changed and taken out, and Settings' Tracking and the cut-back on caffeine, each in the page after it. */
+    @Test
+    fun theStackEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded)
+
+                suspend fun editor(
+                    id: String? = null,
+                    draft: MacroSupplementDraft? = null,
+                    edit: MacroSupplementEdit? = null,
+                    mark: String = ",",
+                ) = bridge.supplementEditor(MacroSupplementEditorRequest(id, draft, edit, mark), NOW, OSLO).ok().editor
+
+                val typed = editor()!!.draft.copy(name = "Vitamin D", brand = "", unit = "tablet")
+                val lined =
+                    editor(
+                        draft = typed,
+                        edit = MacroSupplementEdit(MacroSupplementEdits.ADD_LINE, id = null),
+                    )!!
+                val last = lined.draft.lines.last()
+                val lines = lined.draft.lines - last + last.copy(name = "Vitamin D3", amount = "2,5", unit = "mcg")
+                // A comma is this draft's decimal mark, and Android's own number parsing isn't asked.
+                val read = editor(draft = lined.draft.copy(lines = lines))!!
+                assertEquals(
+                    2.5,
+                    read.counted
+                        .single()
+                        .amount.value,
+                    0.0,
+                )
+                assertTrue(read.canSave)
+                // Its page comes back on a phone that has been set to English meanwhile, and Swift writes the numbers anew for it.
+                val english = editor(draft = read.draft, mark = ".")!!.draft
+                assertEquals("." to "2.5", english.mark to english.lines.last().amount)
+                val saved = bridge.saveSupplement(MacroSupplementSave(newAction(), read.draft), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED to true, saved.kind to saved.status.supplements)
+
+                val kept =
+                    bridge
+                        .supplements(NOW, OSLO)
+                        .ok()
+                        .active
+                        .single { it.id == read.draft.id }
+                assertEquals("Vitamin D", kept.name)
+                val pause = MacroSupplementPause(newAction(), kept.id, paused = true)
+                assertEquals(MacroReceipts.SAVED, bridge.pauseSupplement(pause, NOW, OSLO).ok().kind)
+                assertEquals(
+                    listOf(kept.id),
+                    bridge
+                        .supplements(NOW, OSLO)
+                        .ok()
+                        .paused
+                        .map { it.id },
+                )
+                val gone = bridge.removeSupplement(MacroSupplementRemove(newAction(), kept.id), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.SAVED, gone.kind)
+                assertEquals(null, editor(kept.id))
+
+                suspend fun change(
+                    kind: String,
+                    on: Boolean? = null,
+                    value: Double? = null,
+                    goal: Double? = null,
+                ) {
+                    val change = MacroTrackingChange(newAction(), kind, on, value, goal)
+                    assertEquals(MacroReceipts.SAVED, bridge.changeTracking(change, NOW, OSLO).ok().kind)
+                }
+                change(MacroTrackingKinds.DRINKS, on = true)
+                val water = bridge.tracking(NOW, OSLO).ok().water!!
+                change(MacroTrackingKinds.WATER, value = water.more)
+                // By where − goes: the volume itself has one decimal, which a step of a quarter of a litre is more than.
+                val poured = bridge.tracking(NOW, OSLO).ok().water!!
+                assertEquals(water.less!! + 250, poured.less!!, 0.001)
+                val sheet = bridge.caffeine(MacroCaffeineRequest(from = 300, goal = 150), NOW, OSLO).ok()
+                assertTrue(sheet.canStart && sheet.weeks.first().day == TODAY)
+                change(MacroTrackingKinds.CUT_BACK, value = 300.0, goal = 150.0)
+                val runs = bridge.caffeine(MacroCaffeineRequest(from = null, goal = null), NOW, OSLO).ok()
+                assertEquals(150 to sheet.weeks.first().limit, runs.running!!.goal to runs.running!!.thisWeek)
+            }
+        }
+
+    /** What shows outside the window: a reminder and its "Taken", the widgets, the fast that runs, and the switches, each in what's read after it. */
+    @Test
+    fun outsideTheWindowEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG.copy(reminders = true), NOW, OSLO).ok().onboarded)
+                bridge.changeTracking(tracks(MacroTrackingKinds.MEAL_TIMING), NOW, OSLO).ok()
+
+                suspend fun outside() = bridge.outside(NOW, OSLO).ok()
+                val before = outside()
+                val evening = before.reminders.doses.first()
+                assertEquals(TODAY to MacroDoseTimes.EVENING, evening.day to evening.time)
+                assertEquals(evening, before.reminders.open.single { it.id == evening.id })
+                assertEquals(null to TODAY, before.fast to before.widgets.today.day)
+                assertEquals(listOf(MacroFastReadingKinds.SINCE), before.widgets.fast.map { it.kind })
+
+                val doses = evening.doses.map { MacroDoseId(it.supplement, it.dose) }
+                val taken = MacroDoseMark(newAction(), evening.day, MacroDoseStates.TAKEN, doses, evening.time)
+                assertEquals(MacroReceipts.SAVED, bridge.markDoses(taken, NOW, OSLO).ok().kind)
+                assertTrue(
+                    outside().reminders.let {
+                        evening !in it.open &&
+                            evening.id !in it.doses.map { dose -> dose.id }
+                    },
+                )
+
+                val draft =
+                    bridge
+                        .fast(MacroFastRequest(null), NOW, OSLO)
+                        .ok()
+                        .new!!
+                        .draft
+                assertEquals(
+                    MacroReceipts.FAST_STARTED,
+                    bridge.startFast(MacroFastStart(newAction(), draft, NOW), NOW, OSLO).ok().kind,
+                )
+                val fasting = outside()
+                assertEquals(listOf("phase-12", "goal-16"), fasting.reminders.fast.map { it.hour })
+                assertEquals(
+                    fasting.fast!!.id,
+                    fasting.reminders.fast
+                        .first()
+                        .fast,
+                )
+
+                val was = bridge.reminders(NOW, OSLO).ok()
+                assertTrue(was.on && was.fastAlerts)
+                val quiet = MacroReminderChange(newAction(), MacroReminderKinds.FAST_ALERTS, on = false, null, null)
+                assertEquals(false, bridge.changeReminder(quiet, NOW, OSLO).ok().fastAlerts)
+                val later =
+                    MacroReminderChange(newAction(), MacroReminderKinds.DOSE_TIME, null, MacroDoseTimes.MORNING, 545)
+                assertEquals(
+                    545,
+                    bridge
+                        .changeReminder(later, NOW, OSLO)
+                        .ok()
+                        .times
+                        .first()
+                        .minutes,
+                )
+                val after = outside()
+                assertTrue(after.fast != null && after.reminders.fast.isEmpty())
+                assertEquals(
+                    545,
+                    after.reminders.doses
+                        .first()
+                        .minutes,
+                )
+            }
+        }
+
+    private fun tracks(kind: String) = MacroTrackingChange(newAction(), kind, on = true, value = null, goal = null)
 
     /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
     @Test
@@ -356,7 +650,7 @@ class MacroAppDeviceTest {
         runBlocking {
             bridge(inMemory = true) { bridge ->
                 val noGoal = bridge.onboarding(request("welcome", "nb-NO"), NOW, OSLO).ok().answers
-                val refused = bridge.completeOnboarding(noGoal, NOW, OSLO)
+                val refused = bridge.completeOnboarding(MacroOnboardingFinish(noGoal, own = null), NOW, OSLO)
                 assertEquals(BridgeResult.Failed(BridgeProblem.InvalidInput), refused)
                 assertFalse(bridge.status(NOW, OSLO).ok().onboarded)
             }
@@ -388,7 +682,7 @@ class MacroAppDeviceTest {
         inMemory: Boolean,
         use: suspend (RealMacroAppBridge) -> T,
     ): T {
-        val bridge = RealMacroAppBridge(file.path, catalogPath = { null }, inMemory = inMemory)
+        val bridge = RealMacroAppBridge(file.path, catalogPath = { null }, region = { "US" }, inMemory = inMemory)
         return try {
             use(bridge)
         } finally {

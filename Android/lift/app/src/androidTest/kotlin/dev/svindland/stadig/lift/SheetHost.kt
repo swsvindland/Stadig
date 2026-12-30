@@ -415,7 +415,11 @@ internal class SheetHost(
     }
 
     /** Puts [content] in [activity]. What a page keeps is found again by the place it was made in, so it's this one for each activity. */
-    private fun show(activity: Activity) = (activity as ComponentActivity).setContent { content?.invoke() }
+    private fun show(activity: Activity) {
+        // As the app's own does, or what waits for the first screen would come two seconds late.
+        (activity as ComponentActivity).fullyDrawnReporter.addOnReportDrawnListener { model?.firstScreenIsDrawn() }
+        activity.setContent { content?.invoke() }
+    }
 
     /** The activity is made again, as a rotation has it, and [first] is waited for. */
     fun recreate(first: String = "today.scores") {

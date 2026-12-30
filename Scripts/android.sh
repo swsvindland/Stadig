@@ -19,7 +19,7 @@
 #   android_connected [lift|macro|module...]  boot this checkout's phone emulator and run each module's device tests; fails a run that ran none
 #                         (default :sharing :alerts :health :swift :macro:swift :lift:app :macro:app) with Gradle's connectedDebugAndroidTest on it
 #   android_connected_counts [module...]  the device tests each module's last connected run ran, and each that failed by its name
-#                         and the first line of why; fails when one failed, or a module ran none
+#                         with the first line of why and the line it stopped at; fails when one failed, or a module ran none
 #   android_shot <name> [launch arg...]  launch an app's debug build (APP=lift, the default, or macro) on the phone
 #                         emulator with the arguments (and -inMemoryStore) and save a screenshot as $SHOT_DIR/<name>.png;
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
@@ -278,7 +278,7 @@ swift_package_build() {
 android_packages() {
   local pkg abi failed=0
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase FoodLogging)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase FoodLogging MealPlanner)
   for pkg in $pkgs; do
     for abi in ${=ANDROID_ABIS//,/ }; do
       swift_package_build $pkg $abi || failed=1
@@ -428,7 +428,7 @@ android_probe_zone() {
 android_test() {
   local pkg serial failed=0 adb=$ANDROID_HOME/platform-tools/adb
   local -a pkgs=($@)
-  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase FoodLogging)
+  (( ${#pkgs} )) || pkgs=(SystemCore SystemRecords ExerciseLibrary LiftEngine NutritionEngine FoodDatabase FoodLogging MealPlanner)
   serial=$(android_serial phone) || return 1
   print "== emulator $serial (stop it with: $adb -s $serial emu kill)"
   local utc=$($adb -s $serial shell "TZ=UTC date -d @1781000000 +%H:%Z" | tr -d '\r')
@@ -628,13 +628,15 @@ android_connected_counts() {
   return $rc
 }
 
-# A line for each test that failed in these results: the module, the class, the test and the first line of why, up to 200 characters.
+# A line for each test that failed in these results: the module, the class, the test, the first line of why, up to 200 characters, and
+# where: the innermost line of our own in its trace and, when that's a helper's, the test's.
 # After a crash, one more: the test the process was in, since none after that ran (they're listed in the order they ran). Gradle says
 # only that tests failed, and names them in a report that a CI runner keeps to itself. Python reads them, since what a failure says
 # goes over many lines, with entities in it. Only the results are read, never the phone's log. Arguments: a module path, then its
 # TEST-*.xml files.
 android_connected_failed() {
   python3 -I - "$@" <<'PYTHON'
+import re
 import sys
 import xml.etree.ElementTree as tree
 
@@ -659,7 +661,9 @@ for file in files:
         said = (failure.text or failure.get("message") or "").strip() or "no reason given"
         why = said.splitlines()[0].strip()
         why = why if len(why) <= 200 else why[:197] + "..."
-        print(f"  {module} {name}: {why}")
+        ours = re.findall(r"^\s*at dev\.svindland\.stadig\.[\w.]*?([\w$]+\.[\w$]+)\((\w+\.kt:\d+)\)", said, re.MULTILINE)
+        at = [line for _, line in ours[:1]] + [line for method, line in ours if method.startswith(name)][:1]
+        print(f"  {module} {name}: {why}" + (f" ({' from '.join(dict.fromkeys(at))})" if at else ""))
 PYTHON
 }
 

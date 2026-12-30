@@ -460,8 +460,7 @@ public final class RecordStore {
     }
 
     nonisolated private static func writeBackup(app: AppID, records: [BackupRecord], shared: SharedContainer?) throws -> Data {
-        let file = BackupFile(app: app, created: Date(), records: records, shared: shared?.allFiles() ?? [:])
-        return try SystemJSON.encoder(pretty: true).encode(file)
+        try BackupFile(app: app, created: Date(), records: records, shared: shared?.allFiles() ?? [:]).encoded()
     }
 
     /// `@concurrent`, so it runs on the global executor rather than the caller's (main) actor, also

@@ -5,33 +5,38 @@ import WidgetKit
 
 struct FastEntry: TimelineEntry {
     let date: Date
-    let snapshot: MacroSnapshot
+    /// Nil while meal timing is off, or with no meal logged to count from.
+    let reading: FastReading?
+    let tracksMealTiming: Bool
+
+    /// The snapshot, as it was written, at `date`.
+    init(date: Date, snapshot: MacroSnapshot) {
+        self.date = date
+        reading = FastReading.at(date, snapshot: snapshot)
+        tracksMealTiming = snapshot.tracksMealTiming == true
+    }
 }
 
 /// An entry now, at each new phase and the goal, and every half hour between, so the ring and the
 /// phase move on without the app.
 struct FastProvider: TimelineProvider {
-    func placeholder(in context: Context) -> FastEntry { FastEntry(date: Date(), snapshot: .fastSample) }
+    func placeholder(in context: Context) -> FastEntry { FastEntry(date: Date(), snapshot: .fastSample(now: Date(), calendar: .current)) }
 
     func getSnapshot(in context: Context, completion: @escaping (FastEntry) -> Void) {
-        completion(FastEntry(date: Date(), snapshot: context.isPreview ? .fastSample : MacroSnapshot.load().current()))
+        completion(FastEntry(date: Date(), snapshot: context.isPreview ? .fastSample(now: Date(), calendar: .current) : .load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (WidgetKit.Timeline<FastEntry>) -> Void) {
         let now = Date()
         let snapshot = MacroSnapshot.load()
-        guard let from = snapshot.fastStart ?? snapshot.lastMealEnd else {
+        let horizon: TimeInterval = 24 * 3600
+        let moments = FastReading.moments(from: now, horizon: horizon, every: 1800, snapshot: snapshot)
+        guard !moments.isEmpty else {
             completion(WidgetKit.Timeline(entries: [FastEntry(date: now, snapshot: snapshot)], policy: .never))
             return
         }
-        let horizon = now.addingTimeInterval(24 * 3600)
-        var dates = stride(from: 0.0, to: 24 * 3600, by: 1800).map { now.addingTimeInterval($0) }
-        dates += FastPhase.allCases.map { from.addingTimeInterval($0.startHours * 3600) }
-        if let goal = snapshot.fastGoalHours { dates.append(from.addingTimeInterval(goal * 3600)) }
-        // A meal logged for later ends the fast at its time.
-        dates += snapshot.laterDates(after: now, before: horizon)
-        let entries = Set(dates.filter { $0 >= now && $0 <= horizon }).sorted().map { FastEntry(date: $0, snapshot: snapshot.current(now: $0)) }
-        completion(WidgetKit.Timeline(entries: entries, policy: .after(horizon)))
+        let entries = moments.map { FastEntry(date: $0, snapshot: snapshot) }
+        completion(WidgetKit.Timeline(entries: entries, policy: .after(now.addingTimeInterval(horizon))))
     }
 }
 
@@ -61,92 +66,73 @@ struct FastWidgetView: View {
     let entry: FastEntry
 
     var body: some View {
-        FastFace(entry: entry, family: family)
+        FastWidgetFace(entry: entry, family: family)
             .widgetURL(URL(string: "macrotrack://fast"))
     }
 }
 
 /// The fast in the family given: the widget passes the system's.
-struct FastFace: View {
+struct FastWidgetFace: View {
     let entry: FastEntry
     let family: WidgetFamily
 
-    var snapshot: MacroSnapshot { entry.snapshot }
-    var from: Date? { snapshot.fastStart ?? snapshot.lastMealEnd }
-    var hours: Double { from.map { max(0, entry.date.timeIntervalSince($0) / 3600) } ?? 0 }
-    var phase: FastPhase { FastPhase.at(hours: hours) }
-    var fasting: Bool { snapshot.fastStart != nil }
-    /// A phase only for a fast started on purpose: a long gap without one may be meals not logged.
-    var symbol: String { fasting ? phase.symbol : "fork.knife" }
-    /// Toward the goal while fasting; between meals, toward 5 hours (the end of the 3–5 hour band).
-    var progress: Double { min(1, hours / (snapshot.fastGoalHours ?? 5)) }
-    var wholeHours: String { hours < 1 ? "\(Int(hours * 60))m" : "\(Int(hours))h" }
-
     var body: some View {
-        if snapshot.tracksMealTiming != true || from == nil {
-            FastOff(tracksMealTiming: snapshot.tracksMealTiming == true, family: family)
-        } else {
+        if let reading = entry.reading {
             switch family {
             #if os(iOS)
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
                     VStack(spacing: 1) {
-                        Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                        Text(wholeHours).numeral(20)
-                        Ruler(value: progress, color: .primary, height: 4, divisions: 0)
+                        Image(systemName: reading.symbol).font(.system(size: 11, weight: .semibold))
+                        Text(reading.wholeHours).numeral(20)
+                        Ruler(value: reading.progress, color: .primary, height: 4, divisions: 0)
                             .frame(width: 34)
                             .padding(.top, 2)
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(fasting ? "Fasting \(wholeHours), \(phase.title.lowercased())" : "\(wholeHours) since you ate"))
+                .accessibilityLabel(Text(reading.sentence))
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(fasting ? phase.title : "Since you ate", systemImage: symbol)
+                    Label(reading.phase?.title ?? reading.title, systemImage: reading.symbol)
                         .eyebrow()
                         .widgetAccentable()
-                    if let from {
-                        Text(from, style: .timer).numeral(24)
-                    }
-                    Ruler(value: progress, color: .primary, height: 8)
+                    Text(reading.from, style: .timer).numeral(24)
+                    Ruler(value: reading.progress, color: .primary, height: 8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .accessoryInline:
-                Text(fasting ? "Fasting \(wholeHours) · \(phase.title.lowercased())" : "\(wholeHours) since you ate")
+                Text(reading.line)
             #endif
             default:
-                small
+                small(reading)
             }
+        } else {
+            FastOff(tracksMealTiming: entry.tracksMealTiming, family: family)
         }
     }
 
-    /// The ruler's ends: "16 h goal" and when it's reached, or between meals the 3–5 hour band's end.
-    private var scale: (String, String) {
-        guard fasting, let from, let goal = snapshot.fastGoalHours else { return ("Toward 5 h", "") }
-        return ("\(Int(goal)) h goal", from.addingTimeInterval(goal * 3600).formatted(date: .omitted, time: .shortened))
-    }
-
-    private var small: some View {
+    private func small(_ reading: FastReading) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(fasting ? "Fasting" : "Since you ate").eyebrow().ink(.tertiary)
-            if let from {
-                Text(from, style: .timer)
-                    .numeral(34, tightness: 0.05)
-                    .ink(.primary)
-                    .padding(.top, 4)
-            }
-            Label(fasting ? phase.title : "Between meals", systemImage: symbol)
+            Text(reading.title).eyebrow().ink(.tertiary)
+            Text(reading.from, style: .timer)
+                .numeral(34, tightness: 0.05)
+                .ink(.primary)
+                .padding(.top, 4)
+            Label(reading.phaseTitle, systemImage: reading.symbol)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tint)
                 .widgetAccentable()
                 .lineLimit(1)
             Spacer(minLength: 6)
-            Ruler(value: progress, height: 12)
+            Ruler(value: reading.progress, height: 12)
             HStack {
-                Text(scale.0)
+                Text(reading.towardTitle)
                 Spacer(minLength: 4)
-                Text(scale.1)
+                // When the goal is reached. Between meals the end says nothing, but its text stays, empty: without it the
+                // ruler would move from where it stands between meals.
+                Text(reading.goalHours == nil ? "" : reading.toward.formatted(date: .omitted, time: .shortened))
             }
             .eyebrow(size: 10)
             .ink(.tertiary)

@@ -30,6 +30,12 @@ struct LibraryDataTests {
         #expect(legacyIDs.allSatisfy { ExerciseLibrary.byID[$0]?.kind == .strength })
     }
 
+    /// Blocks and sessions are stored with these as well. A new exercise goes on the list, so that its id is kept from then on.
+    @Test func keepsEveryLaterID() {
+        #expect(laterIDs.filter { ExerciseLibrary.byID[$0] == nil } == [], "gone from the library, with sessions stored under them")
+        #expect(library.map(\.id).filter { !Set(legacyIDs + laterIDs).contains($0) } == [], "new: add them to laterIDs")
+    }
+
     @Test func strengthEntriesAreFullyTagged() {
         let strength = library.filter { $0.kind == .strength }
         #expect(strength.count >= 258)

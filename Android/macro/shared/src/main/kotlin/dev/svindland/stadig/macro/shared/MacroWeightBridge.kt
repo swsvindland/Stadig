@@ -104,9 +104,9 @@ internal class RealMacroWeightBridge(
     }
 }
 
-/** What's waiting on Today and what's under it, with the clock and zone of now. Nothing can be put away on Android yet. */
+/** What's waiting on Today and what's under it, with the clock and zone of now, but for what's been put away on this phone. */
 suspend fun MacroAppModel.todayMore(): BridgeResult<MacroTodayMore> =
-    ask { nowMillis, zoneId -> todayMore(MacroTodayMoreRequest(hidden = emptyList()), nowMillis, zoneId) }
+    ask { nowMillis, zoneId -> todayMore(MacroTodayMoreRequest(hidden = putAway.value), nowMillis, zoneId) }
 
 /**
  * Logs what a What fits [row] offered. It's the evening's one dinner, so unlike a chip's, taps on the same row are one [action] until

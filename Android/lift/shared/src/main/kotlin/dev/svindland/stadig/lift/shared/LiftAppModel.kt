@@ -259,7 +259,7 @@ class LiftAppModel(
         return done
     }
 
-    /** Whether [firstScreenIsDrawn] has been called: not that the wait for it is over, which ends without it too. */
+    /** Whether [firstScreenIsDrawn] has been called: not that the start is over, which it is without it too. Only a test reads it. */
     val hasFirstScreen: Boolean get() = firstScreen.isCompleted
 
     /** The first screen with something to read is on the phone. Told by the activity, each time one is opened. */
@@ -268,9 +268,19 @@ class LiftAppModel(
     }
 
     /**
+     * Returns once the start is over: the first screen is drawn, or has had its time ([FIRST_SCREENS_WAIT]). What a start does that nobody waits
+     * for comes after that: before it, it would take the cores and the one Swift thread from that screen. With a store that won't open it doesn't
+     * return.
+     */
+    suspend fun started() {
+        opened()
+        val _ = withTimeoutOrNull(FIRST_SCREENS_WAIT) { firstScreen.await() }
+    }
+
+    /**
      * The first status that works has Stadig Macro read. Nobody who has set up waits for that, and it waits for their first screen: a closed
-     * Stadig Macro is another process to start, on the cores that draw it. Setup does wait, for a moment: a profile that's there already is
-     * its first page's to say, and leaves out most of its questions.
+     * Stadig Macro is another process to start. Setup does wait, for a moment: a profile that's there already is its first page's to say, and
+     * leaves out most of its questions.
      */
     private suspend fun isRead(status: AppStatus) {
         val link = macro
@@ -280,7 +290,7 @@ class LiftAppModel(
             ready(status)
             firstReading =
                 scope.launch {
-                    val _ = withTimeoutOrNull(FIRST_SCREENS_WAIT) { firstScreen.await() }
+                    started()
                     readsMacro = true
                     link.ask()
                 }
@@ -1179,7 +1189,7 @@ private const val SOONEST_ALARM_MILLIS = 5_000L
 /** How long setup's first page waits for what Stadig Macro shares. */
 private val SETUPS_WAIT = 1.seconds
 
-/** How long the first reading of Stadig Macro waits for the first screen: a start onto another tab than Today never says it's drawn. */
+/** How long what comes after the first screen waits for it: a start onto another tab than Today never says it's drawn. */
 private val FIRST_SCREENS_WAIT = 2.seconds
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */

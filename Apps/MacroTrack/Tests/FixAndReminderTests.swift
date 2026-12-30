@@ -31,7 +31,7 @@ struct SupplementReminderTests {
         #expect(wanted.count == 6)
         let morning = try #require(wanted["dose-\(model.today.iso)-morning"])
         #expect(morning.date == model.today.at(minutes: 8 * 60))
-        #expect(morning.body.contains("Fish oil"))
+        #expect(morning.body(locale: .current).contains("Fish oil"))
         #expect(wanted["dose-\(model.today.adding(days: 2).iso)-evening"] != nil)
     }
 
@@ -52,6 +52,62 @@ struct SupplementReminderTests {
         let (model, _) = modelWithAStack()
         model.updateSettings { $0.supplementReminders = false }
         #expect(SupplementReminders.wanted(model, now: model.today.date()).isEmpty)
+    }
+
+    /// The ids are what an update finds the last version's requests by: another spelling would leave those behind, and remind twice.
+    @Test func theWordsAndIdsOfAReminder() throws {
+        let (model, _) = modelWithAStack()
+        func add(_ name: String, unit: String, _ doses: [Dose], paused: Bool = false) {
+            let facts = SupplementFacts(id: "custom:\(name)", name: name, servingCount: 1, unit: unit, ingredients: [], source: .custom)
+            model.save(supplement: Supplement(facts: facts, doses: doses, paused: paused))
+        }
+        add("Magnesium", unit: "capsule", [Dose(time: .morning, count: 1), Dose(time: .bedtime, count: 1.5)])
+        add("Zinc", unit: "tablet", [Dose(time: .morning, count: 1)], paused: true)
+        let today = model.today
+        let wanted = SupplementReminders.wanted(model, now: today.date())
+        let days = (0..<3).map { today.adding(days: $0) }
+        #expect(Set(wanted.keys) == Set(days.flatMap { day in ["morning", "evening", "bedtime"].map { "dose-\(day.iso)-\($0)" } }))
+        for day in days {
+            let morning = try #require(wanted["dose-\(day.iso)-morning"])
+            #expect(morning.body(locale: .current) == "Fish oil (2 softgels), Magnesium (1 capsule)")
+            #expect(morning.time == .morning && morning.day == day)
+            let evening = try #require(wanted["dose-\(day.iso)-evening"])
+            #expect(evening.body(locale: .current) == "Fish oil (1 softgel)" && evening.date == day.at(minutes: 20 * 60))
+            let bedtime = try #require(wanted["dose-\(day.iso)-bedtime"])
+            #expect(bedtime.body(locale: .current) == "Magnesium (1.5 capsules)")
+            #expect(bedtime.date == day.at(hour: 22, minute: 30), "the usual time, as none was set")
+        }
+
+        // A dose marked either way isn't named; one still open at the same time is.
+        let fish = try #require(model.doses(on: today).first { $0.dose.time == .morning && $0.supplement.name == "Fish oil" })
+        model.skip(fish, on: today)
+        #expect(SupplementReminders.wanted(model, now: today.date())["dose-\(today.iso)-morning"]?.body(locale: .current) == "Magnesium (1 capsule)")
+    }
+
+    /// Bedtime at half past midnight is reminded of as the day begins, before anyone has slept, as the time is taken as its own day's.
+    @Test func aBedtimePastMidnightIsTheDaysOwnFirstHour() {
+        let (model, _) = modelWithAStack()
+        model.updateSettings { $0.doseTimes = [.morning: 8 * 60, .evening: 30] }
+        let today = model.today
+        let wanted = SupplementReminders.wanted(model, now: today.date())
+        #expect(wanted["dose-\(today.iso)-evening"]?.date == today.at(hour: 0, minute: 30))
+        // Due now is behind: only what's ahead is wanted.
+        #expect(SupplementReminders.wanted(model, now: today.at(hour: 0, minute: 30))["dose-\(today.iso)-evening"] == nil)
+    }
+
+    /// Oslo's clocks go forward on 28 March 2027 and back on 31 October: half past two is skipped on the one, and comes twice on the other.
+    @Test func aTimeOnTheDayTheClocksChange() throws {
+        let (model, _) = modelWithAStack()
+        model.updateSettings { $0.doseTimes = [.morning: 2 * 60 + 30, .evening: 20 * 60] }
+        let oslo = try #require(TimeZone(identifier: "Europe/Oslo"))
+        func reminder(_ day: Day) -> Date? {
+            model.today = day
+            return SupplementReminders.wanted(model, now: day.date(timeZone: oslo), timeZone: oslo)["dose-\(day.iso)-morning"]?.date
+        }
+        let forward = Day(year: 2027, month: 3, day: 28)
+        let back = Day(year: 2027, month: 10, day: 31)
+        #expect(reminder(forward) == forward.date(timeZone: oslo).addingTimeInterval(2.5 * 3600), "03:30 on the clock")
+        #expect(reminder(back) == back.date(timeZone: oslo).addingTimeInterval(2.5 * 3600), "the first of the two")
     }
 
     @Test func aSupplementInTheStackIsFoundByItsBarcodeAndTakenWithUndo() throws {

@@ -25,7 +25,7 @@ enum LiveScanDemo {
             let text = try? await LabelOCR.frame(frame)
             // The picture and what was read in it change together.
             scan.still = frame
-            if let text { scan.add(text, parsed: .read(text, as: scan.kind), aspect: Double(frame.width) / Double(frame.height)) }
+            if let text { scan.add(text, parsed: PackageScan.parse(text, as: scan.kind), aspect: Double(frame.width) / Double(frame.height)) }
             if i == 2 { scan.barcodeSeen(barcode, .upcA) }
             try? await Task.sleep(for: .milliseconds(450))
         }
@@ -36,40 +36,43 @@ enum LiveScanDemo {
     static let width = 700
     static var frameHeight: Int { width * 16 / 9 }
 
+    /// A line's text, what stands at the right edge, its size and whether it's bold. The same labels are in FoodDatabase's `labels.json`, with
+    /// what they come to.
+    typealias Row = (String, String?, CGFloat, Bool)
+
+    static let oatFront: [Row] = [
+        ("Oat Crunch", nil, 120, true), ("HONEY ALMOND", nil, 52, true), ("20g PROTEIN", nil, 52, false),
+        ("Whole grain oats", nil, 44, false),
+    ]
+    static let oatPanel: [Row] = [
+        ("Nutrition Facts", nil, 60, true), ("8 servings per container", nil, 38, false), ("Serving size 2/3 cup (55g)", nil, 38, true),
+        ("Amount per serving", nil, 32, true), ("Calories", "230", 54, true), ("% Daily Value*", nil, 32, true),
+        ("Total Fat 8g", "10%", 44, true), ("Saturated Fat 1g", "5%", 44, false), ("Trans Fat 0g", nil, 44, false),
+        ("Cholesterol 0mg", "0%", 44, true), ("Sodium 160mg", "7%", 44, true), ("Total Carb. 37g", "13%", 44, true),
+        ("Dietary Fiber 4g", "14%", 44, false), ("Total Sugars 12g", nil, 44, false), ("Protein 3g", nil, 44, true),
+        ("Vitamin D 2mcg", "10%", 44, false), ("Calcium 260mg", "20%", 44, false), ("Iron 8mg", "45%", 44, false),
+    ]
+    static let oilFront: [Row] = [
+        ("Fish Oil", nil, 120, true), ("1200 mg", nil, 60, true), ("Heart health", nil, 44, false),
+        ("100 softgels", nil, 40, false),
+    ]
+    static let oilPanel: [Row] = [
+        ("Supplement Facts", nil, 58, true), ("Serving Size 2 Softgels", nil, 40, true), ("Servings Per Container 50", nil, 38, false),
+        ("Amount Per Serving", "% DV", 34, true), ("Calories 20", nil, 44, false), ("Total Fat 2 g", "3%", 44, false),
+        ("Vitamin D3 25 mcg", "125%", 44, false), ("Fish Oil 2,400 mg", "†", 44, false), ("EPA 650 mg", "†", 44, false),
+        ("DHA 450 mg", "†", 44, false), ("Other Omega-3s 120 mg", "†", 44, false), ("Vitamin E 13.5 mg", "90%", 44, false),
+        ("Lemon Oil 10 mg", "†", 44, false), ("Rosemary Extract 2 mg", "†", 44, false), ("† Daily Value not established.", nil, 30, false),
+        ("Other ingredients: Gelatin, Glycerin.", nil, 30, false),
+    ]
+
     static func foodFrames() -> [CGImage] {
-        let front = render(
-            rows: [
-                ("Oat Crunch", nil, 120, true), ("HONEY ALMOND", nil, 52, true), ("20g PROTEIN", nil, 52, false),
-                ("Whole grain oats", nil, 44, false),
-            ], minHeight: frameHeight)
-        let panel = render(
-            rows: [
-                ("Nutrition Facts", nil, 60, true), ("8 servings per container", nil, 38, false), ("Serving size 2/3 cup (55g)", nil, 38, true),
-                ("Amount per serving", nil, 32, true), ("Calories", "230", 54, true), ("% Daily Value*", nil, 32, true),
-                ("Total Fat 8g", "10%", 44, true), ("Saturated Fat 1g", "5%", 44, false), ("Trans Fat 0g", nil, 44, false),
-                ("Cholesterol 0mg", "0%", 44, true), ("Sodium 160mg", "7%", 44, true), ("Total Carb. 37g", "13%", 44, true),
-                ("Dietary Fiber 4g", "14%", 44, false), ("Total Sugars 12g", nil, 44, false), ("Protein 3g", nil, 44, true),
-                ("Vitamin D 2mcg", "10%", 44, false), ("Calcium 260mg", "20%", 44, false), ("Iron 8mg", "45%", 44, false),
-            ], spacing: 2.7)
-        return [front, front, front] + pan(panel)
+        let front = render(rows: oatFront, minHeight: frameHeight)
+        return [front, front, front] + pan(render(rows: oatPanel, spacing: 2.7))
     }
 
     static func supplementFrames() -> [CGImage] {
-        let front = render(
-            rows: [
-                ("Fish Oil", nil, 120, true), ("1200 mg", nil, 60, true), ("Heart health", nil, 44, false),
-                ("100 softgels", nil, 40, false),
-            ], minHeight: frameHeight)
-        let panel = render(
-            rows: [
-                ("Supplement Facts", nil, 58, true), ("Serving Size 2 Softgels", nil, 40, true), ("Servings Per Container 50", nil, 38, false),
-                ("Amount Per Serving", "% DV", 34, true), ("Calories 20", nil, 44, false), ("Total Fat 2 g", "3%", 44, false),
-                ("Vitamin D3 25 mcg", "125%", 44, false), ("Fish Oil 2,400 mg", "†", 44, false), ("EPA 650 mg", "†", 44, false),
-                ("DHA 450 mg", "†", 44, false), ("Other Omega-3s 120 mg", "†", 44, false), ("Vitamin E 13.5 mg", "90%", 44, false),
-                ("Lemon Oil 10 mg", "†", 44, false), ("Rosemary Extract 2 mg", "†", 44, false), ("† Daily Value not established.", nil, 30, false),
-                ("Other ingredients: Gelatin, Glycerin.", nil, 30, false),
-            ], spacing: 2.9)
-        return [front, front, front] + pan(panel)
+        let front = render(rows: oilFront, minHeight: frameHeight)
+        return [front, front, front] + pan(render(rows: oilPanel, spacing: 2.9))
     }
 
     /// Frame-sized slices of a tall image, top to bottom in steps of under half a frame.
@@ -89,7 +92,7 @@ enum LiveScanDemo {
     }
 
     /// Black text on a cream package, a row per line, with an optional value at the right edge.
-    static func render(rows: [(String, String?, CGFloat, Bool)], minHeight: Int = 0, spacing: CGFloat = 1.75) -> CGImage {
+    static func render(rows: [Row], minHeight: Int = 0, spacing: CGFloat = 1.75) -> CGImage {
         let height = max(minHeight, Int(rows.map { $0.2 * spacing }.reduce(0, +)) + 160)
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,

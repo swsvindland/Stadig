@@ -139,7 +139,10 @@ struct WristTests {
         let metric = wrist(state(settings: settings, water: [glass]))
         #expect(metric.water?.water == 250 && metric.water?.target == 3_000)
         #expect(metric.glasses.map(\.label) == ["Glass", "Bottle"] && metric.glasses.map(\.ml) == [250, 500])
-        #expect(wrist(state(settings: settings, units: .lb)).glasses.map(\.label) == ["8 oz", "16.9 oz"])
+        let ounces = wrist(state(settings: settings, units: .lb)).glasses
+        #expect(ounces.map(\.label) == ["8 oz", "16.9 oz"])
+        // The same as numbers, for whoever writes them in a language of their own. A glass and a bottle have none.
+        #expect(ounces.map(\.ounces) == [8, 16.9] && metric.glasses.map(\.ounces) == [nil, nil])
     }
 
     @Test("the wrist leaves doses out while supplements are off")
@@ -180,6 +183,10 @@ struct WristTests {
         #expect(SupplementPlan.dueNow(due, minutes: 10 * 60 + 30).now.map(\.supplement.name) == ["Fish oil", "Multivitamin", "Magnesium"])
         let late = SupplementPlan.dueNow(due, minutes: 10 * 60 + 30, times: [.midday: 14 * 60])
         #expect(late.now.map(\.supplement.name) == ["Fish oil", "Multivitamin"])
+        // Bed at half past twelve: ten to twelve is bedtime already.
+        let calm = Supplement(facts: facts("Glycine"), doses: [Dose(time: .bedtime)])
+        let night = SupplementPlan.due(on: today, stack: [calm], logs: [], training: true)
+        #expect(SupplementPlan.dueNow(night, minutes: 23 * 60 + 50, times: [.bedtime: 30]).now.map(\.supplement.name) == ["Glycine"])
     }
 
     @Test("the weigh-in dial starts at the last weigh-in, in the person's unit and step")

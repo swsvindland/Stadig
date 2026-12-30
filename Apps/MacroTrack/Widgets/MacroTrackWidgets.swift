@@ -1,4 +1,5 @@
 import AppIntents
+import NutritionEngine
 import SwiftUI
 import SystemCore
 import WidgetKit
@@ -73,26 +74,30 @@ func logControl(kind: String, entry: LoggerEntryPoint, title: LocalizedStringRes
 
 struct MacroEntry: TimelineEntry {
     let date: Date
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
+
+    /// The snapshot, as it was written, at `date`.
+    init(date: Date, snapshot: MacroSnapshot) {
+        self.date = date
+        reading = LeftTodayReading(snapshot, at: date, calendar: .current)
+    }
 }
 
 struct MacroProvider: TimelineProvider {
-    func placeholder(in context: Context) -> MacroEntry { MacroEntry(date: Date(), snapshot: .sample) }
+    func placeholder(in context: Context) -> MacroEntry { MacroEntry(date: Date(), snapshot: .sample(on: .today, updated: Date())) }
 
     func getSnapshot(in context: Context, completion: @escaping (MacroEntry) -> Void) {
-        completion(MacroEntry(date: Date(), snapshot: context.isPreview ? .sample : MacroSnapshot.load().current()))
+        completion(MacroEntry(date: Date(), snapshot: context.isPreview ? .sample(on: .today, updated: Date()) : .load()))
     }
 
     /// Now, one for each food logged for later today, and a fresh day at midnight.
-    func getTimeline(in context: Context, completion: @escaping (Timeline<MacroEntry>) -> Void) {
+    func getTimeline(in context: Context, completion: @escaping (WidgetKit.Timeline<MacroEntry>) -> Void) {
         let now = Date()
         let snapshot = MacroSnapshot.load()
-        // The next calendar day, not 24 hours on, which misses midnight or lands before it when the clocks change.
-        let midnight = Day(now).adding(days: 1).date()
-        let dates = [now] + snapshot.laterDates(after: now, before: midnight) + [midnight]
+        let moments = LeftTodayReading.moments(from: now, snapshot: snapshot, calendar: .current)
         completion(
-            Timeline(
-                entries: dates.map { MacroEntry(date: $0, snapshot: snapshot.current(now: $0)) }, policy: .after(midnight.addingTimeInterval(60))))
+            WidgetKit.Timeline(
+                entries: moments.map { MacroEntry(date: $0, snapshot: snapshot) }, policy: .after((moments.last ?? now).addingTimeInterval(60))))
     }
 }
 
@@ -100,7 +105,7 @@ struct MacroProvider: TimelineProvider {
 struct RemainingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "remaining", provider: MacroProvider()) { entry in
-            RemainingView(snapshot: entry.snapshot)
+            RemainingView(reading: entry.reading)
                 .inkWidgetBackground()
         }
         .configurationDisplayName("Left today")
@@ -122,9 +127,9 @@ struct RemainingWidget: Widget {
 struct RemainingView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
 
-    var body: some View { RemainingFace(snapshot: snapshot, family: family, desk: Self.isStandBy(showsBackground: showsBackground)) }
+    var body: some View { RemainingFace(reading: reading, family: family, desk: Self.isStandBy(showsBackground: showsBackground)) }
 
     /// StandBy, where the system drops the background and scales a small widget up to half the
     /// screen: only an iPhone's (an iPad's Lock Screen drops it too, at the widget's own size).
@@ -139,7 +144,7 @@ struct RemainingView: View {
 
 /// What's left today in the family given: the widget passes the system's.
 struct RemainingFace: View {
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
     let family: WidgetFamily
     /// StandBy's desk view of the small widget (`RemainingView.isStandBy`).
     var desk = false
@@ -148,29 +153,29 @@ struct RemainingFace: View {
         switch family {
         #if os(iOS)
         case .accessoryCircular:
-            RemainingCircular(snapshot: snapshot)
+            RemainingCircular(reading: reading)
                 .widgetURL(URL(string: "macrotrack://log"))
         case .accessoryRectangular:
-            RemainingRectangular(snapshot: snapshot)
+            RemainingRectangular(reading: reading)
                 .widgetURL(URL(string: "macrotrack://log"))
         case .accessoryInline:
-            Text(snapshot.kcalLine)
+            Text(reading.line(locale: .current))
         #endif
         case .systemMedium:
             HStack(alignment: .top, spacing: 18) {
-                LeftToday(snapshot: snapshot, showsMacros: false)
+                LeftToday(reading: reading, showsMacros: false)
                 VStack(alignment: .leading, spacing: 0) {
-                    MacroRows(snapshot: snapshot)
+                    MacroRows(reading: reading)
                     Spacer(minLength: 8)
-                    LogButtons(weighedToday: snapshot.weighedToday)
+                    LogButtons(weighedToday: reading.weighedToday)
                 }
             }
         default:
             Group {
                 if desk {
-                    LeftTodayDesk(snapshot: snapshot)
+                    LeftTodayDesk(reading: reading)
                 } else {
-                    LeftToday(snapshot: snapshot, showsMacros: true)
+                    LeftToday(reading: reading, showsMacros: true)
                 }
             }
             .widgetURL(URL(string: "macrotrack://log"))
@@ -178,114 +183,68 @@ struct RemainingFace: View {
     }
 }
 
-extension MacroSnapshot {
-    /// The hero number: kcal left, over, or before targets, eaten.
-    var kcalNumber: String { Int((kcalLeft.map { max(0, kcalOver ? -$0 : $0) } ?? kcal).rounded()).formatted() }
-
-    /// Over by a whole kcal or more (`MacroProgress.isOver`'s rule), so a fraction over never reads "0 over".
-    var kcalOver: Bool { (kcalLeft ?? 0) <= -1 }
-
-    /// "Left today", "Over today", "Eaten today" (or "Logged today", with some still to come).
-    var kcalEyebrow: String {
-        guard kcalLeft != nil else { return hasPlanned ? "Logged today" : "Eaten today" }
-        return kcalOver ? "Over today" : "Left today"
+extension LeftTodayReading.Macro {
+    var color: Color {
+        switch key {
+        case .protein: Ink.protein
+        case .carbs: Ink.carbs
+        case .fat: Ink.fat
+        }
     }
-
-    /// Under the number: "kcal of 2,200", "kcal over 2,200", or "kcal" before targets.
-    var kcalOfTarget: String {
-        guard let target = kcalTarget else { return "kcal" }
-        return "kcal \(kcalOver ? "over" : "of") \(Int(target.rounded()).formatted())"
-    }
-
-    /// "left", "over" or "eaten" ("logged"), after "kcal".
-    var kcalWord: String { kcalLeft == nil ? countedWord : kcalOver ? "over" : "left" }
-
-    /// "1,601 kcal left", for the inline family and VoiceOver.
-    var kcalLine: String { "\(kcalNumber) kcal \(kcalWord)" }
-
-    /// How much of the target is eaten, 0 to 1; nil before targets.
-    var kcalFraction: Double? { kcalTarget.map { $0 > 0 ? kcal / $0 : 0 } }
-
-    /// Each macro with a target (protein always, as before targets it's still eaten): its name, its
-    /// letter, its colour, what's left (or eaten) and how much of the target is eaten.
-    var macroLines: [MacroLine] {
-        let word = countedWord
-        var lines = [MacroLine(name: "Protein", letter: "P", color: Ink.protein, eaten: protein, target: proteinTarget, word: word)]
-        if let carbsTarget { lines.append(MacroLine(name: "Carbs", letter: "C", color: Ink.carbs, eaten: carbs, target: carbsTarget, word: word)) }
-        if let fatTarget { lines.append(MacroLine(name: "Fat", letter: "F", color: Ink.fat, eaten: fat, target: fatTarget, word: word)) }
-        return lines
-    }
-}
-
-struct MacroLine: Identifiable {
-    let name: String
-    let letter: String
-    let color: Color
-    /// The day's grams, what's logged for later included.
-    let eaten: Double
-    let target: Double?
-    /// "eaten", or "logged" with some still to come: said before a target.
-    var word = "eaten"
-
-    var id: String { name }
-    /// Grams left, never below nothing; before a target, grams eaten.
-    var grams: Int { Int((target.map { max(0, $0 - eaten) } ?? eaten).rounded()) }
-    var fraction: Double { target.map { $0 > 0 ? eaten / $0 : 0 } ?? 0 }
-    var sentence: String { target == nil ? "\(grams) g \(name.lowercased()) \(word)" : "\(grams) g \(name.lowercased()) left" }
 }
 
 /// Kcal left as the hero over its ruler: the small widget, and the medium one's left half. The
 /// small one has the macros under it in their colours, StandBy's desk view.
 struct LeftToday: View {
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
     let showsMacros: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(snapshot.kcalEyebrow).eyebrow().ink(.tertiary)
-            Text(snapshot.kcalNumber)
+            Text(reading.eyebrow).eyebrow().ink(.tertiary)
+            Text(reading.number(locale: .current))
                 .numeral(42, tightness: 0.05)
                 .ink(.primary)
                 .padding(.top, 2)
-            Text(snapshot.kcalOfTarget)
+            Text(reading.ofTarget(locale: .current))
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
                 .ink(.secondary)
             Spacer(minLength: 6)
-            if let fraction = snapshot.kcalFraction {
+            if let fraction = reading.fraction {
                 Ruler(value: fraction, height: 12)
             }
             if showsMacros {
                 HStack(alignment: .top, spacing: 8) {
-                    ForEach(snapshot.macroLines) { line in
+                    ForEach(reading.macros) { line in
                         VStack(alignment: .leading, spacing: 3) {
                             MacroAmount(line: line, size: 12)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            if line.target != nil {
-                                Ruler(value: line.fraction, color: line.color, height: 4, divisions: 0)
+                            if let fraction = line.fraction {
+                                Ruler(value: fraction, color: line.color, height: 4, divisions: 0)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(.top, 9)
-            } else if let badge = snapshot.badge {
+            } else if let badge = reading.badge {
                 Text(badge).eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
-            } else if snapshot.kcalTarget != nil {
-                Text("\(Int(snapshot.kcal.rounded()).formatted()) \(snapshot.countedWord)").eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
+            } else if reading.target != nil {
+                Text(reading.eatenLine(locale: .current)).eyebrow(size: 10).ink(.tertiary).padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(([snapshot.kcalLine] + (showsMacros ? snapshot.macroLines.map(\.sentence) : [])).joined(separator: ", ")))
+        .accessibilityLabel(Text(([reading.line(locale: .current)] + (showsMacros ? reading.macros.map(\.sentence) : [])).joined(separator: ", ")))
     }
 }
 
 /// "102 P": the grams heavy, the letter lighter in the second grey; the ruler under it carries the
 /// macro's colour.
 struct MacroAmount: View {
-    let line: MacroLine
+    let line: LeftTodayReading.Macro
     let size: CGFloat
 
     var body: some View {
@@ -301,38 +260,38 @@ struct MacroAmount: View {
 /// macros under it. StandBy scales the widget about twice over, so it's laid out on the design's
 /// widget and scaled to this one.
 struct LeftTodayDesk: View {
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
 
     var body: some View {
         GeometryReader { geometry in
             // The design's widget is 334 points with 28 of margin; the system's margins are already outside this.
             let u = geometry.size.width / 278
             VStack(alignment: .leading, spacing: 0) {
-                Text(snapshot.kcalEyebrow).eyebrow(size: 12 * u).ink(.tertiary)
-                Text(snapshot.kcalNumber)
+                Text(reading.eyebrow).eyebrow(size: 12 * u).ink(.tertiary)
+                Text(reading.number(locale: .current))
                     .numeral(108 * u, weight: .heavy, tightness: 0.06)
                     .ink(.primary)
                     // The design's line is 0.8 of the size, SF's 1.19: the difference comes off both ends.
                     .padding(.vertical, -21 * u)
                     .padding(.leading, -4 * u)
                     .padding(.top, 16 * u)
-                Text(snapshot.kcalOfTarget)
+                Text(reading.ofTarget(locale: .current))
                     .font(.system(size: 19 * u, weight: .semibold))
                     .lineLimit(1)
                     .ink(.secondary)
                     .padding(.top, 20 * u)
                 Spacer(minLength: 0)
-                if let fraction = snapshot.kcalFraction {
+                if let fraction = reading.fraction {
                     Ruler(value: fraction, height: 28 * u)
                 }
                 HStack(alignment: .top, spacing: 12 * u) {
-                    ForEach(snapshot.macroLines) { line in
+                    ForEach(reading.macros) { line in
                         VStack(alignment: .leading, spacing: 5 * u) {
                             MacroAmount(line: line, size: 15 * u)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                            if line.target != nil {
-                                Ruler(value: line.fraction, color: line.color, height: 6 * u, divisions: 0)
+                            if let fraction = line.fraction {
+                                Ruler(value: fraction, color: line.color, height: 6 * u, divisions: 0)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,26 +301,26 @@ struct LeftTodayDesk: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(([snapshot.kcalLine] + snapshot.macroLines.map(\.sentence)).joined(separator: ", ")))
+        .accessibilityLabel(Text(([reading.line(locale: .current)] + reading.macros.map(\.sentence)).joined(separator: ", ")))
     }
 }
 
 /// Each macro's grams left over a thin ruler in its colour: the medium widget's right half.
 struct MacroRows: View {
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(snapshot.macroLines) { line in
+            ForEach(reading.macros) { line in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(line.name).font(.caption.weight(.semibold)).ink(.secondary)
                         Spacer(minLength: 4)
                         Text("\(line.grams)").font(.subheadline.weight(.bold)).monospacedDigit().ink(.primary)
-                        Text(line.target == nil ? "g" : "g left").font(.caption.weight(.semibold)).ink(.secondary)
+                        Text(line.fraction == nil ? "g" : "g left").font(.caption.weight(.semibold)).ink(.secondary)
                     }
-                    if line.target != nil {
-                        Ruler(value: line.fraction, color: line.color, height: 5, divisions: 0)
+                    if let fraction = line.fraction {
+                        Ruler(value: fraction, color: line.color, height: 5, divisions: 0)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -412,17 +371,17 @@ struct LogButtons: View {
 #if os(iOS)
 /// Kcal left on the Lock Screen, with a slim ruler under it.
 struct RemainingCircular: View {
-    let snapshot: MacroSnapshot
+    let reading: LeftTodayReading
 
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Text(snapshot.kcalNumber).numeral(19)
-                Text(snapshot.kcalLeft == nil ? "kcal" : snapshot.kcalWord)
+                Text(reading.number(locale: .current)).numeral(19)
+                Text(reading.target == nil ? "kcal" : reading.kind.word)
                     .eyebrow(size: 8)
                     .foregroundStyle(.secondary)
-                if let fraction = snapshot.kcalFraction {
+                if let fraction = reading.fraction {
                     Ruler(value: fraction, color: .primary, height: 4, divisions: 0)
                         .frame(width: 34)
                         .padding(.top, 3)
@@ -431,38 +390,33 @@ struct RemainingCircular: View {
             .padding(.horizontal, 6)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(snapshot.kcalLine))
+        .accessibilityLabel(Text(reading.line(locale: .current)))
     }
 }
 
 /// The Lock Screen's line under the clock: kcal left over its ruler, then the protein to go.
 struct RemainingRectangular: View {
-    let snapshot: MacroSnapshot
-
-    private var proteinLine: String? {
-        guard let left = snapshot.proteinLeft else { return snapshot.badge }
-        return "\(Int(max(0, left).rounded())) g protein to go"
-    }
+    let reading: LeftTodayReading
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(snapshot.kcalNumber).numeral(24)
-                Text("kcal \(snapshot.kcalWord)")
+                Text(reading.number(locale: .current)).numeral(24)
+                Text("kcal \(reading.kind.word)")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
-            if let fraction = snapshot.kcalFraction {
+            if let fraction = reading.fraction {
                 Ruler(value: fraction, color: .primary, height: 8)
             }
-            if let proteinLine {
+            if let proteinLine = reading.proteinLine {
                 Text(proteinLine).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
             }
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text([snapshot.kcalLine, proteinLine].compactMap(\.self).joined(separator: ", ")))
+        .accessibilityLabel(Text([reading.line(locale: .current), reading.proteinLine].compactMap(\.self).joined(separator: ", ")))
     }
 }
 #endif

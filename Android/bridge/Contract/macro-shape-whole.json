@@ -1,0 +1,57 @@
+{
+  "analysis" : 7,
+  "axes" : [
+    {
+      "app" : "lift",
+      "label" : "Strength",
+      "score" : 60,
+      "stat" : "strength"
+    },
+    {
+      "app" : "lift",
+      "label" : "Endurance",
+      "score" : 60,
+      "stat" : "endurance"
+    },
+    {
+      "app" : "lift",
+      "label" : "Agility",
+      "score" : 60,
+      "stat" : "agility"
+    },
+    {
+      "app" : "macro",
+      "label" : "Vitality",
+      "score" : 92,
+      "stat" : "vitality"
+    },
+    {
+      "app" : "macro",
+      "label" : "Discipline",
+      "score" : 81,
+      "stat" : "discipline"
+    },
+    {
+      "app" : "lift",
+      "label" : "Physique",
+      "score" : 60,
+      "stat" : "physique"
+    }
+  ],
+  "revision" : 12,
+  "rows" : [
+    {
+      "app" : "lift",
+      "change" : {
+        "period" : "thisMonth",
+        "points" : 0
+      },
+      "label" : "Strength",
+      "lifts" : false,
+      "says" : "Intermediate",
+      "score" : 60,
+      "stat" : "strength"
+    }
+  ],
+  "today" : "2026-12-14"
+}

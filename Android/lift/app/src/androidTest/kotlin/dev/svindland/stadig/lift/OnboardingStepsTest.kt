@@ -3,6 +3,8 @@ package dev.svindland.stadig.lift
 import android.content.Intent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -31,8 +33,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
@@ -47,6 +51,8 @@ class OnboardingStepsTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: LiftAppModel? = null
+    private val canHaveHealth = MutableStateFlow(false)
+    private lateinit var setup: OnboardingViewModel
 
     @After
     fun letGo() {
@@ -69,7 +75,14 @@ class OnboardingStepsTest {
         rule.setContent {
             StadigTheme(accent = Ink.lift) {
                 OnboardingFlow(
-                    remember { OnboardingViewModel(built, firstStep, { Locale.getDefault().toLanguageTag() }) },
+                    remember {
+                        OnboardingViewModel(
+                            built,
+                            firstStep,
+                            { Locale.getDefault().toLanguageTag() },
+                            canHaveHealth,
+                        ).also { setup = it }
+                    },
                 )
             }
         }
@@ -140,6 +153,43 @@ class OnboardingStepsTest {
         Espresso.pressBack()
         waitFor("onboarding.goalStronger")
     }
+
+    /** A moment after the welcome is up the app knows whether the phone has Health Connect, which adds a step: nothing there moves for it. */
+    @Test
+    fun theWelcomeStandsStillAsHealthConnectIsFound() = standsStillAsHealthConnectIsFound("welcome")
+
+    /** Somebody quick is a step on by then. Only the count beside the bar changes. */
+    @Test
+    fun soDoesTheStepAfterIt() = standsStillAsHealthConnectIsFound("goals")
+
+    private fun standsStillAsHealthConnectIsFound(step: String) {
+        host(step)
+        rule.waitForIdle()
+        val steps = checkNotNull(setup.state.value.screen).count
+        val before = whatIsDrawn()
+        assertTrue("$before", before.size > 5)
+        canHaveHealth.value = true
+        rule.waitUntil(timeoutMillis = 10_000) {
+            val now = setup.state.value
+            now.screen?.count == steps + 1 && !now.busy
+        }
+        rule.waitForIdle()
+        assertEquals(before, whatIsDrawn())
+    }
+
+    /** Everything with words or a name, but the count of the steps: what it says, where it is and whether it can be pressed. */
+    private fun whatIsDrawn(): List<String> =
+        rule
+            .onAllNodes(
+                keyIsDefined(SemanticsProperties.Text) or keyIsDefined(SemanticsProperties.TestTag),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
+            .filterNot { SemanticsProperties.Text in it.config && SemanticsProperties.ContentDescription in it.config }
+            .map {
+                val tag = it.config.getOrNull(SemanticsProperties.TestTag)
+                val says = it.config.getOrNull(SemanticsProperties.Text) ?: tag
+                "$says at ${it.boundsInWindow}${if (SemanticsProperties.Disabled in it.config) ", off" else ""}"
+            }
 
     @Test
     fun theStepsWalkFromTheWelcomeToTheExperience() {

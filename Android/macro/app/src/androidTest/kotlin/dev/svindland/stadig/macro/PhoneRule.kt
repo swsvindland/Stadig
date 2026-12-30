@@ -17,6 +17,12 @@ import kotlin.math.roundToInt
 @Target(AnnotationTarget.FUNCTION)
 annotation class TwiceTheText
 
+/** The same at another [scale]. */
+@Target(AnnotationTarget.FUNCTION)
+annotation class TextAt(
+    val scale: Float,
+)
+
 /** The phone in the language [tag], for the test this is on: a sheet's numbers go by it as its text does by [TwiceTheText]. From Android 13. */
 @Target(AnnotationTarget.FUNCTION)
 annotation class PhoneIn(
@@ -46,7 +52,7 @@ annotation class InASplitScreen
 annotation class InAShortSplitScreen
 
 /**
- * Sets the phone as a test's [TwiceTheText], [PhoneIn], [OnItsSide], [Upright], [InASplitScreen] and [InAShortSplitScreen] say, and puts it
+ * Sets the phone as a test's [TwiceTheText], [TextAt], [PhoneIn], [OnItsSide], [Upright], [InASplitScreen] and [InAShortSplitScreen] say, and puts it
  * back after. It goes before the Compose rule, whose activity would be made again by the change. The language is set as the app's own, so
  * nothing else on the device changes.
  *
@@ -65,9 +71,12 @@ class PhoneRule : TestWatcher() {
     private var usualHeight: Int? = null
 
     override fun starting(description: Description) {
-        if (description.getAnnotation(TwiceTheText::class.java) != null) {
+        val scale =
+            2f.takeIf { description.getAnnotation(TwiceTheText::class.java) != null }
+                ?: description.getAnnotation(TextAt::class.java)?.scale
+        if (scale != null) {
             usualSize = context.resources.configuration.fontScale
-            size(2f)
+            size(scale)
         }
         description.getAnnotation(PhoneIn::class.java)?.let {
             isInALanguage = true

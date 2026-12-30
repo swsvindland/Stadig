@@ -63,6 +63,11 @@ jobs:
       - name: Doctor
         run: Scripts/build.sh android-doctor build
 
+      - name: Every library has its checksum
+        # Here and not only in the Gradle build below, which comes after forty minutes of Swift: it builds none of the apps, and resolves what the
+        # debug builds and their device tests are made of. Libraries of other groups than may ship are said here too.
+        run: Scripts/build.sh android-gradle --continue checkAllowedGroups checkDebugAarMetadata checkDebugAndroidTestAarMetadata
+
       - name: SQLite's source is the pinned one
         # Before anything compiles it: the two files are kept out of diffs, so no review sees a change to them.
         run: Scripts/build.sh android-sqlite-check

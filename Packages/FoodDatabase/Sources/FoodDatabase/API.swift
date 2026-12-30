@@ -54,7 +54,7 @@ public final class FoodCatalog: Sendable {
         do {
             return try Catalog(url: url, kind: kind, region: region)
         } catch {
-            catalogLog.error("\(url.lastPathComponent, privacy: .public) didn't open: \(String(describing: error), privacy: .public)")
+            catalogLog.error("\(url.lastPathComponent, privacy: .public) didn't open: \(SQLiteError.logged(error), privacy: .public)")
             return nil
         }
     }
@@ -222,8 +222,9 @@ public final class FoodCatalog: Sendable {
         compounds.withLock { $0.removeAll() }
     }
 
-    /// Reads that failed since the catalogs opened; each showed as nothing found.
-    var failures: Int { catalogs.reduce(0) { $0 + $1.failures } }
+    /// Reads that failed since the catalogs opened, each of which found nothing: more of them after a lookup than before it, and what it
+    /// didn't find may be there all the same.
+    public var failures: Int { catalogs.reduce(0) { $0 + $1.failures } }
 
     /// Warm caches and pages in the background after launch.
     public func prewarm() {

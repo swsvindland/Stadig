@@ -15,6 +15,12 @@ object MacroNumbers {
         locale: Locale,
     ): String = NumberFormat.getIntegerInstance(locale).format(value)
 
+    /** An amount that Swift has rounded, with no more decimals than it has left: "2,150", "3.2", "0.45". */
+    fun amount(
+        value: Double,
+        locale: Locale,
+    ): String = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }.format(value)
+
     /** The locale's decimal mark, which Swift reads a quick add's numbers by ([MacroQuickAdd.mark]). */
     fun mark(locale: Locale): String = DecimalFormatSymbols.getInstance(locale).decimalSeparator.toString()
 

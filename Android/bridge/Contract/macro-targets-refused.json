@@ -1,0 +1,54 @@
+{
+  "canGoBack" : true,
+  "canSave" : false,
+  "canStartFrom" : true,
+  "draft" : {
+    "base" : {
+      "carbs" : 210,
+      "fat" : 60,
+      "kcal" : 2100,
+      "protein" : 180
+    },
+    "field" : "kcal",
+    "numbers" : {
+      "carbs" : 27,
+      "fat" : 8,
+      "kcal" : 900,
+      "protein" : 180
+    },
+    "text" : "900"
+  },
+  "fields" : [
+    {
+      "amount" : 900,
+      "id" : "kcal"
+    },
+    {
+      "amount" : 180,
+      "id" : "protein",
+      "percent" : 80,
+      "share" : 0.8
+    },
+    {
+      "amount" : 27,
+      "id" : "carbs",
+      "percent" : 12,
+      "share" : 0.12
+    },
+    {
+      "amount" : 8,
+      "id" : "fat",
+      "percent" : 8,
+      "share" : 0.08
+    }
+  ],
+  "gap" : -1260,
+  "problem" : "At least 1,000 kcal a day.",
+  "reference" : {
+    "carbs" : 235,
+    "fat" : 65,
+    "kcal" : 2160,
+    "protein" : 160
+  },
+  "source" : "plan"
+}

@@ -76,12 +76,12 @@ public enum LogHours {
     public static let standard = 7...20
 
     /// The hours to show: the person's own first and last where set, else ``standard``, ending the
-    /// hour before bed where that's known (minutes from midnight; a bedtime past midnight runs to the
-    /// end of the day). Set the wrong way round, they're read the right way round.
+    /// hour before bed where that's known (minutes after midnight; a bedtime past midnight, 30 for
+    /// half past twelve, runs to the end of the day). Set the wrong way round, they're read the right way round.
     public static func window(first: Int? = nil, last: Int? = nil, bed: Int? = nil) -> ClosedRange<Int> {
         let start = first ?? standard.lowerBound
         // The hour before bed, since a slot means eating in it: bed at 10 PM ends on 9 PM.
-        let end = last ?? bed.map { max(0, min(23, ($0 - 1) / 60)) } ?? standard.upperBound
+        let end = last ?? bed.map { DoseTime.isPastMidnight(bedtime: $0) ? 23 : min(23, ($0 - 1) / 60) } ?? standard.upperBound
         return min(start, end)...max(start, end)
     }
 

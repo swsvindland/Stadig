@@ -506,7 +506,7 @@ final class AppModel {
 
     func reloadMealPlans() {
         readRevisions[MealPlan.kind] = store.revision(of: MealPlan.self)
-        mealPlans = store.all(MealPlan.self).sorted { $0.start < $1.start }
+        mealPlans = MealPlans.inOrder(store.all(MealPlan.self))
     }
 
     /// Check-ins by day, and within a day oldest first (`MacroReading.checkIns`).
@@ -876,8 +876,7 @@ final class AppModel {
     }
 
     func food(barcode: String, symbology: Barcode.Symbology? = nil) -> Food? {
-        if let own = ownFoods.food(barcode: barcode, symbology: symbology) { return own }
-        return catalog.food(barcode: barcode, symbology: symbology).map { corrected($0) }
+        barcodes.food(barcode: barcode, symbology: symbology)
     }
 
     // MARK: Corrections
@@ -1965,17 +1964,15 @@ final class AppModel {
     // MARK: Data
 
     func exportCSV() throws -> [URL] {
-        let folder = URL.temporaryDirectory.appending(path: "Stadig Macro Export \(Day.today.iso)")
+        let folder = URL.temporaryDirectory.appending(path: NutritionExport.folderName(on: .today))
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try NutritionExport.tables(
+        let tables = NutritionExport.tables(
             entries: entries, weighIns: weighIns, checkIns: checkIns, days: dayStatus,
-            supplements: supplementLogs, water: water, fasts: analysis?.fasts ?? []
-        ).map { table in
-            var csv = CSVTable(header: table.header)
-            for row in table.rows { csv.append(row) }
-            let url = folder.appending(path: "\(table.name).csv")
-            try csv.data.write(to: url)
+            supplements: supplementLogs, water: water, fasts: analysis?.fasts ?? [])
+        return try NutritionExport.files(tables).map { file in
+            let url = folder.appending(path: file.name)
+            try file.data.write(to: url)
             return url
         }
     }
@@ -1995,9 +1992,7 @@ final class AppModel {
         return url
     }
 
-    private static func backupURL() -> URL {
-        URL.temporaryDirectory.appending(path: "Stadig Macro \(Day.today.iso).macrobackup")
-    }
+    private static func backupURL() -> URL { URL.temporaryDirectory.appending(path: NutritionExport.backupName(on: .today)) }
 
     /// Merges a backup in. Refuses another app's backup before writing anything.
     @discardableResult

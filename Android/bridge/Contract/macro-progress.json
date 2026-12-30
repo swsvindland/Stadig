@@ -1,0 +1,352 @@
+{
+  "analysis" : 7,
+  "calories" : {
+    "began" : {
+      "day" : "2026-12-07",
+      "kind" : "date",
+      "phase" : "Cut"
+    },
+    "days" : [
+      {
+        "full" : false
+      },
+      {
+        "full" : true
+      },
+      {
+        "full" : true,
+        "share" : 1
+      },
+      {
+        "full" : false,
+        "share" : 0.25
+      }
+    ],
+    "full" : 1,
+    "maintenance" : 2540,
+    "maintenanceY" : 0.8125,
+    "partial" : 1,
+    "target" : 2040,
+    "targetY" : 0.625
+  },
+  "discipline" : {
+    "band" : "In the zone",
+    "below" : false,
+    "logged" : 96,
+    "mark" : 0.8,
+    "note" : "Steady. There's no extra credit past 90%.",
+    "percent" : 92,
+    "share" : 0.92
+  },
+  "mealTiming" : {
+    "advice" : {
+      "detail" : "Muscle answers each meal's protein for a few hours.",
+      "kind" : "proteinMeals",
+      "title" : "Spread protein over more meals"
+    },
+    "bands" : [
+      {
+        "band" : "close",
+        "count" : 1,
+        "label" : "Under 2 h",
+        "share" : 0.125
+      },
+      {
+        "band" : "spaced",
+        "count" : 7,
+        "label" : "3–5 h",
+        "share" : 0.875
+      }
+    ],
+    "fasts" : [
+      {
+        "day" : "2026-12-06",
+        "goal" : {
+          "days" : 2,
+          "hours" : 48
+        },
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        "lasted" : {
+          "days" : 2,
+          "hours" : 4
+        },
+        "reached" : true,
+        "start" : {
+          "millis" : 1796600000000,
+          "onToday" : false
+        }
+      }
+    ],
+    "gap" : {
+      "hours" : 3,
+      "minutes" : 50
+    },
+    "isAfterBed" : true,
+    "mealsADay" : "3.4",
+    "overnight" : {
+      "hours" : 12,
+      "minutes" : 30
+    },
+    "proteinGrams" : 35,
+    "proteinMeals" : "2.6",
+    "ready" : true,
+    "toBed" : {
+      "minutes" : 40
+    },
+    "window" : {
+      "hours" : 10,
+      "minutes" : 5
+    }
+  },
+  "nutrients" : {
+    "count" : 27,
+    "days" : 7,
+    "ready" : true,
+    "rows" : [
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 210
+        },
+        "estimated" : true,
+        "key" : "magnesium",
+        "label" : "Magnesium",
+        "listed" : 72,
+        "mark" : 0.5,
+        "share" : 0.25,
+        "sources" : [
+          "Oats",
+          "Banana"
+        ],
+        "standing" : "low",
+        "target" : {
+          "unit" : "mg",
+          "value" : 420
+        },
+        "why" : "Muscles, sleep and blood sugar."
+      },
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 58.5
+        },
+        "estimated" : false,
+        "key" : "zinc",
+        "label" : "Zinc",
+        "mark" : 0.5,
+        "share" : 2.5,
+        "sources" : [
+          "Zinc 50"
+        ],
+        "standing" : "overLimit",
+        "supplements" : {
+          "unit" : "mg",
+          "value" : 50
+        },
+        "target" : {
+          "unit" : "mg",
+          "value" : 11
+        },
+        "upper" : {
+          "unit" : "mg",
+          "value" : 40
+        },
+        "why" : "Immunity and healing."
+      }
+    ]
+  },
+  "place" : {
+    "kind" : "phase",
+    "label" : "Cut",
+    "n" : 2,
+    "of" : 4
+  },
+  "quality" : {
+    "aim" : 20,
+    "days" : 7,
+    "fermentedDays" : 3,
+    "fermentedFoods" : [
+      "Greek yogurt",
+      "Kefir"
+    ],
+    "fermentedStatus" : "fair",
+    "fiber" : {
+      "amount" : {
+        "unit" : "g",
+        "value" : 31
+      },
+      "estimated" : false,
+      "key" : "fiber",
+      "label" : "Fiber",
+      "mark" : 0.5,
+      "share" : 0.375,
+      "sources" : [
+
+      ],
+      "standing" : "fine",
+      "target" : {
+        "unit" : "g",
+        "value" : 38
+      },
+      "why" : "Keeps you full."
+    },
+    "groups" : [
+      {
+        "kind" : "whole",
+        "label" : "Whole",
+        "listed" : true,
+        "percent" : 50,
+        "share" : 0.5
+      },
+      {
+        "kind" : "culinary",
+        "label" : "Cooking",
+        "listed" : false,
+        "percent" : 3,
+        "share" : 0.03125
+      },
+      {
+        "kind" : "processed",
+        "label" : "Processed",
+        "listed" : true,
+        "percent" : 25,
+        "share" : 0.25
+      },
+      {
+        "kind" : "ultraProcessed",
+        "label" : "Ultra-processed",
+        "listed" : true,
+        "percent" : 22,
+        "share" : 0.21875
+      }
+    ],
+    "known" : 81,
+    "mostFrom" : [
+      {
+        "name" : "Protein bar",
+        "percent" : 9
+      },
+      {
+        "name" : "Frozen pizza",
+        "percent" : 6
+      }
+    ],
+    "partly" : true,
+    "ready" : true,
+    "trial" : true,
+    "ultra" : 22,
+    "ultraStatus" : "fair"
+  },
+  "range" : 60,
+  "revision" : 12,
+  "shape" : {
+    "axes" : [
+      {
+        "app" : "lift",
+        "label" : "Strength",
+        "stat" : "strength"
+      },
+      {
+        "app" : "lift",
+        "label" : "Endurance",
+        "stat" : "endurance"
+      },
+      {
+        "app" : "lift",
+        "label" : "Agility",
+        "stat" : "agility"
+      },
+      {
+        "app" : "macro",
+        "label" : "Vitality",
+        "score" : 92,
+        "stat" : "vitality"
+      },
+      {
+        "app" : "macro",
+        "label" : "Discipline",
+        "score" : 28,
+        "stat" : "discipline"
+      },
+      {
+        "app" : "lift",
+        "label" : "Physique",
+        "stat" : "physique"
+      }
+    ],
+    "known" : [
+      {
+        "label" : "Vitality",
+        "score" : 92
+      },
+      {
+        "label" : "Discipline",
+        "score" : 28
+      }
+    ]
+  },
+  "today" : "2026-12-14",
+  "weight" : {
+    "chart" : {
+      "first" : "2026-10-15",
+      "from" : {
+        "text" : "81.5",
+        "unit" : "kg"
+      },
+      "marks" : [
+        {
+          "text" : "81.5",
+          "y" : 0.25
+        },
+        {
+          "text" : "82",
+          "y" : 0.5
+        },
+        {
+          "text" : "82.5",
+          "y" : 0.75
+        }
+      ],
+      "middle" : "2026-11-14",
+      "points" : [
+        {
+          "scale" : 0.375,
+          "trend" : 0.25,
+          "x" : 0
+        },
+        {
+          "trend" : 0.5,
+          "x" : 0.5
+        },
+        {
+          "scale" : 0.625,
+          "trend" : 0.75,
+          "x" : 1
+        }
+      ],
+      "to" : {
+        "text" : "82.5",
+        "unit" : "kg"
+      }
+    },
+    "latest" : {
+      "text" : "82.3",
+      "unit" : "kg"
+    },
+    "misreads" : 2,
+    "sentence" : {
+      "day" : "2027-01-03",
+      "kind" : "offCourse",
+      "phase" : "cut",
+      "target" : {
+        "text" : "80.5",
+        "unit" : "kg"
+      }
+    },
+    "verdict" : "offCourse",
+    "weekly" : {
+      "text" : "+0.20",
+      "unit" : "kg"
+    }
+  }
+}

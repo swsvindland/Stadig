@@ -6,10 +6,11 @@ import SystemCore
 // it and in what order are NutritionEngine's (`DayCards`, `UsualMeals`, `NowLine`, `DaySummary`).
 
 extension MacroRecords {
-    /// What a past day has still to catch up; nothing for today and the days ahead, whose log isn't read for it.
-    func catchUp(_ day: Day, _ moment: MacroApp.Moment) -> [UsualMeal] {
+    /// What a past day has still to catch up, out of the log as suggestions read it (`MacroApp.suggested`); nothing for today and the days
+    /// ahead.
+    func catchUp(_ day: Day, suggested: [FoodEntry], _ moment: MacroApp.Moment) -> [UsualMeal] {
         guard day < moment.today else { return [] }
-        let usual = UsualMeals.on(day, entries: foodLog.eaten, today: moment.today, calendar: moment.calendar)
+        let usual = UsualMeals.on(day, entries: suggested, today: moment.today, calendar: moment.calendar)
         return UsualMeals.missing(usual, on: day, today: moment.today, state: dayStatus.first { $0.day == day }?.state)
     }
 }
@@ -25,13 +26,24 @@ extension MacroRecords {
     func intake(on day: Day, _ moment: MacroApp.Moment) -> DayIntake {
         DayIntake(entries(on: day), doses: supplementLogs.filter { $0.day == day }, now: moment.now)
     }
+
+    /// The gap before each of a day's meals but its first, by the meal's first food, from what's been eaten: none while meal timing is off, and
+    /// none on a past day that isn't logged in full, where a snack may be missing. Today counts so far.
+    func gapsBefore(on day: Day, _ analysis: MacroAnalysis?, _ moment: MacroApp.Moment) -> [UUID: MealGap] {
+        guard settings.mealTiming, let profile, day == moment.today || analysis?.usable[day] != nil else { return [:] }
+        let person = MacroState(profile: profile, settings: settings, today: moment.today, now: moment.now)
+        return MealTiming.day(
+            day, entries: eaten(on: day.adding(days: -3)...day.adding(days: 1)), known: [day],
+            bedtime: { person.bedtime(on: $0, calendar: moment.calendar) }, calendar: moment.calendar
+        )?.gapsBefore ?? [:]
+    }
 }
 
 extension MacroLogDay {
     /// `day` as the Log tab shows it, from the records in memory and the last analysis, which has to be for the moment's own day
     /// and zone. `chips` are today's, and `usual` what a past day has still to catch up.
     init(
-        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: NowLine?, usual: [UsualOffers.Offer], status: MacroAppStatus,
+        day: Day, records: MacroRecords, analysis: MacroAnalysis?, chips: [MacroNowChip], usual: [UsualOffers.Offer], status: MacroAppStatus,
         moment: MacroApp.Moment
     ) {
         let today = moment.today
@@ -40,6 +52,8 @@ extension MacroLogDay {
         let missing = usual.map(\.meal)
         let now = day == today ? moment.now : nil
         let items = DayCards.items(DayHours.groups(on: day, entries: entries, calendar: calendar), held: missing.map(\.time), now: now)
+
+        let gaps = records.gapsBefore(on: day, analysis, moment)
 
         let strip = DayRange(today.adding(days: -5), today.adding(days: 1)).days
         let logged = Set(records.entries(on: strip[0]...strip[strip.count - 1]).map(\.day))
@@ -58,13 +72,14 @@ extension MacroLogDay {
                 switch item {
                 case .meal(let meal):
                     MacroDayItem(
-                        item, at: DayCards.addTime(to: meal, now: moment.now, calendar: calendar), meal: MacroMealCard(meal, records, calendar))
+                        item, at: DayCards.addTime(to: meal, now: moment.now, calendar: calendar),
+                        meal: MacroMealCard(meal, records, gap: gaps[meal.id], calendar))
                 case .held(let group):
                     MacroDayItem(
                         item, at: DayHours.addTime(group, now: moment.now),
                         usual: usual.filter { group.start <= $0.meal.time && $0.meal.time < group.end }.map { MacroUsualMeal($0, records, moment) })
                 case .now(let group):
-                    MacroDayItem(item, at: DayHours.addTime(group, now: moment.now), chips: chips.map { MacroNowChip.row($0, moment) } ?? [])
+                    MacroDayItem(item, at: DayHours.addTime(group, now: moment.now), chips: chips)
                 case .hours(let hours):
                     MacroDayItem(item, at: hours[0].start, hours: MacroHours(hours, window: window, now: now))
                 }
@@ -98,7 +113,7 @@ extension MacroDayItem {
 }
 
 extension MacroMealCard {
-    init(_ meal: Moment, _ records: MacroRecords, _ calendar: Calendar) {
+    init(_ meal: Moment, _ records: MacroRecords, gap: MealGap?, _ calendar: Calendar) {
         let nutrients = meal.nutrients
         let all = records.settings.showAllMacros
         let save = MacroMealSave(meal.entries, records)
@@ -107,7 +122,8 @@ extension MacroMealCard {
             startMillis: meal.start.wholeMilliseconds, kcal: Int(whole: nutrients.kcal), protein: Int(whole: nutrients.protein),
             carbs: all ? Int(whole: nutrients.carbs) : nil, fat: all ? Int(whole: nutrients.fat) : nil,
             later: meal.entries.allSatisfy(records.foodLog.isUpcoming),
-            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) }, save: save)
+            foods: meal.entries.map { MacroFoodRow($0, later: records.foodLog.isUpcoming($0)) }, save: save,
+            gap: gap.map { MacroGap(lasted: MacroDuration($0.duration), band: $0.band.rawValue, label: $0.band.label) })
     }
 }
 
@@ -142,23 +158,24 @@ extension MacroUsualMeal {
 }
 
 extension MacroNowChip {
-    static func row(_ line: NowLine, _ moment: MacroApp.Moment) -> [MacroNowChip] {
+    /// `id` is what a tap on a chip sends back (`NowChips.id`).
+    static func row(_ line: NowLine, id: (String) -> String, _ moment: MacroApp.Moment) -> [MacroNowChip] {
         line.meals.map { chip in
             switch chip {
             case .sameAs(let usual):
                 MacroNowChip(
-                    id: chip.id, kind: "sameAs", name: SavedMeals.suggestedName(usual.entries),
+                    id: id(chip.id), kind: "sameAs", name: SavedMeals.suggestedName(usual.entries),
                     detail: usual.entries.map(\.name).joined(separator: ", "), foods: usual.entries.count,
                     sameAs: MacroRelativeDay(of: usual.start, moment), kcal: Int(whole: usual.nutrients.kcal))
             case .saved(let meal):
                 MacroNowChip(
-                    id: chip.id, kind: "meal", name: meal.name, detail: meal.foods.map(\.name).joined(separator: ", "),
+                    id: id(chip.id), kind: "meal", name: meal.name, detail: meal.foods.map(\.name).joined(separator: ", "),
                     foods: meal.foods.count, kcal: Int(whole: meal.nutrients.kcal))
             }
         }
             + line.foods.map { food in
                 MacroNowChip(
-                    id: food.id, kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name, foods: 1,
+                    id: id(food.id), kind: "food", name: SavedMeals.shortName(food.template.name), detail: food.template.name, foods: 1,
                     kcal: Int(whole: food.template.nutrients.kcal))
             }
     }

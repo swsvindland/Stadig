@@ -47,7 +47,7 @@ extension AppModel {
             return plan.meals(on: day).filter { !done.contains($0.id) }.compactMap { meal in
                 guard let recipe = plan.recipe(meal.recipeID) else { return nil }
                 return WeekPlanned(
-                    id: meal.id, time: day.at(minutes: Int((meal.slot.hour * 60).rounded())), name: recipe.title,
+                    id: meal.id, time: meal.time(calendar: .current), name: recipe.title,
                     foods: recipe.items.map(\.name), nutrients: recipe.nutrients)
             }
         }

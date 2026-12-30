@@ -131,10 +131,11 @@ internal fun LoggerTop(
     if (!at.isBeside) Eyebrow(at.spoken, words.padding(horizontal = START).padding(bottom = UNDER_IT))
 }
 
-/** Takes no room of its own here: it stands in the middle of the row over it, which is the handle's. */
+/** Takes no room of its own here: it stands in the middle of the row over it, which is the handle's, and has that one's height too. */
 private fun Modifier.upInTheHandlesRow(): Modifier =
     layout { measurable, room ->
-        val it = measurable.measure(room.copy(minWidth = 0, minHeight = 0))
+        val high = room.maxHeight + HANDLE_ROW.roundToPx()
+        val it = measurable.measure(room.copy(minWidth = 0, minHeight = 0, maxHeight = high))
         layout(it.width, 0) { it.placeRelative(0, -(HANDLE_ROW.roundToPx() + it.height) / 2) }
     }
 

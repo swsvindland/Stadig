@@ -1,0 +1,100 @@
+{
+  "analysis" : 2,
+  "asksAgainMillis" : 1797256860000,
+  "caveat" : "The hours are typical, not exact: a big or carb-heavy last meal pushes them later, and training, a low-carb diet or being lean brings them earlier. Autophagy timed to the hour comes from mice; nobody can say at which hour it rises in people.",
+  "past" : [
+    {
+      "day" : "2026-12-11",
+      "goal" : {
+        "hours" : 16
+      },
+      "id" : "00000000-0000-0000-0000-00000000001F",
+      "lasted" : {
+        "hours" : 16,
+        "minutes" : 5
+      },
+      "reached" : true,
+      "start" : {
+        "millis" : 1797035400000,
+        "onToday" : false
+      }
+    },
+    {
+      "day" : "2026-12-09",
+      "goal" : {
+        "hours" : 16
+      },
+      "id" : "00000000-0000-0000-0000-000000000020",
+      "lasted" : {
+        "hours" : 11
+      },
+      "reached" : false,
+      "start" : {
+        "millis" : 1796864400000,
+        "onToday" : false
+      }
+    }
+  ],
+  "phases" : [
+    {
+      "detail" : "Blood sugar and insulin rise with the meal and settle over 2–4 hours; a big or fatty meal takes longer.",
+      "hours" : "0–4 h",
+      "phase" : 0,
+      "state" : "passed",
+      "title" : "Digesting"
+    },
+    {
+      "detail" : "Insulin is low and the liver's glycogen keeps blood sugar steady. Fat burning picks up as the hours pass. Most overnight fasts end here.",
+      "hours" : "4–12 h",
+      "phase" : 1,
+      "state" : "passed",
+      "title" : "Insulin low"
+    },
+    {
+      "detail" : "Fat is now the main fuel. The liver's glycogen runs low by about a day in, and ketones start to rise: sooner after training or a low-carb meal.",
+      "hours" : "12–24 h",
+      "phase" : 2,
+      "state" : "passed",
+      "title" : "Fat burning"
+    },
+    {
+      "detail" : "The liver makes ketones and new glucose. Growth hormone rises several-fold, metabolic rate holds or rises slightly, and hunger usually peaks on day 2, then eases. Sodium, potassium and magnesium matter now.",
+      "hours" : "1–3 days",
+      "phase" : 3,
+      "state" : "now",
+      "title" : "Ketosis"
+    },
+    {
+      "detail" : "Ketones keep climbing and the brain runs more on them, so protein breakdown slows. Past 5 days, breaking the fast needs care, best with a doctor.",
+      "hours" : "3 days +",
+      "phase" : 4,
+      "state" : "ahead",
+      "title" : "Deep ketosis"
+    }
+  ],
+  "revision" : 3,
+  "running" : {
+    "breaking" : "Break it with something small and easy (eggs, yogurt, soup), then an ordinary meal a couple of hours later.",
+    "earliestMillis" : 1797112800000,
+    "fraction" : 0.8333333333333334,
+    "goal" : {
+      "days" : 2,
+      "hours" : 48
+    },
+    "id" : "00000000-0000-0000-0000-00000000001E",
+    "lasted" : {
+      "hours" : 40
+    },
+    "less" : 36,
+    "more" : 60,
+    "salt" : "Past a day, sodium, potassium and magnesium matter: water with a pinch of salt helps, and dizziness on standing is the sign you need more.",
+    "start" : {
+      "millis" : 1797112800000,
+      "onToday" : false
+    },
+    "toGo" : {
+      "hours" : 8
+    }
+  },
+  "today" : "2026-12-14"
+}

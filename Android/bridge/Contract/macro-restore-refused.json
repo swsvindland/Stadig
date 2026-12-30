@@ -1,0 +1,11 @@
+{
+  "records" : 0,
+  "refused" : "This backup is from Stadig Lift. Restore it there.",
+  "status" : {
+    "analysis" : 1,
+    "onboarded" : false,
+    "revision" : 0,
+    "supplements" : false,
+    "today" : "2026-12-14"
+  }
+}

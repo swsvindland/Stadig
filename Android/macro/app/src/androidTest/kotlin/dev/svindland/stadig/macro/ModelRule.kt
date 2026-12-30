@@ -4,6 +4,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.macro.catalog.CatalogFile
 import dev.svindland.stadig.macro.shared.MacroAppBridge
 import dev.svindland.stadig.macro.shared.MacroAppModel
+import dev.svindland.stadig.macro.shared.MacroOutsideWindow
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.DeviceZone
 import kotlinx.coroutines.CoroutineScope
@@ -21,10 +22,11 @@ import java.util.UUID
 const val READY_MILLIS = 60_000L
 
 /**
- * The app's model over the real Swift core, in memory, at a time the test sets. [over] is for a test that has a call fail. All of it
- * goes with the test.
+ * The app's model over the real Swift core, in memory, at a time the test sets. [over] is for a test that has a call fail, or makes one
+ * itself, and [outside] for one of what shows outside the window. All of it goes with the test.
  */
 class ModelRule(
+    private val outside: MacroOutsideWindow? = null,
     over: (MacroAppBridge) -> MacroAppBridge = { it },
 ) : ExternalResource() {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,8 +44,8 @@ class ModelRule(
             .toEpochMilli()
 
     val model by lazy {
-        val real = RealMacroAppBridge("", catalogPath = catalog::path, inMemory = true)
-        MacroAppModel(over(real), { now }, DeviceZone.zone, { DeviceZone.check().join() }, scope)
+        val real = RealMacroAppBridge("", catalogPath = catalog::path, region = { "US" }, inMemory = true)
+        MacroAppModel(over(real), { now }, DeviceZone.zone, { DeviceZone.check().join() }, scope, outside = outside)
     }
 
     /** Fills the store as a debug launch with these arguments does (`-seedSampleData` and what goes with it). */

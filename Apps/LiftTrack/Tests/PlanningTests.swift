@@ -298,7 +298,8 @@ struct PlanningTests {
         let app = TestApp()
         let model = app.onboarded()
         var current = blockRunningAWeek(app, model)
-        current.block.loadingWeeks = 1
+        // Four weeks of loading: with one, its deload would begin today on a Monday, and the next block start today instead of waiting.
+        current.block.loadingWeeks = 4
         model.save(current)
         let end = try #require(model.analysis?.block?.end)
         let next = model.generate(kind: .standard, start: model.nextBlockStart)

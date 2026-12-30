@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkStepper
-import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.numberLocale
 import dev.svindland.stadig.design.repeatingClickable
 import dev.svindland.stadig.design.resolve
@@ -93,7 +92,8 @@ private val PART_HEIGHT = 48.dp
  * drop's weight and reps. − and + change the reps, a tap on a drop's weight opens its stepper, and bursts are added or taken
  * off the end. A drop's reps read "about 8" until they're changed. Every number is Swift's: a tap sends what it did, to the
  * set this was drawn from, and the answer redraws the row. A drop's weight that was [refused] says so under its stepper, which stays open
- * for as long.
+ * for as long. A burst more or less moves what's around the row, and once there are as many as can be, what takes one off stands where "Add a
+ * burst" was. The dock or the sheet this is in holds a second tap back from what has moved ([placesThatMoveWith]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -169,8 +169,7 @@ internal fun SetPartsRow(
             }
         } else {
             FlowRow(
-                // One more can bring the rows up under the finger, and its + to where "Add a burst" was.
-                Modifier.fillMaxWidth().ignoringSecondTap(parts.parts.size, fromTheFirst = false),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 maxItemsInEachRow = if (burst) BURSTS_A_ROW else 1,

@@ -21,6 +21,13 @@ struct SQLiteError: Error, CustomStringConvertible {
     var code: Int32
     var message: String
     var description: String { "SQLite \(code): \(message)" }
+
+    /// An error as a log has it: SQLite's by its number alone, since its words can quote what was looked for. One of ours has none.
+    static func logged(_ error: any Error) -> String {
+        if let error = error as? SQLiteError { return error.code == 0 ? error.message : "SQLite \(error.code)" }
+        let system = error as NSError
+        return "\(system.domain) \(system.code)"
+    }
 }
 
 /// The row a statement is on, read in place.
@@ -142,7 +149,7 @@ final class ConnectionPool: Sendable {
             try with(body)
         } catch {
             failures.add(1, ordering: .relaxed)
-            catalogLog.error("\(self.url.lastPathComponent, privacy: .public): \(String(describing: error), privacy: .public)")
+            catalogLog.error("\(self.url.lastPathComponent, privacy: .public): \(SQLiteError.logged(error), privacy: .public)")
         }
     }
 

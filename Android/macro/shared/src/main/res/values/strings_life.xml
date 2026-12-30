@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The finish line's sentences (FinishLineSheet.swift) and the life modes' (SettingsView.swift), in iOS's words. -->
+<resources>
+    <!-- Plan's row. %1$s is a waist, "83 cm". -->
+    <string name="finish_line_default">Finish line · %1$s · Default</string>
+    <string name="finish_line_own">Finish line · %1$s</string>
+    <string name="finish_line_of_height">0.46 of your height: where cutting stops</string>
+    <string name="finish_line_yours">Your own: where cutting stops</string>
+    <!-- Under the field: the step a waist is taken to (%1$s, one of the first two), then the default. -->
+    <string name="finish_line_to_a_half">To the half centimetre.</string>
+    <string name="finish_line_to_a_quarter">To the quarter inch.</string>
+    <string name="finish_line_is_default">%1$s This is the default, 0.46 of your height.</string>
+    <string name="finish_line_the_default">%1$s The default, 0.46 of your height, is %2$s.</string>
+    <string name="finish_line_use_default">Use the default, %1$s</string>
+    <string name="finish_line_field_centimetres">Waist, in centimetres</string>
+    <string name="finish_line_field_inches">Waist, in inches</string>
+    <!-- How long a life mode runs, beside its name on Plan. %1$s is its last day, "Sun, Jan 3". -->
+    <string name="life_mode_until">until %1$s</string>
+    <string name="life_mode_ongoing">ongoing</string>
+    <!-- What can be started. -->
+    <string name="life_mode_vacation">Vacation</string>
+    <string name="life_mode_ill">Ill</string>
+    <string name="life_mode_crunch">Crunch</string>
+    <string name="life_mode_eyebrow">Life mode</string>
+    <string name="life_mode_eyebrow_new">Life mode · new</string>
+    <string name="life_mode_purpose_vacation">No logging expected, and the days don\'t count against you. The first days back aren\'t read as fat gain.</string>
+    <string name="life_mode_purpose_ill">No logging expected while it lasts, and the days don\'t count against you.</string>
+    <string name="life_mode_purpose_crunch">Only protein and maintenance calories are asked of you until it ends.</string>
+</resources>

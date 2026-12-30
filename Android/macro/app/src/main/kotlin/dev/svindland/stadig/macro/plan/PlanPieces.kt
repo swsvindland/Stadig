@@ -1,12 +1,14 @@
 package dev.svindland.stadig.macro.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -18,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkColor
+import dev.svindland.stadig.design.LocalAccent
 import dev.svindland.stadig.design.inkCard
 import dev.svindland.stadig.design.resolve
 
@@ -80,6 +85,30 @@ internal fun CardTitle(
             color = Ink.text.resolve(),
         ),
 )
+
+/** What a card opens or does in a few words of the accent, on a line of its own under what it's about. */
+@Composable
+internal fun WordButton(
+    words: String,
+    testTag: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) = Box(
+    Modifier
+        .testTag(testTag)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = TOUCH_TARGET),
+    contentAlignment = Alignment.CenterStart,
+) {
+    BasicText(
+        words,
+        style =
+            bodyStyle().copy(
+                fontWeight = FontWeight.SemiBold,
+                color = (if (enabled) Ink.words(LocalAccent.current) else Ink.text3).resolve(),
+            ),
+    )
+}
 
 /** The least a finger is given. */
 internal val TOUCH_TARGET = 48.dp

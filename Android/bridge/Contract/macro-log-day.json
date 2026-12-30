@@ -71,6 +71,14 @@
             "timeMillis" : 1797249660000
           }
         ],
+        "gap" : {
+          "band" : "spaced",
+          "label" : "3–5 h",
+          "lasted" : {
+            "hours" : 3,
+            "minutes" : 20
+          }
+        },
         "kcal" : 225,
         "later" : false,
         "protein" : 9,

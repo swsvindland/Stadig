@@ -316,9 +316,6 @@ struct ShapeGlyph: View {
     let scores: [StatKind: Int]
     var size: CGFloat = 62
 
-    /// The phone's order (`ScoreShape.order` in the app's Stadig.swift).
-    static let order: [StatKind] = [.strength, .endurance, .agility, .vitality, .discipline, .physique]
-
     var body: some View {
         Canvas { context, canvas in
             // The design's figure: a radius of 80 in a 172-point box, strokes to scale.
@@ -339,7 +336,7 @@ struct ShapeGlyph: View {
                 spokes.addLine(to: point(index, 1))
             }
             context.stroke(spokes, with: .color(WatchInk.track), lineWidth: 2.5 * scale)
-            let corners = Self.order.enumerated().compactMap { index, stat in
+            let corners = ShapeFacts.corners.enumerated().compactMap { index, stat in
                 scores[stat].map { point(index, min(100, max(0, Double($0))) / 100) }
             }
             guard corners.count > 2 else { return }
@@ -353,6 +350,6 @@ struct ShapeGlyph: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your shape")
         .accessibilityValue(
-            Self.order.map { "\($0.label) \(scores[$0].map(String.init) ?? "not measured yet")" }.joined(separator: ", "))
+            ShapeFacts.corners.map { "\($0.label) \(scores[$0].map(String.init) ?? "not measured yet")" }.joined(separator: ", "))
     }
 }

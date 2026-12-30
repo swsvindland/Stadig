@@ -1,0 +1,9 @@
+{
+  "canSave" : true,
+  "line" : {
+    "isDefault" : true,
+    "standard" : "83",
+    "unit" : "cm",
+    "waist" : "83"
+  }
+}

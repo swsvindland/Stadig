@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The finish line's sheet (FinishLineSheet.swift) and the life modes' (SettingsView.swift), in iOS's words. -->
+<resources>
+    <string name="finish_line_plan">Plan</string>
+    <string name="finish_line_title">Finish line</string>
+    <string name="finish_line_detail">The waist where Stadig Macro\'s cuts end. Two tapes in a row at or under it, and the fat loss is done. So it is when the plan next decides what follows, if your last tape, moved by your weight since, is at or under it.</string>
+    <string name="finish_line_cancel">Cancel</string>
+    <string name="finish_line_save">Save</string>
+    <!-- What the sheet couldn't read. iOS reads it with the page. -->
+    <string name="finish_line_problem">Couldn\'t load your finish line.</string>
+    <string name="life_title">Life</string>
+    <string name="life_start">Start a life mode</string>
+    <!-- iOS's without its first sentence, "Shared with Stadig Lift.": the Android apps don't share them yet. -->
+    <string name="life_note">Vacation and illness expect no logging and don\'t count against you; the first days back aren\'t read as fat gain. Crunch asks only for protein and maintenance calories.</string>
+    <string name="life_when">When</string>
+    <string name="life_starts">Starts</string>
+    <string name="life_open_ended">Until it\'s better</string>
+    <string name="life_ends">Ends</string>
+    <string name="life_end_today">End today</string>
+    <string name="life_delete">Delete</string>
+    <string name="life_cancel">Cancel</string>
+    <string name="life_ok">OK</string>
+    <string name="life_save">Save</string>
+    <string name="life_problem">Couldn\'t load that life mode.</string>
+</resources>

@@ -23,6 +23,8 @@ class LiftHealthTest {
         object : HealthCore {
             override suspend fun opened() = Unit
 
+            override suspend fun started() = Unit
+
             override suspend fun look(request: String): BridgeResult<String> {
                 asked += "look"
                 val link = """{"state":"connected","saves":true,"notAllowed":[]}"""

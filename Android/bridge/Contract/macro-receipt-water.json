@@ -1,0 +1,21 @@
+{
+  "foods" : 0,
+  "kcal" : 0,
+  "kind" : "water",
+  "repeated" : false,
+  "status" : {
+    "analysis" : 2,
+    "onboarded" : true,
+    "revision" : 3,
+    "supplements" : false,
+    "today" : "2026-12-14"
+  },
+  "toNow" : false,
+  "tracker" : {
+    "volume" : {
+      "unit" : "ml",
+      "value" : 250
+    }
+  },
+  "undo" : 9
+}

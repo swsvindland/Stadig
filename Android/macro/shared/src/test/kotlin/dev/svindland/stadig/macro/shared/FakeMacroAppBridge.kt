@@ -27,8 +27,18 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val startAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
     val checkInsAnswers = ArrayDeque<BridgeResult<MacroCheckInsScreen>>()
+    val progressAnswers = ArrayDeque<BridgeResult<MacroProgressScreen>>()
+    val shapeAnswers = ArrayDeque<BridgeResult<MacroShapeScreen>>()
+    val sourcesAnswers = ArrayDeque<BridgeResult<SourcesView>>()
+    val nutrientsAnswers = ArrayDeque<BridgeResult<MacroNutrientsScreen>>()
+    val weekFoodAnswers = ArrayDeque<BridgeResult<MacroWeekFood>>()
 
-    /** The answers of [changePlan] and [answerWeek], in the order they're called. */
+    /** What a [weekFood] call answers when nothing is queued for it. */
+    var weekFoodOf: ((MacroWeekFoodRequest) -> MacroWeekFood)? = null
+
+    val putAwayAnswers = ArrayDeque<BridgeResult<MacroPutAwayList>>()
+
+    /** The answers of those, in the order they're called. */
     val changeAnswers = ArrayDeque<BridgeResult<MacroPlanResult>>()
 
     val composerAnswers = ArrayDeque<BridgeResult<MacroComposerScreen>>()
@@ -52,6 +62,9 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val moreAnswers = ArrayDeque<BridgeResult<MacroTodayMore>>()
 
+    /** What each [todayMore] was sent as put away. */
+    val moreAway = mutableListOf<List<MacroPutAway>>()
+
     /** What a [todayMore] call answers when nothing is queued for it. */
     var moreOf: ((CallMoment) -> MacroTodayMore)? = null
 
@@ -62,7 +75,7 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /**
      * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods], [changeMeal], [logFits],
-     * [markDay] and [saveWeighIn], in the order they're called.
+     * [logFix], [markDay], [saveWeighIn], [markDoses], [takeExtra], [deleteDoses], [addWater] and [logDrink], in the order they're called.
      */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -72,6 +85,9 @@ class FakeMacroAppBridge : MacroAppBridge {
     val statusCalls = mutableListOf<CallMoment>()
     val onboardingCalls = mutableListOf<MacroOnboardingRequest>()
     val completeCalls = mutableListOf<MacroOnboardingAnswers>()
+
+    /** The person's own targets that came with each of [completeCalls]. */
+    val completedOwn = mutableListOf<MacroTargetNumbers?>()
     val seedCalls = mutableListOf<Pair<MacroDebugSeed, CallMoment>>()
     val todayCalls = mutableListOf<CallMoment>()
     val settleCalls = mutableListOf<CallMoment>()
@@ -82,8 +98,87 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     val startCalls = mutableListOf<Pair<MacroPlanStart, CallMoment>>()
     val checkInsCalls = mutableListOf<CallMoment>()
+    val progressCalls = mutableListOf<Pair<MacroProgressRequest, CallMoment>>()
+    val shapeCalls = mutableListOf<CallMoment>()
 
-    /** What [changePlan] and [answerWeek] were called with, in order, and when. */
+    /** By the page's name. */
+    val sourcesCalls = mutableListOf<Pair<String, CallMoment>>()
+    val nutrientsCalls = mutableListOf<CallMoment>()
+    val weekFoodCalls = mutableListOf<Pair<MacroWeekFoodRequest, CallMoment>>()
+    val putAwayCalls = mutableListOf<Pair<MacroPutAwayRequest, CallMoment>>()
+
+    /** The answers of [foodEditor], [saveFood] and [favorite], in the order they're called. */
+    val foodEditorAnswers = ArrayDeque<BridgeResult<MacroFoodEditorScreen>>()
+    val foodSavedAnswers = ArrayDeque<BridgeResult<MacroFoodSaved>>()
+    val favoriteAnswers = ArrayDeque<BridgeResult<MacroFavorite>>()
+
+    /** What those three were called with, in order, and when. */
+    val ownFoodsCalls = mutableListOf<Pair<Any, CallMoment>>()
+
+    /** The answers of [settings] and [changeSetting], in the order they're called, and [foodData]'s. */
+    val settingsAnswers = ArrayDeque<BridgeResult<MacroSettingsScreen>>()
+    val foodDataAnswers = ArrayDeque<BridgeResult<MacroFoodData>>()
+
+    /** The change those two were called with, null for a reading, in order, and when. */
+    val settingsCalls = mutableListOf<Pair<MacroSettingChange?, CallMoment>>()
+
+    /** The answers of [trackers], and what it was called with. */
+    val trackersAnswers = ArrayDeque<BridgeResult<MacroTrackers>>()
+    val trackersCalls = mutableListOf<Pair<MacroTrackersRequest, CallMoment>>()
+
+    /** The answers of [fast], and what it was called with. */
+    val fastAnswers = ArrayDeque<BridgeResult<MacroFastScreen>>()
+    val fastCalls = mutableListOf<Pair<MacroFastRequest, CallMoment>>()
+
+    /** The answers of [supplements], [supplementEditor], [caffeine] and [tracking], and what those of them that are asked something were. */
+    val supplementsAnswers = ArrayDeque<BridgeResult<MacroSupplementsScreen>>()
+    val supplementEditorAnswers = ArrayDeque<BridgeResult<MacroSupplementEditorScreen>>()
+    val caffeineAnswers = ArrayDeque<BridgeResult<MacroCaffeineScreen>>()
+    val trackingAnswers = ArrayDeque<BridgeResult<MacroTracking>>()
+    val supplementsCalls = mutableListOf<CallMoment>()
+    val supplementEditorCalls = mutableListOf<Pair<MacroSupplementEditorRequest, CallMoment>>()
+    val caffeineCalls = mutableListOf<Pair<MacroCaffeineRequest, CallMoment>>()
+    val trackingCalls = mutableListOf<CallMoment>()
+
+    /** The answers of [outside], and those of [reminders] and [changeReminder] in the order they're called. */
+    val outsideAnswers = ArrayDeque<BridgeResult<MacroOutside>>()
+    val reminderAnswers = ArrayDeque<BridgeResult<MacroReminderSettings>>()
+    val outsideCalls = mutableListOf<CallMoment>()
+
+    /** The change those two were called with, null for a reading, in order, and when. */
+    val reminderCalls = mutableListOf<Pair<MacroReminderChange?, CallMoment>>()
+
+    /** The answers of [openCatalogs] and [barcode], in the order they're called, and what each was called with. */
+    val catalogAnswers = ArrayDeque<BridgeResult<MacroCatalogsOpened>>()
+    val barcodeAnswers = ArrayDeque<BridgeResult<MacroBarcodeAnswer>>()
+    val catalogCalls = mutableListOf<MacroCatalogsOpen>()
+    val barcodeCalls = mutableListOf<Pair<MacroBarcodeAsk, CallMoment>>()
+
+    /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
+    val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
+    val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
+    val csvAnswers = ArrayDeque<BridgeResult<MacroCSVMade>>()
+    val eraseAnswers = ArrayDeque<BridgeResult<MacroAppStatus>>()
+
+    /** What those four were called with, in order, and when: "backup" with its folder, "restore" with its file, "csv" and "erase". */
+    val dataCalls = mutableListOf<Pair<String, CallMoment>>()
+
+    /** What a [targets] call answers, and what they were called with. */
+    var targetsOf: ((MacroTargetsRequest) -> MacroTargetsScreen)? = null
+    val targetsCalls = mutableListOf<Pair<MacroTargetsRequest, CallMoment>>()
+
+    /** The next [targets] waits for it before it returns its answer; then it clears. */
+    var targetsHold: CompletableDeferred<Unit>? = null
+
+    /** The same of the finish line and the life modes. */
+    var finishLineOf: ((MacroFinishLineRequest) -> MacroFinishLineScreen)? = null
+    val finishLineCalls = mutableListOf<Pair<MacroFinishLineRequest, CallMoment>>()
+    var finishLineHold: CompletableDeferred<Unit>? = null
+    var lifeModeOf: ((MacroLifeRequest) -> MacroLifeAnswer)? = null
+    val lifeModeCalls = mutableListOf<Pair<MacroLifeRequest, CallMoment>>()
+    var lifeModeHold: CompletableDeferred<Unit>? = null
+
+    /** What [changePlan], [answerWeek], [saveTargets], [saveFinishLine] and [saveLifeMode] were called with, in order, and when. */
     val changeCalls = mutableListOf<Pair<Any, CallMoment>>()
 
     val composerCalls = mutableListOf<Pair<MacroComposerRequest, CallMoment>>()
@@ -155,17 +250,29 @@ class FakeMacroAppBridge : MacroAppBridge {
     /** The next call for Plan waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var planHold: CompletableDeferred<Unit>? = null
 
+    /** The same for the next [progress] call. */
+    var progressHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [weekFood] call that looks for a food. */
+    var searchHold: CompletableDeferred<Unit>? = null
+
+    /** The same for the next [putAway] call. */
+    var putAwayHold: CompletableDeferred<Unit>? = null
+
     /** The same for the next start. */
     var startHold: CompletableDeferred<Unit>? = null
 
     /** Every call for Replan's plan or the phases waits for it, for as long as it's here. */
     var sheetHold: CompletableDeferred<Unit>? = null
 
-    /** The same for the next [changePlan] or [answerWeek]. */
+    /** The same for the next of those that change the plan. */
     var changeHold: CompletableDeferred<Unit>? = null
 
     /** The next write waits for it before it returns its answer (chosen when the call arrives); then it clears. */
     var writeHold: CompletableDeferred<Unit>? = null
+
+    /** Holds the next of [dataCalls] until it's completed. */
+    var dataHold: CompletableDeferred<Unit>? = null
 
     private var lastStatus: BridgeResult<MacroAppStatus>? = null
 
@@ -199,11 +306,12 @@ class FakeMacroAppBridge : MacroAppBridge {
     }
 
     override suspend fun completeOnboarding(
-        answers: MacroOnboardingAnswers,
+        finish: MacroOnboardingFinish,
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroAppStatus> {
-        completeCalls += answers
+        completeCalls += finish.answers
+        completedOwn += finish.own
         onboardingMoments += CallMoment(nowMillis, zoneId)
         val gate = completeHold
         completeHold = null
@@ -392,9 +500,9 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ): BridgeResult<MacroTodayMore> {
-        check(request.hidden.isEmpty()) { "Nothing can be put away yet" }
         val moment = CallMoment(nowMillis, zoneId)
         moreCalls += moment
+        moreAway += request.hidden
         val gate = moreHold
         moreHold = null
         val answer =
@@ -460,6 +568,177 @@ class FakeMacroAppBridge : MacroAppBridge {
         zoneId: String,
     ) = write(token, CallMoment(nowMillis, zoneId))
 
+    override suspend fun trackers(
+        request: MacroTrackersRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTrackers> {
+        trackersCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(trackersAnswers.removeFirstOrNull()) { "No trackers queued" }
+    }
+
+    override suspend fun markDoses(
+        mark: MacroDoseMark,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(mark, CallMoment(nowMillis, zoneId))
+
+    override suspend fun takeExtra(
+        request: MacroExtraRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteDoses(
+        request: MacroDosesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun addWater(
+        request: MacroWaterRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun logDrink(
+        request: MacroDrinkRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun fast(
+        request: MacroFastRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFastScreen> {
+        fastCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(fastAnswers.removeFirstOrNull()) { "No fast queued" }
+    }
+
+    override suspend fun startFast(
+        start: MacroFastStart,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(start, CallMoment(nowMillis, zoneId))
+
+    override suspend fun endFast(
+        end: MacroFastEnd,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(end, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeFast(
+        edit: MacroFastEdit,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(edit, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteFast(
+        request: MacroFastDelete,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun supplements(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementsScreen> {
+        supplementsCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(supplementsAnswers.removeFirstOrNull()) { "No supplements queued" }
+    }
+
+    override suspend fun supplementEditor(
+        request: MacroSupplementEditorRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementEditorScreen> {
+        supplementEditorCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(supplementEditorAnswers.removeFirstOrNull()) { "No editor queued" }
+    }
+
+    override suspend fun saveSupplement(
+        save: MacroSupplementSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun pauseSupplement(
+        pause: MacroSupplementPause,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(pause, CallMoment(nowMillis, zoneId))
+
+    override suspend fun removeSupplement(
+        remove: MacroSupplementRemove,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(remove, CallMoment(nowMillis, zoneId))
+
+    override suspend fun caffeine(
+        request: MacroCaffeineRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroCaffeineScreen> {
+        caffeineCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(caffeineAnswers.removeFirstOrNull()) { "No cut-back queued" }
+    }
+
+    override suspend fun tracking(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTracking> {
+        trackingCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(trackingAnswers.removeFirstOrNull()) { "Nothing tracked queued" }
+    }
+
+    override suspend fun changeTracking(
+        change: MacroTrackingChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(change, CallMoment(nowMillis, zoneId))
+
+    override suspend fun openCatalogs(request: MacroCatalogsOpen): BridgeResult<MacroCatalogsOpened> {
+        catalogCalls += request
+        return checkNotNull(catalogAnswers.removeFirstOrNull()) { "No opened catalogs queued" }
+    }
+
+    override suspend fun barcode(
+        request: MacroBarcodeAsk,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroBarcodeAnswer> {
+        barcodeCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(barcodeAnswers.removeFirstOrNull()) { "No barcode queued" }
+    }
+
+    override suspend fun outside(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroOutside> {
+        outsideCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(outsideAnswers.removeFirstOrNull()) { "Nothing outside queued" }
+    }
+
+    override suspend fun reminders(
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(null, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeReminder(
+        change: MacroReminderChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(change, CallMoment(nowMillis, zoneId))
+
+    private fun reminders(
+        change: MacroReminderChange?,
+        moment: CallMoment,
+    ): BridgeResult<MacroReminderSettings> {
+        reminderCalls += change to moment
+        return checkNotNull(reminderAnswers.removeFirstOrNull()) { "No reminders queued" }
+    }
+
     private suspend fun write(
         what: Any,
         moment: CallMoment,
@@ -470,6 +749,74 @@ class FakeMacroAppBridge : MacroAppBridge {
         val answer = checkNotNull(receipts.removeFirstOrNull()) { "No receipt queued" }
         gate?.await()
         return answer
+    }
+
+    override suspend fun progress(
+        request: MacroProgressRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroProgressScreen> {
+        progressCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = progressHold
+        progressHold = null
+        val answer = checkNotNull(progressAnswers.removeFirstOrNull()) { "No answer for Progress queued" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun shape(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroShapeScreen> {
+        shapeCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(shapeAnswers.removeFirstOrNull()) { "No answer for Your shape queued" }
+    }
+
+    override suspend fun nutrients(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroNutrientsScreen> {
+        nutrientsCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(nutrientsAnswers.removeFirstOrNull()) { "No answer for the nutrients queued" }
+    }
+
+    override suspend fun weekFood(
+        request: MacroWeekFoodRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroWeekFood> {
+        weekFoodCalls += request to CallMoment(nowMillis, zoneId)
+        val answer =
+            weekFoodAnswers.removeFirstOrNull()
+                ?: BridgeResult.Ok(checkNotNull(weekFoodOf) { "No answer for the week's food queued" }(request))
+        if (request.search) searchHold.also { searchHold = null }?.await()
+        return answer
+    }
+
+    override suspend fun logFix(
+        request: MacroFixRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun putAway(
+        request: MacroPutAwayRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroPutAwayList> {
+        putAwayCalls += request to CallMoment(nowMillis, zoneId)
+        val answer = checkNotNull(putAwayAnswers.removeFirstOrNull()) { "No answer to putting away queued" }
+        putAwayHold.also { putAwayHold = null }?.await()
+        return answer
+    }
+
+    override suspend fun sources(
+        screen: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SourcesView> {
+        sourcesCalls += screen to CallMoment(nowMillis, zoneId)
+        return checkNotNull(sourcesAnswers.removeFirstOrNull()) { "No answer for a page's sources queued" }
     }
 
     override suspend fun plan(
@@ -530,6 +877,146 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = change(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun saveTargets(
+        save: MacroTargetsSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun targets(
+        request: MacroTargetsRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTargetsScreen> {
+        targetsCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = targetsHold
+        targetsHold = null
+        val answer = checkNotNull(targetsOf) { "No answer for the targets" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
+
+    override suspend fun foodEditor(
+        request: MacroFoodEditorRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFoodEditorScreen> {
+        ownFoodsCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(foodEditorAnswers.removeFirstOrNull()) { "No food's numbers queued" }
+    }
+
+    override suspend fun saveFood(
+        save: MacroFoodSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFoodSaved> {
+        ownFoodsCalls += save to CallMoment(nowMillis, zoneId)
+        return checkNotNull(foodSavedAnswers.removeFirstOrNull()) { "No saved food queued" }
+    }
+
+    override suspend fun favorite(
+        change: MacroFavoriteChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFavorite> {
+        ownFoodsCalls += change to CallMoment(nowMillis, zoneId)
+        return checkNotNull(favoriteAnswers.removeFirstOrNull()) { "No star queued" }
+    }
+
+    override suspend fun settings(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSettingsScreen> {
+        settingsCalls += null to CallMoment(nowMillis, zoneId)
+        return checkNotNull(settingsAnswers.removeFirstOrNull()) { "No settings queued" }
+    }
+
+    override suspend fun changeSetting(
+        change: MacroSettingChange,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSettingsScreen> {
+        settingsCalls += change to CallMoment(nowMillis, zoneId)
+        return checkNotNull(settingsAnswers.removeFirstOrNull()) { "No settings queued" }
+    }
+
+    override suspend fun foodData(): BridgeResult<MacroFoodData> =
+        checkNotNull(foodDataAnswers.removeFirstOrNull()) { "No food data queued" }
+
+    override suspend fun makeBackup(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("backup $folder", CallMoment(nowMillis, zoneId), backupAnswers)
+
+    override suspend fun restoreBackup(
+        path: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("restore $path", CallMoment(nowMillis, zoneId), restoreAnswers)
+
+    override suspend fun makeCsv(
+        folder: String,
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("csv $folder", CallMoment(nowMillis, zoneId), csvAnswers)
+
+    override suspend fun debugErase(
+        nowMillis: Long,
+        zoneId: String,
+    ) = data("erase", CallMoment(nowMillis, zoneId), eraseAnswers)
+
+    private suspend fun <T> data(
+        what: String,
+        moment: CallMoment,
+        answers: ArrayDeque<BridgeResult<T>>,
+    ): BridgeResult<T> {
+        dataCalls += what to moment
+        val gate = dataHold
+        dataHold = null
+        val answer = checkNotNull(answers.removeFirstOrNull()) { "No answer queued for $what" }
+        gate?.await()
+        return answer
+    }
+
+    override suspend fun saveFinishLine(
+        save: MacroFinishLineSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun finishLine(
+        request: MacroFinishLineRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFinishLineScreen> {
+        finishLineCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = finishLineHold
+        finishLineHold = null
+        val answer = checkNotNull(finishLineOf) { "No answer for the finish line" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
+
+    override suspend fun saveLifeMode(
+        save: MacroLifeSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = change(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun lifeMode(
+        request: MacroLifeRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLifeAnswer> {
+        lifeModeCalls += request to CallMoment(nowMillis, zoneId)
+        val gate = lifeModeHold
+        lifeModeHold = null
+        val answer = checkNotNull(lifeModeOf) { "No answer for a life mode" }(request)
+        gate?.await()
+        return BridgeResult.Ok(answer)
+    }
 
     private suspend fun change(
         what: Any,

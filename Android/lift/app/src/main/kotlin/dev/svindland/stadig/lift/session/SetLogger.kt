@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import dev.svindland.stadig.design.NumeralText
 import dev.svindland.stadig.design.STEPPER_BUTTON_WIDTH
 import dev.svindland.stadig.design.SheetContent
 import dev.svindland.stadig.design.numberLocale
+import dev.svindland.stadig.design.pageScroll
 import dev.svindland.stadig.design.rememberLeavingAField
 import dev.svindland.stadig.design.rememberSheetClosing
 import dev.svindland.stadig.design.resolve
@@ -299,7 +298,7 @@ private fun StrengthControls(
         rating: Rating?,
         reps: Int? = null,
     ) = send(about(logger, SessionActions.LOG, rating = rating?.raw, reps = reps))
-    AnsweredDock(refused, answers = { WhatLogsIt(logger) { log(it) } }) {
+    AnsweredDock(refused, answers = { WhatLogsIt(logger) { log(it) } }, rows = logger.parts?.parts?.size ?: 0) {
         LoggerHeader(logger)
         LoadAndReps(
             load = logger.load,
@@ -418,7 +417,7 @@ internal fun MissedSheet(
             Column(
                 Modifier
                     .testTag("logger.missedSheet")
-                    .verticalScroll(rememberScrollState())
+                    .pageScroll()
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 16.dp),

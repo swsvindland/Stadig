@@ -8,7 +8,9 @@
 
     <string name="weight_title">Weight</string>
     <string name="weight_weigh_in">Weigh in</string>
+    <!-- What a tap on the tile does, before today's reading and after it. -->
     <string name="weight_hint">Opens the weigh-in</string>
+    <string name="weight_trend_hint">Opens the trend on Progress</string>
 
     <string name="weigh_in_today">Today</string>
     <string name="weigh_in_cancel">Cancel</string>
@@ -24,6 +26,8 @@
     <string name="weigh_in_later">That\'s later than now.</string>
     <string name="weigh_in_recent">Recent</string>
     <string name="weigh_in_swipe">Swipe to ignore one</string>
+    <!-- One of them, for a screen reader and for what couldn't be done to it: "Sat, Dec 12, 81.4 kg". -->
+    <string name="weigh_in_reading">%1$s, %2$s</string>
     <string name="weigh_in_ignore">Ignore</string>
     <string name="weigh_in_use">Use</string>
     <string name="weigh_in_delete">Delete</string>

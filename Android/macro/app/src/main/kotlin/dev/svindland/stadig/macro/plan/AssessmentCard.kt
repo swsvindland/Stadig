@@ -20,6 +20,7 @@ import dev.svindland.stadig.macro.shared.PlanText
 @Composable
 internal fun AssessmentCard(
     assessment: MacroAssessment,
+    onSetTargets: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PlanCard(spacing = 12.dp, modifier.testTag("plan.assessment")) {
@@ -44,5 +45,7 @@ internal fun AssessmentCard(
             style = bodyStyle().copy(color = Ink.text.resolve()),
         )
         Bullets(assessment.learned, spacing = 6.dp)
+        // A coach's or a dietitian's numbers instead, while it learns.
+        if (!assessment.own) WordButton(stringResource(R.string.targets_set_own), "plan.setOwnTargets", onSetTargets)
     }
 }

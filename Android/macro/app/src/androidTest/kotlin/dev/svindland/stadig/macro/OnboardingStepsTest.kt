@@ -101,7 +101,7 @@ class OnboardingStepsTest {
 
     private fun built(): MacroAppModel =
         MacroAppModel(
-            RealMacroAppBridge("", catalogPath = { null }, inMemory = true),
+            RealMacroAppBridge("", catalogPath = { null }, region = { "US" }, inMemory = true),
             System::currentTimeMillis,
             DeviceZone.zone,
             { DeviceZone.check().join() },
@@ -128,7 +128,7 @@ class OnboardingStepsTest {
             ) {
                 val flow = remember { MacroOnboardingViewModel(built, firstStep) { "nb-NO" }.also { setup = it } }
                 InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
-                    MacroTheme { OnboardingFlow(flow) }
+                    MacroTheme { OnboardingFlow(flow, onSetTargets = {}) }
                 }
             }
         }
@@ -361,7 +361,7 @@ class OnboardingStepsTest {
         tap("onboarding.birthYear")
         waitFor("onboarding.birthYears")
         try {
-            phone.setInTouchMode(false)
+            useTheKeys()
             rule.waitForIdle()
             phone.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
             rule.waitForIdle()
@@ -439,7 +439,7 @@ class OnboardingStepsTest {
             InterceptPlatformTextInput(
                 { request, next -> if (connects) next.startInputMethod(request) else awaitCancellation() },
             ) {
-                MacroTheme { OnboardingFlow(flow) }
+                MacroTheme { OnboardingFlow(flow, onSetTargets = {}) }
             }
         }
         waitFor("onboarding.birthYear")
@@ -486,7 +486,12 @@ class OnboardingStepsTest {
         val built = built()
         restoration.setContent {
             // Remembered alone, so a restore makes a new one, as a new process does.
-            MacroTheme { OnboardingFlow(remember { MacroOnboardingViewModel(built, null) { "nb-NO" } }) }
+            MacroTheme {
+                OnboardingFlow(
+                    remember { MacroOnboardingViewModel(built, null) { "nb-NO" } },
+                    onSetTargets = {},
+                )
+            }
         }
         waitFor("onboarding.getStarted")
         press("onboarding.getStarted")

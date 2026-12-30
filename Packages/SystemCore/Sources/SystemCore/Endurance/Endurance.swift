@@ -145,6 +145,16 @@ public struct RestPlan: Hashable, Codable, Sendable {
     }
 }
 
+extension RestPlan {
+    /// As it was written, within a day: a session's time is worked out from its rests, and more is from a damaged file.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        target = clamp(try c.decode(Int.self, forKey: .target), 0, 86_400)
+        minimum = clamp(try c.decode(Int.self, forKey: .minimum), 0, 86_400)
+        heartRateGuided = try c.decode(Bool.self, forKey: .heartRateGuided)
+    }
+}
+
 public enum RestRole: String, Codable, Sendable {
     /// The deadlift off the floor, the blocks or the rack: the one lift that starts past two minutes.
     case deadlift

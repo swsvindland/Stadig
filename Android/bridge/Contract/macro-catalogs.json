@@ -1,0 +1,12 @@
+{
+  "open" : {
+    "foods" : "\/data\/packs\/foods\/off.db",
+    "region" : "us",
+    "supplements" : "\/data\/packs\/labels\/supplements.db"
+  },
+  "opened" : {
+    "changed" : true,
+    "foods" : true,
+    "supplements" : false
+  }
+}

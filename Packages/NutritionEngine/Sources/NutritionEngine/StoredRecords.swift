@@ -4,8 +4,8 @@ import SystemRecords
 
 // The records every Stadig Macro device reads and writes: the iPhone, iPad, Mac and Vision Pro app,
 // the Watch app and Android alike, so they agree on kinds and versions. Records that need the food
-// catalog are in FoodLogging (FoodRecords.swift), and the meal plan's is the app's own (its
-// StoredRecords.swift). Kinds never change once shipped; bump a schemaVersion (and teach `migrate`)
+// catalog are in FoodLogging (FoodRecords.swift), and the meal plan's is in MealPlanner
+// (MealPlanRecord.swift). Kinds never change once shipped; bump a schemaVersion (and teach `migrate`)
 // when a record's shape changes.
 
 extension MacroSettings: StoredRecord {

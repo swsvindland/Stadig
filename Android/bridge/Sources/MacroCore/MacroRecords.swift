@@ -1,3 +1,4 @@
+import FoodLogging
 import Foundation
 import NutritionEngine
 import SystemCore
@@ -22,8 +23,15 @@ struct MacroRecords: Equatable {
     var lifeModes: [LifeModePeriod]
     /// Newest first, as the store has them.
     var savedMeals: [SavedMeal]
+    var ownRecords: OwnRecords
+
+    /// The person's own foods, stars and corrections, which are asked before a catalog is.
+    var own: OwnFoods { ownRecords.own }
 
     var onboarded: Bool { MacroReading.onboarded(profile: profile, settings: settings) }
+
+    /// The person's choice, or until they've made one, whether there's a stack: paused ones count, as a pause is a break.
+    var tracksSupplements: Bool { settings.supplements(hasStack: !supplements.isEmpty) }
 
     /// The records as NutritionEngine takes them for `moment`, without what Stadig Lift publishes on iOS: no training calendar
     /// and no strength or measurements until the Android apps share them. Nil without a profile.
@@ -54,8 +62,8 @@ struct MacroRecords: Equatable {
 
     /// Puts what a write stored in its place, and takes out what it deleted. Says when that has to be analysed, and nil for a kind
     /// that isn't kept in step: then everything has to be read again. The kinds here are those saved from the pages food is logged
-    /// on, minutes apart; a plan or a setting changes once in a week, and can wait for the reading. Another kind gets a case here
-    /// and one in `MacroPatchTests`, which compares with a fresh read.
+    /// on, minutes apart, and the settings, where a switch waits for its answer; a plan changes once in weeks, and can wait for the
+    /// reading. Another kind gets a case here and one in `MacroPatchTests`, which compares with a fresh read.
     mutating func take<Record: StoredRecord>(
         _ type: Record.Type, saved: [Record], deleted: Set<UUID>, now: Date
     ) -> MacroApp.AnalysisDue? {
@@ -80,6 +88,42 @@ struct MacroRecords: Equatable {
                 return a.updatedAt != b.updatedAt ? a.updatedAt < b.updatedAt : Self.comesBefore(a, b)
             }
             return .now
+        // What a dose holds, a glass and a fast count toward the day where it's shown, straight from the records. The week's vitamins, the
+        // check-in and the actions are the analysis's, and wait as they do for food.
+        case is Supplement.Type:
+            supplements = MacroReading.supplements(Self.merged(supplements, saved, deleted, by: Self.comesBefore))
+            return .settle
+        case is SupplementLog.Type:
+            supplementLogs = Self.merged(supplementLogs, saved, deleted) { a, b in
+                a.date != b.date ? a.date < b.date : Self.comesBefore(a, b)
+            }
+            return .settle
+        case is WaterLog.Type:
+            water = Self.merged(water, saved, deleted) { a, b in a.date != b.date ? a.date < b.date : Self.comesBefore(a, b) }
+            return .settle
+        case is Fast.Type:
+            fasts = Self.merged(fasts, saved, deleted) { a, b in a.start != b.start ? a.start < b.start : Self.comesBefore(a, b) }
+            return .settle
+        // What's logged keeps its numbers, so there's nothing in these to analyse.
+        case is CustomFoodRecord.Type:
+            ownRecords.foods = Self.merged(ownRecords.foods, saved, deleted, by: Self.comesBefore)
+            return .no
+        case is FoodCorrection.Type:
+            ownRecords.corrections = Self.merged(ownRecords.corrections, saved, deleted, by: Self.comesBefore)
+            return .no
+        case is FavoriteRecord.Type:
+            ownRecords.favorites = Self.merged(ownRecords.favorites, saved, deleted, by: Self.comesBefore)
+            return .no
+        case is MacroSettings.Type:
+            // The ones in force are held, and not the others there may be: any other change can put another in force, which only a reading finds.
+            guard deleted.isEmpty, saved.count == 1, let changed = Self.asRead(saved[0]) as? MacroSettings, changed.id == settings.id,
+                changed.onboardedAt == settings.onboardedAt
+            else { return nil }
+            let before = settings
+            settings = changed
+            if changed.differsOnlyInWhatsShown(from: before) { return .no }
+            // The day's caffeine and water are worked out by what's tracked, and no target is.
+            return changed.differsOnlyInTracking(from: before) ? .settle : .now
         default: return nil
         }
     }
@@ -112,5 +156,24 @@ struct MacroRecords: Equatable {
                     deleted: false))
         }
         return order(a).comesBefore(order(b))
+    }
+}
+
+/// The three kinds of a person's own foods as the store has them, each newest first, with what they come to beside them: every food that's
+/// found is looked up in that.
+struct OwnRecords: Equatable {
+    var foods: [CustomFoodRecord] { didSet { own.foods = OwnFoods(foods: foods).foods } }
+    var corrections: [FoodCorrection] { didSet { own.corrections = OwnFoods(corrections: corrections).corrections } }
+    var favorites: [FavoriteRecord] { didSet { own.favorites = OwnFoods(favorites: favorites).favorites } }
+    private(set) var own: OwnFoods
+
+    init(foods: [CustomFoodRecord], corrections: [FoodCorrection], favorites: [FavoriteRecord]) {
+        (self.foods, self.corrections, self.favorites) = (foods, corrections, favorites)
+        own = OwnFoods(foods: foods, corrections: corrections, favorites: favorites)
+    }
+
+    /// When the record a food's numbers are from was written. Nil for one that goes by the catalog's.
+    func stamp(of food: String) -> Date? {
+        corrections.first { $0.food.id == food }?.updatedAt ?? foods.first { $0.food.id == food }?.updatedAt
     }
 }

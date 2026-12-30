@@ -31,9 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ThinRuler
+import dev.svindland.stadig.design.inTheRowsPlace
 import dev.svindland.stadig.design.resolve
+import dev.svindland.stadig.design.takesAKeyboardsFocus
 import dev.svindland.stadig.macro.Measure
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.shared.LogMeasure
@@ -47,11 +50,16 @@ private const val NUMERAL = 20f
 private val PART_GAP = 5.dp
 private val LINE_GAP = 2.dp
 
-/** What's left of the day in a line ("1,601 kcal · 102 g protein left · 624 planned"), over a thin ruler of its calories. */
+/**
+ * What's left of the day in a line ("1,601 kcal · 102 g protein left · 624 planned"), over a thin ruler of its calories. It's where the
+ * [focus] on the day's foods goes once the last of them is deleted, and the day [isEmpty].
+ */
 @Composable
 internal fun DayLine(
     summary: MacroDaySummary,
     format: LogFormat,
+    focus: RowsFocus,
+    isEmpty: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val strings = format.strings
@@ -71,6 +79,9 @@ internal fun DayLine(
             parts,
             Modifier
                 .testTag("log.left")
+                .inTheRowsPlace(focus, isEmpty)
+                // With foods there it would be a stop on the way to them, with nothing to do.
+                .then(if (isEmpty) Modifier.takesAKeyboardsFocus() else Modifier)
                 .clearAndSetSemantics { text = AnnotatedString(spoken) },
         )
         summary.fraction?.let {

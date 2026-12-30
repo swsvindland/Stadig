@@ -13,8 +13,12 @@ import androidx.compose.ui.input.key.type
 internal class SheetPage(
     val barLabel: String,
     val barTag: String,
+    /** What a screen reader is told that it is, as it comes up. */
+    val title: String,
     /** What it's for is done, or its food has gone. */
     val done: Boolean,
+    /** There's something on it yet: until then it has no day to be another. */
+    val isRead: Boolean,
     /** What was set on it is on its way in, and nothing more is taken. */
     val isOut: Boolean,
     val step: Any,

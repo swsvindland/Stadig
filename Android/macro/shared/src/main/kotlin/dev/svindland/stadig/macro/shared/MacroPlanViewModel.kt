@@ -11,7 +11,7 @@ typealias MacroPlanState = MacroPageState<MacroPlanScreen>
 class MacroPlanViewModel(
     model: MacroAppModel,
 ) : ViewModel() {
-    private val reader = MacroPageReader(viewModelScope, model, model::plan)
+    private val reader = MacroPageReader(viewModelScope, model) { model.plan() }
     val state: StateFlow<MacroPlanState> = reader.state
 
     /** After a failure: asks again. */

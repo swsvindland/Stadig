@@ -42,10 +42,13 @@ public struct MacroProgress: Hashable, Codable, Sendable {
 public struct WaterGlass: Hashable, Sendable, Identifiable {
     public var label: String
     public var ml: Double
+    /// How many ounces its label says it holds. Nil for one that goes by a name.
+    public var ounces: Double?
 
-    public init(label: String, ml: Double) {
+    public init(label: String, ml: Double, ounces: Double? = nil) {
         self.label = label
         self.ml = ml
+        self.ounces = ounces
     }
 
     public var id: String { label }
@@ -55,7 +58,7 @@ extension Hydration {
     /// A glass and a bottle in the person's units: fluid ounces for people who weigh in pounds.
     public static func glasses(fluidOunces: Bool) -> [WaterGlass] {
         fluidOunces
-            ? [WaterGlass(label: "8 oz", ml: 236.6), WaterGlass(label: "16.9 oz", ml: 500)]
+            ? [WaterGlass(label: "8 oz", ml: 236.6, ounces: 8), WaterGlass(label: "16.9 oz", ml: 500, ounces: 16.9)]
             : [WaterGlass(label: "Glass", ml: 250), WaterGlass(label: "Bottle", ml: 500)]
     }
 }

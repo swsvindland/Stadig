@@ -24,6 +24,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A food's amount over a fake bridge: what each key is sent with, what a save sends and when again, and what closes the sheet. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,6 +35,9 @@ class MacroAmountViewModelTest {
     ) : MacroAppBridge by fake {
         /** The food as it's stored; null once it has gone. */
         var food: MacroAmount? = AmountFixtures.CUPS.amount
+
+        /** Whether a food to log has only got other numbers, and what's set on it stays. Without, it hasn't got the unit any more. */
+        var onlyNumbersChange = false
 
         /** While it's here every amount waits for it. */
         var hold: CompletableDeferred<Unit>? = null
@@ -56,9 +60,11 @@ class MacroAmountViewModelTest {
             val food = food ?: return BridgeResult.Ok(MacroAmountScreen(null, letGo = false))
             val state = request.state ?: return BridgeResult.Ok(MacroAmountScreen(food, letGo = false))
             // As Swift does, whatever the key is.
-            if (state.copy != food.state.copy) return BridgeResult.Ok(MacroAmountScreen(food, letGo = true))
+            if (state.copy != food.state.copy && !onlyNumbersChange) {
+                return BridgeResult.Ok(MacroAmountScreen(food, letGo = true))
+            }
             val text = request.key?.let { state.after(it) } ?: state.text
-            val now = state.copy(text = text, selected = request.key == null && state.selected)
+            val now = food.state.copy(text = text, selected = request.key == null && state.selected)
             val amount = food.copy(state = now, shown = text, changed = text != food.state.text)
             return BridgeResult.Ok(MacroAmountScreen(amount, letGo = false))
         }
@@ -98,7 +104,7 @@ class MacroAmountViewModelTest {
     private fun status(
         revision: Long,
         today: String = "2026-12-16",
-    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today)
+    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today, supplements = false)
 
     private fun receipt(
         kind: String,
@@ -573,7 +579,10 @@ class MacroAmountViewModelTest {
         assertNotNull(model.problem.value)
     }
 
-    /** Midnight takes the logger it was opened from to today, and drops the time that was picked there. What's keyed stays. */
+    /**
+     * Midnight takes the logger it was opened from to today, and drops the time that was picked there. Either can be the only one that's
+     * another. What's keyed stays.
+     */
     @Test
     fun aFoodIsLoggedWhereItsPageLogsByThen() {
         val amount = viewModel()
@@ -582,8 +591,10 @@ class MacroAmountViewModelTest {
         val keyed = amount.now.screen?.amount
         amount.logAt("2026-12-14", LATER)
         val asked = keypad.asked.size
+        amount.logAt(day = null, LATER)
+        assertEquals(asked + 1, keypad.asked.size, "The first was no change, and the day alone is one")
         amount.logAt(day = null, toMillis = null)
-        assertEquals(asked + 1, keypad.asked.size, "The first was no change")
+        assertEquals(asked + 2, keypad.asked.size, "So is the time")
         assertEquals(keyed, amount.now.screen?.amount)
         fake.receipts += receipt(MacroReceipts.LOGGED)
         amount.save()
@@ -618,6 +629,60 @@ class MacroAmountViewModelTest {
         amount.close()
         assertEquals(2, saves.size)
         assertNotNull(model.problem.value)
+    }
+
+    /** Midnight comes with the food's sheet open. What it can't log then is the new day's, and so it's put right by the same food on that day. */
+    @Test
+    fun aFoodThatsOpenOverMidnightIsTheNewDays() {
+        val amount = adding()
+        moves(revision = 1, today = "2026-12-17")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertNotNull(amount.now.problem)
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        assertNull(model.problem.value, "It's this sheet's to say, or to put right")
+        amount.save()
+        amount.close()
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value, "There's nothing left to try again: that would log another")
+    }
+
+    /** So is one that the page has taken from another day to today, where the same food is opened next. */
+    @Test
+    fun aFoodItsPageTookToTodayIsTodays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.logAt(day = null, toMillis = null)
+        fake.receipts += listOf(storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        amount.close()
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        amount.save()
+        amount.close()
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+    }
+
+    /** Try again on the sheet is another Add, and so the new day's too. What failed on the day before is over with it, and not said twice. */
+    @Test
+    fun whatsTriedAgainOnTheSheetAfterMidnightIsTheNewDays() {
+        val amount = adding()
+        fake.receipts += listOf(storage, storage, receipt(MacroReceipts.LOGGED))
+        amount.save()
+        moves(revision = 1, today = "2026-12-17")
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        amount.tryAgain(checkNotNull(amount.now.problem))
+        assertNull(model.problem.value, "It's the sheet's to say for as long as that's open")
+        hold.complete(Unit)
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openFood("usda:168878", NAME, "search", day = null, toMillis = null)
+        amount.save()
+        amount.close()
+        assertEquals(3, saves.size)
+        assertNull(model.problem.value)
     }
 
     @Test
@@ -730,6 +795,154 @@ class MacroAmountViewModelTest {
         assertEquals(emptyList(), fake.writes)
     }
 
+    // MARK: Taken elsewhere
+
+    /** What's set on it is saved first, once however often it's pressed, since the food goes as it stands on the sheet. */
+    @Test
+    fun aFoodIsTakenWithWhatWasSetOnIt() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        val hold = CompletableDeferred<Unit>().also { fake.writeHold = it }
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.take(taken::add)
+        amount.take(taken::add)
+        assertEquals(emptyList(), taken)
+        hold.complete(Unit)
+        assertEquals(
+            "15",
+            saves
+                .single()
+                .request.state
+                ?.text,
+        )
+        assertEquals(listOf(ROW.id), taken)
+        assertTrue(amount.now.done)
+    }
+
+    @Test
+    fun aFoodWithNothingSetOnItIsOnlyTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.take(taken::add)
+        assertEquals(listOf(ROW.id), taken)
+        assertEquals(emptyList(), fake.writes)
+        assertTrue(amount.now.done)
+        amount.close()
+        amount.openLogged(ROW)
+        amount.setTime(LATER)
+        fake.receipts += receipt(MacroReceipts.SAVED)
+        amount.take(taken::add)
+        assertEquals(LATER, saves.single().toMillis, "Its time is a change as well")
+        assertEquals(2, taken.size)
+    }
+
+    /** It stays on the sheet, which says so, and Try again there is of the same tap. */
+    @Test
+    fun aFoodThatCouldntBeSavedIsntTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.take(taken::add)
+        val problem = assertNotNull(amount.now.problem)
+        assertEquals(MacroTap(MacroDoing.SAVE, ROW.fullName), problem.tap)
+        assertFalse(amount.now.done)
+        assertEquals(emptyList(), taken)
+        amount.tryAgain(problem)
+        assertEquals(listOf(ROW.id), taken)
+        assertTrue(amount.now.done)
+    }
+
+    /** The person has gone on: foods picked out under what they're doing by now would be a surprise. */
+    @Test
+    fun aSheetThatHasGoneOnlySaves() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.take(taken::add)
+        amount.close()
+        model.tryAgain(assertNotNull(model.problem.value))
+        assertEquals(2, saves.size)
+        assertNull(model.problem.value)
+        assertEquals(emptyList(), taken)
+    }
+
+    /** It's shown as it is now, and what was meant for it as it was isn't done to it. */
+    @Test
+    fun aFoodThatHasChangedIsntTaken() {
+        val amount = editing()
+        val taken = mutableListOf<String>()
+        amount.type("15")
+        keypad.food = changed
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.take(taken::add)
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals(emptyList(), taken)
+    }
+
+    @Test
+    fun aFoodToLogIsntTaken() {
+        val taken = mutableListOf<String>()
+        adding().take(taken::add)
+        assertEquals(emptyList(), taken)
+        assertEquals(emptyList(), fake.writes)
+    }
+
+    // MARK: Of a saved meal
+
+    private val replaced get() = fake.writes.map { it.first as MacroMealChange }
+
+    @Test
+    fun aMealsFoodIsSavedInTheMeal() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        assertEquals(MacroAmountRequest(ROW.id, food = null, MEAL, state = null, key = null), keypad.asked.single())
+        amount.type("15")
+        assertEquals(setOf<String?>(MEAL), keypad.asked.map { it.meal }.toSet())
+        // Both are the meal's page's, or nobody's.
+        amount.delete()
+        amount.take { fail("A meal's food isn't taken elsewhere") }
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED))
+        amount.save()
+        val change = replaced.single()
+        assertEquals(MacroMealChanges.REPLACE to MEAL, change.kind to change.meal)
+        assertEquals(ROW.id to MEAL, change.amount?.entry to change.amount?.meal)
+        assertEquals("15", change.amount?.state?.text)
+        amount.tryAgain(assertNotNull(amount.now.problem))
+        assertNotEquals(replaced[0].action, replaced[1].action)
+        assertTrue(amount.now.done)
+    }
+
+    /** Someone else's change to it is shown as with one that's logged, by the meal's own food. */
+    @Test
+    fun aMealsFoodThatHasChangedIsShownAsItIs() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        amount.type("15")
+        keypad.food = changed
+        fake.receipts += receipt(MacroReceipts.TOO_LATE, canRetry = false)
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("2", amount.text)
+        assertEquals(MEAL, keypad.asked.last().meal)
+    }
+
+    /** The two can have the same id, and saving one doesn't put the other right. */
+    @Test
+    fun aMealsFoodIsntTheOneThatsLogged() {
+        val amount = viewModel().also { it.openInMeal(ROW, MEAL) }
+        fake.receipts += listOf(storage, receipt(MacroReceipts.SAVED), receipt(MacroReceipts.SAVED))
+        amount.save()
+        amount.close()
+        amount.openLogged(ROW)
+        amount.save()
+        amount.close()
+        assertNotNull(model.problem.value)
+        amount.openInMeal(ROW, MEAL)
+        amount.save()
+        assertNull(model.problem.value)
+    }
+
     // MARK: What happens behind it
 
     private fun moves(
@@ -823,11 +1036,79 @@ class MacroAmountViewModelTest {
     @Test
     fun theTimeItOpenedForStays() {
         val amount = adding(toMillis = LATER)
-        amount.setTime(LATER + 60_000)
+        amount.type("9")
         keypad.food = changed
         moves(revision = 3)
         assertTrue(amount.now.screen!!.hasChanged)
         assertEquals(LATER, amount.now.screen?.toMillis)
+    }
+
+    /** Nor are the day and the time that midnight took it to since: those it was opened for would be yesterday's again. */
+    @Test
+    fun theDayItsOnByThenStays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        moves(revision = 3)
+        assertEquals("2", amount.text)
+        assertFalse(amount.now.screen!!.hasChanged, "Nothing that was set here is lost")
+        assertNull(amount.now.screen?.day)
+        assertNull(amount.now.screen?.toMillis)
+    }
+
+    /** Midnight comes while the food is being read, and Swift lets go of it as it was: the new day waits behind that read, and isn't lost. */
+    @Test
+    fun aDayThatWaitsBehindWhatsLetGoOfStays() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        val hold = CompletableDeferred<Unit>().also { keypad.hold = it }
+        moves(revision = 3)
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        hold.complete(Unit)
+        assertEquals("2", amount.text)
+        assertNull(amount.now.screen?.day)
+        assertNull(amount.now.screen?.toMillis)
+        fake.receipts += receipt(MacroReceipts.LOGGED)
+        amount.save()
+        assertEquals(listOf<String?>(null), saves.map { it.day })
+        assertEquals(listOf<Long?>(null), saves.map { it.toMillis })
+    }
+
+    /** By a save that comes too late as well. */
+    @Test
+    fun aSaveThatsTooLateStaysOnItsDay() {
+        val amount = viewModel()
+        amount.openFood("usda:168878", NAME, "search", day = "2026-12-14", LATER)
+        amount.type("9")
+        amount.logAt(day = null, toMillis = null)
+        keypad.food = changed
+        fake.receipts += listOf(receipt(MacroReceipts.TOO_LATE, canRetry = false), receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        amount.save()
+        assertEquals(listOf(null, null), saves.map { it.day })
+        assertEquals(listOf(null, null), saves.map { it.toMillis })
+        assertTrue(amount.now.done)
+    }
+
+    /** A food to log at other numbers than the sheet said: how much of it stays as it was set, and one more tap logs what's shown then. */
+    @Test
+    fun whatsSetOnAFoodToLogStaysAtItsNewNumbers() {
+        val amount = adding()
+        amount.type("9")
+        keypad.food = changed
+        keypad.onlyNumbersChange = true
+        fake.receipts += listOf(receipt(MacroReceipts.TOO_LATE, canRetry = false), receipt(MacroReceipts.LOGGED))
+        amount.save()
+        assertTrue(amount.now.screen!!.hasChanged)
+        assertEquals("9", amount.text)
+        assertFalse(amount.now.done)
+        amount.save()
+        assertEquals(listOf("9", "9"), saves.map { it.request.state?.text })
+        assertEquals(listOf(opened.state.copy, "newer"), saves.map { it.request.state?.copy })
+        assertTrue(amount.now.done)
     }
 
     /** It moved twice, and the second time is still asked about. */
@@ -990,6 +1271,7 @@ class MacroAmountViewModelTest {
 
     private companion object {
         const val NAME = "Rice, white, cooked"
+        const val MEAL = "33333333-3333-4333-8333-333333333333"
         const val NOW = 1_797_260_400_000L
         const val LATER = NOW + 3_600_000
         const val SETTLES = 6

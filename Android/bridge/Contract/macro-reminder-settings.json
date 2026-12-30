@@ -1,0 +1,20 @@
+{
+  "fastAlerts" : false,
+  "on" : true,
+  "revision" : 3,
+  "times" : [
+    {
+      "label" : "Morning",
+      "minutes" : 480,
+      "symbol" : "sunrise",
+      "time" : "morning"
+    },
+    {
+      "label" : "Bedtime",
+      "minutes" : 1410,
+      "symbol" : "moon.zzz",
+      "time" : "bedtime"
+    }
+  ],
+  "tracksMealTiming" : true
+}

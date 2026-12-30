@@ -71,7 +71,6 @@ extension MacroCoreSuites {
             #expect(screen.rows.allSatisfy { !$0.best } && Set(screen.rows.map(\.key)).count == screen.rows.count)
         }
 
-        /// Favourites and own foods come from records that nothing on Android writes yet.
         @Test func anOwnFoodsGroupIsntThereWithoutOne() throws {
             let kinds = try HandLog.logger(try HandLog.app(HandLog.usually("Banana", 100, 9))).groups.map(\.kind)
             #expect(!kinds.contains("myFoods") && !kinds.contains("favorites") && !kinds.isEmpty)
