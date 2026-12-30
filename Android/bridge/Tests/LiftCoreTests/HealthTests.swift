@@ -883,6 +883,22 @@ extension LiftCoreSuites {
             #expect(answer.link?.state == "connected" && answer.read != nil)
         }
 
+        @Test func anEraseForgetsWhatWasRead() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                reading.workouts = [try Self.run()]
+            }
+            #expect(try phone.values.weight?.value == 81 && !Self.workouts(phone.app).isEmpty)
+            let plan = try #require(try phone.ask(force: true).read)
+            _ = try phone.app.debugErase(nowMillis: Self.now, zoneID: Today.oslo)
+            #expect(try phone.values == HealthValues() && Self.workouts(phone.app).isEmpty)
+            var reading = Self.nothing(plan.ticket)
+            reading.weight = HealthSample(atMillis: Self.now, value: 81)
+            try phone.take(reading)
+            #expect(phone.values == HealthValues(), "asked for before the erase")
+        }
+
         @Test func sampleStepsStandInUntilThereAreSome() throws {
             let phone = Phone(try PlanScreenTests.seeded())
             #expect(try phone.today().steps != nil)
