@@ -98,8 +98,10 @@ class RemindersTest {
         fast: String? = null,
     ) = runBlocking { reminders().take(answer, fast) }
 
+    /** The alarm is gone once it has rung, as it is after a restart. */
     private fun ringAt(moment: Long) {
         now = moment
+        alarm.setFor = null
         runBlocking { reminders().ring() }
     }
 
@@ -141,13 +143,16 @@ class RemindersTest {
         assertShown("morning supplements")
     }
 
-    /** It's written down before it's given: a process that ends in between has given it for all that the next one knows. */
+    /**
+     * It's written down, and the alarm set for the next one, before it's given: a process that ends in between has given it for all that
+     * the next one knows, and the next one comes.
+     */
     @Test
     fun writtenDownFirst() {
-        take(said(morning))
+        take(said(morning, midday))
         shade.fails = true
-        now = at(8)
-        assertTrue(runCatching { runBlocking { reminders().ring() } }.isFailure)
+        assertTrue(runCatching { ringAt(at(8)) }.isFailure)
+        assertEquals("Nobody else would set it", at(12, 30), alarm.setFor)
         shade.fails = false
         ringAt(at(8, 1))
         assertShown()
@@ -155,12 +160,14 @@ class RemindersTest {
 
     @Test
     fun soIsOneThatsGivenAsTheAppIsOpened() {
-        take(said(morning))
+        take(said(morning, midday))
         now = at(8, 20)
+        alarm.setFor = null
         shade.fails = true
-        assertTrue(runCatching { take(said(given = listOf(morning))) }.isFailure)
+        assertTrue(runCatching { take(said(midday, given = listOf(morning))) }.isFailure)
+        assertEquals(at(12, 30), alarm.setFor)
         shade.fails = false
-        take(said(given = listOf(morning)))
+        take(said(midday, given = listOf(morning)))
         assertShown()
     }
 

@@ -9,6 +9,9 @@ import java.nio.file.StandardCopyOption
 internal class OutsideFile(
     private val file: File,
 ) : ReminderFile {
+    /** The next text while it's being written. */
+    private val next get() = File("$file.new")
+
     override fun read(): String? =
         try {
             file.readText()
@@ -18,9 +21,7 @@ internal class OutsideFile(
 
     @Throws(IOException::class)
     override fun write(text: String) {
-        val folder = checkNotNull(file.absoluteFile.parentFile)
-        Files.createDirectories(folder.toPath())
-        val next = File(folder, "${file.name}.new")
+        Files.createDirectories(checkNotNull(file.absoluteFile.parentFile).toPath())
         next.outputStream().use {
             it.write(text.toByteArray())
             it.fd.sync()
@@ -28,8 +29,10 @@ internal class OutsideFile(
         Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
+    /** With what a process that ended as it wrote has left. */
     @Throws(IOException::class)
     override fun delete() {
         Files.deleteIfExists(file.toPath())
+        Files.deleteIfExists(next.toPath())
     }
 }

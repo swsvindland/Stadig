@@ -4,13 +4,17 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.toArgb
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.openTheApp
 import dev.svindland.stadig.macro.shared.MacroWayIn
 
-/** The reminders as notifications. A locked phone that hides what they say shows that there's one, and nothing of what somebody takes or fasts. */
+/**
+ * The reminders as notifications. A locked phone that hides what they say shows that there's one, and nothing of what somebody takes or fasts:
+ * its drawing is the same for both.
+ */
 internal class ReminderNotices(
     context: Context,
 ) : ReminderShade {
@@ -28,13 +32,21 @@ internal class ReminderNotices(
     override fun takeDown(tag: String) = manager.cancel(tag, ID)
 
     private fun notification(reminder: KeptReminder): Notification {
-        val (channel, wayIn) =
+        val (channel, wayIn, icon) =
             when (reminder) {
-                is KeptDoses -> MacroChannels.SUPPLEMENTS to MacroWayIn.SUPPLEMENTS
-                is KeptHour -> MacroChannels.FAST to MacroWayIn.TODAY
+                is KeptDoses -> {
+                    Triple(MacroChannels.SUPPLEMENTS, MacroWayIn.SUPPLEMENTS, R.drawable.ic_stat_supplements)
+                }
+
+                is KeptHour -> {
+                    Triple(MacroChannels.FAST, MacroWayIn.TODAY, R.drawable.ic_stat_fast)
+                }
             }
-        val hidden = notice(channel, wayIn).setContentTitle(context.getString(R.string.reminder_hidden)).build()
-        return notice(channel, wayIn)
+        val hidden =
+            notice(channel, wayIn, R.drawable.ic_stat_reminder)
+                .setContentTitle(context.getString(R.string.reminder_hidden))
+                .build()
+        return notice(channel, wayIn, icon)
             .setContentTitle(reminder.title)
             .setContentText(reminder.text)
             // Whole, once it's opened: five supplements are more than a line.
@@ -47,9 +59,9 @@ internal class ReminderNotices(
     private fun notice(
         channel: String,
         wayIn: MacroWayIn,
+        @DrawableRes icon: Int,
     ): Notification.Builder {
         val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val icon = if (channel == MacroChannels.FAST) R.drawable.ic_stat_fast else R.drawable.ic_stat_supplements
         return Notification
             .Builder(context, channel)
             .setSmallIcon(icon)

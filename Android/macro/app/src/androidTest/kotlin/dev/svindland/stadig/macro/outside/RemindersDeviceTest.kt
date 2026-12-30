@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.svindland.stadig.macro.ModelRule
+import dev.svindland.stadig.macro.R
 import dev.svindland.stadig.macro.READY_MILLIS
 import dev.svindland.stadig.macro.outside.OutsideTestSupport.alarmsWaiting
 import dev.svindland.stadig.macro.outside.OutsideTestSupport.awaitShown
@@ -194,6 +195,7 @@ class RemindersDeviceTest {
             assertEquals("A reminder", hidden.title)
             assertNull(hidden.text)
             assertNull(hidden.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            assertEquals("A capsule or a timer says it too", R.drawable.ic_stat_reminder, hidden.smallIcon.resId)
         }
     }
 

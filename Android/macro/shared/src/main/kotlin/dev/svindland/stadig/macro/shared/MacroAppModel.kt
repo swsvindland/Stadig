@@ -303,8 +303,12 @@ class MacroAppModel(
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private var tellingOutside: Job? = null
 
-    /** How many times the records have been others ([forgetWhatWasDone]): what shows outside is then told again, whatever the status says. */
-    private val records = MutableStateFlow(0)
+    /**
+     * How many times what shows outside had to be told again whatever the status says: the records were others ([forgetWhatWasDone]), or
+     * the ask before had failed.
+     */
+    private val outsideAnew = MutableStateFlow(0)
+    private var outsideFailed = false
 
     init {
         refresh()
@@ -327,14 +331,17 @@ class MacroAppModel(
         state
             .filterIsInstance<MacroAppState.Ready>()
             .combine(zone.filterNotNull()) { ready, id -> ready.status to id }
-            .combine(records) { (status, id), records -> Triple(status, id, records) }
+            .combine(outsideAnew) { (status, id), anew -> Triple(status, id, anew) }
             .distinctUntilChanged()
             .collectLatest {
                 if (inFront()) withTimeoutOrNull(OUTSIDE_WAIT_MILLIS) { leftTheFront.first() }
                 val answer = ask { nowMillis, zoneId -> outside(nowMillis, zoneId) }
-                // One that fails leaves what's shown, and the next tap asks again. And what's begun is done, though another tap comes: a
-                // reminder that's been written down as given has to be given.
-                if (answer is BridgeResult.Ok) withContext(NonCancellable) { window.take(answer.value) }
+                // One that fails leaves what's shown, and the next tap asks again, or the app opened again. And what's begun is done, though
+                // another tap comes: a reminder that's been written down as given has to be given.
+                when (answer) {
+                    is BridgeResult.Ok -> withContext(NonCancellable) { window.take(answer.value) }
+                    is BridgeResult.Failed -> outsideFailed = true
+                }
             }
 
     /** A window of the app has left the front, and [inFront] says by now whether another is there still, beside it on a split screen. */
@@ -348,6 +355,10 @@ class MacroAppModel(
      * ends, so a zone that changed meanwhile is never missed.
      */
     fun refresh() {
+        if (outsideFailed) {
+            outsideFailed = false
+            outsideAnew.value += 1
+        }
         asked = true
         read()
     }
@@ -777,7 +788,7 @@ class MacroAppModel(
         endLogVisit()
         // What there is now goes there after it.
         outside?.let { window -> scope.launch { window.forget() } }
-        records.value += 1
+        outsideAnew.value += 1
     }
 
     /**

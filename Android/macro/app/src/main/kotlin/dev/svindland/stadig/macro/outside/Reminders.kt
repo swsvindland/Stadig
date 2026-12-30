@@ -46,8 +46,8 @@ internal interface ReminderFile {
  * the app open, and writes it down. [ring] gives what's due by that, in a process that an alarm, a restart, an update or a new clock can have
  * started, and with no Swift in it.
  *
- * What's due is written down as said before it's given, so a process that ends between the two doesn't give it twice. A phone can be late
- * with one: it was off, or it doesn't let the app have exact alarms. It's given late for as long as it's worth it, and once the app has been
+ * What's due is written down as said, and the alarm set for the next one, before it's given: a process that ends in between doesn't give it
+ * twice, and doesn't leave the rest of them with nothing to ring them. A phone can be late with one: it was off, or it doesn't let the app have exact alarms. It's given late for as long as it's worth it, and once the app has been
  * opened only as far as it's still true.
  */
 internal class Reminders(
@@ -89,8 +89,8 @@ internal class Reminders(
         val due = (late + answer.due(now, zone)).distinctBy { it.key }.filterNot(answer::hasSaid)
         val next = answer.saying(due, now)
         if (write(next)) {
-            due.forEach(shade::show)
             wait(next, now, zone)
+            due.forEach(shade::show)
         }
     }
 
@@ -104,8 +104,8 @@ internal class Reminders(
             val next = kept.saying(due, now)
             // One that can't be written down is given all the same: twice is less of a harm than not at all.
             if (due.isNotEmpty()) write(next)
-            due.forEach(shade::show)
             wait(next, now, zone)
+            due.forEach(shade::show)
         }
 
     /** The app's records are gone, or are somebody else's: so is all that was said of them. */

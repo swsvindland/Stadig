@@ -177,6 +177,22 @@ class MacroTellsOutsideTest {
             assertEquals(listOf("2"), told)
         }
 
+    /** The status is the one it was, so nothing but the opening says to ask. Once is enough. */
+    @Test
+    fun afterAFailureOpeningTheAppAsksAgain() =
+        runTest {
+            fake.outsideAnswers += BridgeResult.Failed(BridgeProblem.Storage)
+            answers(1)
+            val model = model()
+            advanceUntilIdle()
+            repeat(2) {
+                moveTo(model, 1)
+                advanceUntilIdle()
+            }
+            assertEquals(listOf("1"), told)
+            assertEquals(2, fake.outsideCalls.size)
+        }
+
     /** The status can be the same after an erase as before it, and there's something else to tell all the same. */
     @Test
     fun eraseForgetsAndThenTells() =

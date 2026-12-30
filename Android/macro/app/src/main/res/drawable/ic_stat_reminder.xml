@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A reminder's small icon on a locked phone that hides what it says: a bell, which says nothing of what it's for. White on clear. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,4A5.5,5.5 0 0 1 17.5,9.5C17.5,13.6 18.6,15.2 19.5,16.5H4.5C5.4,15.2 6.5,13.6 6.5,9.5A5.5,5.5 0 0 1 12,4ZM10.2,20H13.8M12,2.5V4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
