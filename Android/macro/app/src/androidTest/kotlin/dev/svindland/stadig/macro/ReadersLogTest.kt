@@ -449,6 +449,21 @@ class ReadersLogTest {
         waitUntil("It's logged") { foods(TODAY).size == before + 2 }
     }
 
+    /** It goes back a page at a time, and the last is seldom a whole one. What's left of that one isn't for the sheet. */
+    @Test
+    fun atTheEndOfTheSearchTheSheetStaysWhereItIs() {
+        open("-log", "search", waitFor = "logger.savedMeal")
+        type("chicken")
+        val before = nodes("logger").single().boundsInWindow.top
+        var pages = 0
+        while (reader.goesBack(rule.onNodeWithTag("logger.results").fetchSemanticsNode())) {
+            rule.waitForIdle()
+            pages++
+            assertEquals("After $pages", before, nodes("logger").single().boundsInWindow.top, 0.5f)
+        }
+        assertTrue("There's more than one", pages > 1)
+    }
+
     /** The first [tag] of the search's rows that the reader comes to, going back from the field. The Undo and the keyboard can be over the others. */
     private fun goBackTo(tag: String): SemanticsNodeInteraction {
         while (nodes(tag).none(reader::comesTo)) {

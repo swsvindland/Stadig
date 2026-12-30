@@ -44,8 +44,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
@@ -63,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -300,6 +307,7 @@ fun SheetFrame(
                 .widthIn(max = SHEET_MAX_WIDTH)
                 .align(Alignment.CenterHorizontally)
                 .ignoringSecondTap(there, fromTheFirst = false)
+                .pulledByAFingerOnly()
                 .sheetKeys(back)
                 .onKeyEvent(onKey)
                 .navigationBarsPadding(),
@@ -329,6 +337,48 @@ fun SheetFrame(
             }
         }
     }
+}
+
+/**
+ * Goes round what a sheet holds. Material has the sheet follow what's left of any scroll once a page is at its end, and settle as the finger
+ * lets go. A screen reader scrolls without one, a page at a time, and so does a wheel: the sheet would stay where that had pulled it, with
+ * its foot out of sight. So it only follows what's touching the screen.
+ */
+@Composable
+internal fun Modifier.pulledByAFingerOnly(): Modifier {
+    val pull = remember { Pull() }
+    return nestedScroll(pull).pointerInput(pull) {
+        coroutineScope {
+            var lifting: Job? = null
+            awaitPointerEventScope {
+                while (true) {
+                    val isDown = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    if (isDown) {
+                        lifting?.cancel()
+                        pull.isTouched = true
+                    } else if (pull.isTouched && lifting?.isActive != true) {
+                        // The last of a drag is made after the finger has lifted, and before the next frame.
+                        lifting =
+                            launch {
+                                withFrameNanos {}
+                                pull.isTouched = false
+                            }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Takes what the sheet would be pulled by. A fling isn't that: Material has it settle the sheet, and is told of its speed as before. */
+private class Pull : NestedScrollConnection {
+    var isTouched = false
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (isTouched || source != NestedScrollSource.UserInput) Offset.Zero else available
 }
 
 /**
