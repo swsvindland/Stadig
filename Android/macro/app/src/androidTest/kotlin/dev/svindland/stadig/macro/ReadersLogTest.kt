@@ -123,12 +123,17 @@ class ReadersLogTest {
     }
 
     private fun waitForTheReaderOn(food: MacroFoodRow) =
-        waitUntil("It's on ${food.fullName}, ${food.caption}") {
-            rule.onAllNodes(food.isIt()).fetchSemanticsNodes().isNotEmpty() && reader.isOn(row(food))
-        }
+        waitUntil("It's on ${food.fullName}, ${food.caption}") { isTheReaderOnTheFirst(food.isIt()) }
 
-    private fun waitForTheReaderOn(tag: String) =
-        waitUntil("It's on $tag") { nodes(tag).isNotEmpty() && reader.isOn(rule.onAllNodesWithTag(tag).onFirst()) }
+    private fun waitForTheReaderOn(tag: String) = waitUntil("It's on $tag") { isTheReaderOnTheFirst(hasTestTag(tag)) }
+
+    /** Of one look at the page: a message that comes or goes moves the list, and between two looks a row can have left it for a while. */
+    private fun isTheReaderOnTheFirst(what: SemanticsMatcher): Boolean =
+        rule
+            .onAllNodes(what)
+            .fetchSemanticsNodes()
+            .firstOrNull()
+            ?.let(reader::isOn) == true
 
     private fun SemanticsNodeInteraction.actions(): List<CustomAccessibilityAction> =
         fetchSemanticsNode().config[SemanticsActions.CustomActions]
@@ -429,6 +434,11 @@ class ReadersLogTest {
     @Test
     fun eachPageOfTheLoggerSaysWhatItIs() {
         open("-log", "search", waitFor = "logger.savedMeal")
+        var keyboard = 0
+        waitUntil("The search stands on the keyboard") {
+            keyboard = rule.heightOfTheLoggersKeyboard()
+            keyboard > 0
+        }
         openTheMealSoFar()
         waitUntil("The meal so far") { title("logger") == "Logging · this meal" }
         rule.letADoubleTapPass()
@@ -443,6 +453,8 @@ class ReadersLogTest {
         waitUntil("Quick add") { title("logger") == "Quick add" }
         press("quickAdd.cancel")
         waitFor("logger.results")
+        // Quick add's is for numbers. The search's is higher, and takes the room of what was in sight as it comes.
+        waitUntil("The search has its own keyboard back") { rule.heightOfTheLoggersKeyboard() >= keyboard }
         goBackTo("logger.savedMeal").press()
         waitFor("savedMeal.food")
         val meal = checkNotNull(title("logger"))
@@ -512,12 +524,16 @@ class ReadersLogTest {
 
     /** The first [tag] of the search's rows that the reader comes to, going back from the field. The Undo and the keyboard can be over the others. */
     private fun goBackTo(tag: String): SemanticsNodeInteraction {
-        while (nodes(tag).none(reader::comesTo)) {
+        var found = nodes(tag).firstOrNull(reader::comesTo)
+        while (found == null) {
             val rows = rule.onNodeWithTag("logger.results").fetchSemanticsNode()
             assertTrue("There's more of them", reader.goesBack(rows))
             rule.waitForIdle()
+            found = nodes(tag).firstOrNull(reader::comesTo)
         }
-        return rule.onAllNodesWithTag(tag)[nodes(tag).indexOfFirst(reader::comesTo)]
+        // That very row: the list can hold others that it doesn't show, and how many of those come before it changes.
+        val row = found.id
+        return rule.onNode(SemanticsMatcher("$tag, the row that was found") { it.id == row })
     }
 
     private fun hourOf(millis: Long) = "log.add.${Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour}"
@@ -564,7 +580,11 @@ class ReadersLogTest {
         val words = "${meal.title}, ${DateTimeFormatter.ofPattern("h:mm").format(time)}"
         val head = hasTestTag("log.meal") and hasText(words, substring = true)
         waitUntil("It's on $words") {
-            rule.onAllNodes(head).fetchSemanticsNodes().isNotEmpty() && reader.isOn(rule.onNode(head))
+            rule
+                .onAllNodes(head)
+                .fetchSemanticsNodes()
+                .singleOrNull()
+                ?.let(reader::isOn) == true
         }
     }
 

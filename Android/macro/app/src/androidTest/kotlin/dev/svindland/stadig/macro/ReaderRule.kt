@@ -61,8 +61,8 @@ class ReaderRule : ExternalResource() {
 
     /** Puts its focus on [node], as a swipe from the one before it does. Compose says no to what has it already. */
     fun goTo(node: SemanticsNodeInteraction) {
-        val isPut = node.fetchSemanticsNode().does(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
-        assertTrue("It's on it", isPut || isOn(node))
+        val there = node.fetchSemanticsNode()
+        assertTrue("It's on it", there.does(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) || isOn(there))
     }
 
     /** Whether it comes to [node] from where the page is: what's out of sight, or all under something else, isn't on its way. */
@@ -85,10 +85,15 @@ class ReaderRule : ExternalResource() {
      * Whether its focus is on [node], by where the phone says that is. A menu's window isn't where the page's is, and what's lower than a finger
      * needs is told of as if it weren't, so the node is asked in the same way.
      */
-    fun isOn(node: SemanticsNodeInteraction): Boolean {
+    fun isOn(node: SemanticsNodeInteraction): Boolean = isOnWhat { node.fetchSemanticsNode() }
+
+    /** The same of a [node] that was there a moment ago. */
+    fun isOn(node: SemanticsNode): Boolean = isOnWhat { node }
+
+    private fun isOnWhat(node: () -> SemanticsNode): Boolean {
         val focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) ?: return false
         val at = Rect().also(focus::getBoundsInScreen)
-        val it = node.fetchSemanticsNode()
+        val it = node()
         val there = Rect()
         it.withProvider { phone -> phone.createAccessibilityNodeInfo(it.id)?.getBoundsInScreen(there) }
         val apart = listOf(at.left - there.left, at.top - there.top, at.right - there.right, at.bottom - there.bottom)
