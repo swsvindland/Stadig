@@ -29,6 +29,9 @@
     <!-- Two parts of a sentence put together from what there is to say; a third joins the two. -->
     <string name="list_joined">%1$s, %2$s</string>
 
+    <!-- One dose in a reminder (SupplementReminders.swift): "Fish oil (2 softgels)". %2$s is number_with_unit. -->
+    <string name="reminder_dose">%1$s (%2$s)</string>
+
     <!-- Today's eyebrow (TodayModel.swift): the date, then where the plan is, "Wed, Nov 11 · Cut, week 1 of 4". -->
     <string name="today_eyebrow">%1$s · %2$s</string>
     <string name="today_own_targets">Your targets</string>

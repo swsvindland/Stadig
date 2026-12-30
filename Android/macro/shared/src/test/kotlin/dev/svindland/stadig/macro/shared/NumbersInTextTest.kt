@@ -95,6 +95,14 @@ class NumbersInTextTest {
                     LogFixtures.ENDED_A_FAST.copy(fast = ended),
                     deleted.copy(kind = MacroReceipts.MOVED, toDays = 12, fast = ended),
                 ).map { ReceiptText.line(it, strings, locale, moments) },
+            "ReminderText.doses" to
+                listOf(
+                    ReminderText.doses(
+                        listOf(MacroReminderDose("a", "b", "Fish oil", MacroServing(1002.5, "tsp"))),
+                        strings,
+                        locale,
+                    ),
+                ),
             "FastText.duration" to listOf(FastText.duration(drunk.lasted!!, strings)),
             "FastText.goal" to listOf(drunk.goal!!, MacroGoal(72, days = 3)).map { FastText.goal(it, strings) },
             "ReceiptText.undoDeleting" to listOf(ReceiptText.undoDeleting(deleted, strings)),
@@ -512,6 +520,7 @@ class NumbersInTextTest {
                 ShapeText,
                 NutrientText,
                 WeekFoodText,
+                ReminderText,
             ).flatMap { sentences ->
                 // What's internal is part of another, and has a "$" in its name here.
                 sentences.javaClass.declaredMethods

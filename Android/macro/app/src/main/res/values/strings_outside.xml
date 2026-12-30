@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Stadig Macro says outside its window. A reminder's own words are Swift's, and its doses are put together in :macro:shared. -->
+<resources>
+    <!-- What the notifications are sorted by, in Android's settings for the app. -->
+    <string name="supplements_channel_name">Supplements</string>
+    <string name="fast_channel_name">Fast notifications</string>
+    <!-- All that a locked phone shows of a reminder when it hides what notifications say. -->
+    <string name="reminder_hidden">A reminder</string>
+</resources>
