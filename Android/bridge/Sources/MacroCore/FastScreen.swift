@@ -51,7 +51,7 @@ extension MacroFastScreen {
             // At the last whole minute of the fast, as the iPhone's page reads it: how long it's been and how long it has to go are the goal
             // between them.
             let fast = Fasting.status(run.fast, now: run.fast.start.addingTimeInterval(Double(minutes) * 60))
-            running = MacroRunningFast(fast, longest: limits.longest, earliest: Fasting.earliestStart(entries: week, now: now), moment)
+            running = MacroRunningFast(fast, limits: limits, earliest: Fasting.earliestStart(entries: week, now: now), moment)
             phases = FastPhase.allCases.map { MacroFastPhase($0, in: fast.phase) }
             if limits.hasNotes { safety = .notes }
             changes += [run.fast.start.addingTimeInterval(Double(minutes + 1) * 60)] + run.fast.overUnwritten
@@ -115,13 +115,13 @@ extension MacroNewFast {
 }
 
 extension MacroRunningFast {
-    init(_ status: FastStatus, longest: Double, earliest: Date, _ moment: MacroApp.Moment) {
+    init(_ status: FastStatus, limits: FastLimits, earliest: Date, _ moment: MacroApp.Moment) {
         let goal = status.fast.goalHours
         self.init(
             id: status.fast.id.uuidString, lasted: MacroDuration(status.elapsed), fraction: onRuler(status.hours / max(1, goal)),
             goal: MacroGoal(hours: goal), toGo: status.goalReached ? nil : MacroDuration(status.remaining),
-            less: Fasting.goal(before: goal, longest: longest).map { Int(whole: $0) },
-            more: Fasting.goal(after: goal, longest: longest).map { Int(whole: $0) }, start: MacroMoment(status.fast.start, moment),
+            less: Fasting.goal(before: goal, longest: limits.lowered).map { Int(whole: $0) },
+            more: Fasting.goal(after: goal, longest: limits.longest).map { Int(whole: $0) }, start: MacroMoment(status.fast.start, moment),
             earliestMillis: earliest.wholeMilliseconds, breaking: FastSafety.refeed(hours: max(status.hours, goal)),
             salt: FastSafety.electrolytes(hours: status.hours))
     }

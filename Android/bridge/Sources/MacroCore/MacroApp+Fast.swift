@@ -15,8 +15,12 @@ struct FastLimits {
     let block: FastSafety.Block?
     /// The longest goal there is to pick. One of over a day may have notes to read first.
     let offered: Double
-    /// The longest goal that can be saved now.
+    /// The longest goal that can be saved now, by a start or a raise.
     let longest: Double
+    /// The longest a goal that's lowered can come to: the person's own limit, whatever Android offers. Held to that too, one step down from 48
+    /// hours would be to 24, and a fast is over twelve hours past its goal: it would end there with nothing said and nothing to take back.
+    /// Notes that aren't read count only where they can be, once long fasts are offered.
+    let lowered: Double
     private let seen: Date?
 
     /// `offersLong` is `MacroApp.offersLongFasts`. Nil with nobody set up.
@@ -27,6 +31,7 @@ struct FastLimits {
             profile: profile, trend: analysis?.trend.latest, latest: WeighInForm.latest(records.weighIns), today: moment.today)
         let most = offersLong ? Fasting.maxHours : FastSafety.screenHours
         offered = min(most, FastSafety.longest(block))
+        lowered = offersLong ? FastSafety.longest(block, seen: seen) : FastSafety.longest(block)
         longest = min(most, FastSafety.longest(block, seen: seen))
     }
 
@@ -168,7 +173,8 @@ extension MacroApp {
         guard let stored = try get(Fast.self, id: id), records.run(of: stored, at: moment.now).isRunning else { return tooLate(moment) }
         let asked = max(Fasting.shortestGoal, Double(hours))
         guard asked != stored.goalHours else { return nothing(moment) }
-        let changed = FastEdits.changed(stored, goalHours: asked, start: nil, entries: [], longest: limits.longest, now: moment.now)
+        let longest = asked < stored.goalHours ? limits.lowered : limits.longest
+        let changed = FastEdits.changed(stored, goalHours: asked, start: nil, entries: [], longest: longest, now: moment.now)
         // A fast can be longer than what's offered, from before that was so: asked for more, it isn't cut to it.
         guard asked < stored.goalHours || changed.goalHours > stored.goalHours else { return tooLate(moment) }
         return try write(.save(changed), moment) ? tracked(.saved, moment) : notSaved([], moment)
@@ -193,8 +199,11 @@ extension MacroApp {
         case delete(UUID)
     }
 
-    /// Every start, end, change and deletion of a fast goes through here, and its Undo. Whoever has something to do when a fast's hours are
-    /// others, as its reminders have, does it here. Whether the store has it so.
+    /// Every start, end, change and deletion of a fast goes through here, and its Undo. Whether the store has it so.
+    ///
+    /// Whoever has something to do when a fast's hours are others, as its reminders have, does it here and at every write of food as well: a
+    /// meal ends a fast, dessert moves its start and a meal's Undo, its deletion or a new time for it can set it running again, and none of
+    /// those writes the fast.
     private func write(_ what: FastWrite, _ moment: Moment) throws(MacroCoreError) -> Bool {
         switch what {
         case .save(var fast):
@@ -225,10 +234,10 @@ extension MacroApp {
         return tracked(.undone, moment)
     }
 
-    /// Takes the end off a fast, which goes on as if it had never stopped. Not under another that has been started since: there's one at a
-    /// time.
+    /// Takes the end off a fast, which goes on as if it had never stopped. Not under another that has been started since, as there's one at a
+    /// time, and not while meal timing is off, when no page would show it.
     func takeBack(endOf id: UUID, _ records: MacroRecords, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
-        guard let stored = try get(Fast.self, id: id) else { return tooLate(moment) }
+        guard records.settings.mealTiming, let stored = try get(Fast.self, id: id) else { return tooLate(moment) }
         if let running = records.runningFast(at: moment.now), running.id != id { return tooLate(moment) }
         guard try write(.save(FastEdits.running(stored)), moment) else { return notSaved([], as: .notUndone, moment) }
         return tracked(.undone, moment)

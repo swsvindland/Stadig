@@ -56,7 +56,7 @@ extension MacroCoreSuites {
             let running = try #require(page.running)
             #expect(running.goal == MacroGoal(hours: 48, days: 2) && running.lasted == MacroDuration(hours: 37))
             #expect(running.toGo == MacroDuration(hours: 11) && running.salt != nil && running.breaking != nil)
-            #expect(running.more == nil && running.less == 24, "a step down is to what's offered")
+            #expect(running.more == nil && running.less == 36, "a step down is one, with the notes read or not")
             #expect(page.safety == nil, "there's nothing to read it for")
 
             // Its start is put right, and its goal stays.
@@ -67,6 +67,54 @@ extension MacroCoreSuites {
             #expect(try Hand.stored(app).map(\.goalHours) == [48])
             #expect(try Hand.change(app, fast.id, goal: 24).kind == "saved")
             #expect(try Hand.change(app, fast.id, goal: 25).kind == "tooLate", "and there's no way back over a day")
+            #expect(try Hand.stored(app).map(\.goalHours) == [24])
+        }
+
+        /// Down to a day at once it would be over, with nothing said and no Undo: a fast is, twelve hours past its goal.
+        @Test func aLongerFastRunsOnAsItsGoalIsLowered() throws {
+            let fast = HandTrackers.fast(from: HandLog.at(17, daysAgo: 2), hours: 48)
+            for long in [false, true] {
+                let app = try Hand.app(fasts: [fast], long: long, change: Self.seen)
+                let before = try #require(try Hand.page(app).running)
+                #expect(before.lasted == MacroDuration(hours: 40) && before.less == 36)
+                #expect(try Hand.change(app, fast.id, goal: 36).kind == "saved")
+                let page = try Hand.page(app)
+                let running = try #require(page.running, "it runs on")
+                #expect(running.goal == MacroGoal(hours: 36) && running.lasted == before.lasted && running.toGo == nil && page.past.isEmpty)
+                #expect(running.salt == before.salt && running.salt != nil)
+                #expect(running.breaking?.hasPrefix("Break it with an ordinary meal with protein, not a feast") == true, "as after 40 hours")
+                #expect(running.less == 35 && running.more == (long ? 37 : nil))
+                #expect(try Hand.change(app, fast.id, goal: 35).kind == "saved")
+                #expect(try Hand.page(app).running?.goal == MacroGoal(hours: 35))
+                // Only down.
+                #expect(try Hand.change(app, fast.id, goal: 36).kind == (long ? "saved" : "tooLate"))
+                #expect(try Hand.stored(app).map(\.goalHours) == [long ? 36 : 35])
+            }
+        }
+
+        /// The settings can be an Android's own and newer than the backup's the fast came with, with the notes not read in them. They can't be
+        /// read here then, so they don't hold the step down. Once long fasts are offered they can, and it's the iPhone's step again.
+        @Test func unreadNotesHoldTheStepDownOnlyWhereTheyCanBeRead() throws {
+            let fast = HandTrackers.fast(from: HandLog.at(17, daysAgo: 2), hours: 48)
+            let here = try Hand.app(fasts: [fast], long: false)
+            #expect(try Hand.page(here).running?.less == 36 && Hand.page(here).safety == nil)
+            #expect(try Hand.change(here, fast.id, goal: 36).kind == "saved")
+            #expect(try Hand.page(here).running?.goal == MacroGoal(hours: 36), "it runs on")
+            #expect(try Hand.page(here).running?.more == nil)
+
+            let then = try Hand.app(fasts: [fast], long: true)
+            #expect(try Hand.page(then).running?.less == 24 && Hand.page(then).safety != nil)
+            #expect(try Hand.read(then).kind == "saved")
+            #expect(try Hand.page(then).running?.less == 36)
+        }
+
+        /// Whoever isn't offered one over a day has the iPhone's step down, which is to a day.
+        @Test(arguments: [false, true]) func aBlockHoldsTheStepDownAsOnTheIPhone(long: Bool) throws {
+            let fast = HandTrackers.fast(from: HandLog.at(20, daysAgo: 1), hours: 48)
+            let app = try Hand.app(fasts: [fast], long: long, change: Self.seen)
+            try Hand.born(2009, app)
+            #expect(try Hand.page(app).running?.less == 24)
+            #expect(try Hand.change(app, fast.id, goal: 36).kind == "saved")
             #expect(try Hand.stored(app).map(\.goalHours) == [24])
         }
 
@@ -387,6 +435,17 @@ extension MacroCoreSuites {
 
             #expect(try app.trackMealTimes(true, try HandLog.moment(HandLog.at(11))))
             #expect(try Hand.page(app, at: HandLog.at(11)).past.count == 1)
+        }
+
+        /// It would run with no page to show it, and quiet the app.
+        @Test func anEndIsntTakenBackWhileItsOff() throws {
+            let app = try Hand.app([Self.dinner])
+            _ = try Hand.start(app, Hand.draft(16))
+            let ended = try Hand.end(app, try #require(try Hand.stored(app).first).id)
+            #expect(try app.trackMealTimes(false, try HandLog.moment(HandLog.at(9, 1))))
+            let undone = try HandLog.undo(app, ended.undo, at: HandLog.at(9, 2))
+            #expect(undone.kind == "tooLate" && undone.canRetry != true)
+            #expect(try Hand.stored(app).map(\.end) == [MacroAppTests.date(HandLog.now)])
         }
 
         // MARK: F15: what it quiets
