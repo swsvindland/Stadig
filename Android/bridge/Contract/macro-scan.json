@@ -1,0 +1,198 @@
+{
+  "bottle" : {
+    "canReview" : true,
+    "core" : [
+
+    ],
+    "hint" : {
+      "kind" : "readyForMoreLines",
+      "values" : [
+
+      ]
+    },
+    "isReading" : true,
+    "linesAbove" : 6,
+    "missing" : [
+
+    ],
+    "more" : 0,
+    "others" : [
+
+    ],
+    "panelSeen" : true,
+    "ready" : true,
+    "scan" : "00000000-0000-0000-0000-00000000003D",
+    "supplementLines" : [
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 13.5
+        },
+        "name" : "Vitamin E",
+        "sure" : true
+      }
+    ],
+    "sure" : 7
+  },
+  "end" : {
+    "mark" : ",",
+    "scan" : "00000000-0000-0000-0000-00000000003C"
+  },
+  "food" : {
+    "canReview" : true,
+    "core" : [
+      {
+        "amount" : {
+          "unit" : "kcal",
+          "value" : 230
+        },
+        "key" : "kcal",
+        "sure" : true
+      },
+      {
+        "amount" : {
+          "unit" : "g",
+          "value" : 0.25
+        },
+        "key" : "fat",
+        "sure" : true
+      },
+      {
+        "amount" : {
+          "unit" : "g",
+          "value" : 37
+        },
+        "key" : "carbs",
+        "sure" : false
+      },
+      {
+        "key" : "protein",
+        "sure" : false
+      }
+    ],
+    "hint" : {
+      "kind" : "stillReading",
+      "values" : [
+        "carbs",
+        "protein"
+      ]
+    },
+    "isReading" : true,
+    "linesAbove" : 0,
+    "missing" : [
+      "foods"
+    ],
+    "more" : 3,
+    "name" : "Oat Crunch",
+    "newBarcode" : "2000000008882",
+    "others" : [
+      {
+        "amount" : {
+          "unit" : "mg",
+          "value" : 160
+        },
+        "key" : "sodium",
+        "sure" : false
+      }
+    ],
+    "panelSeen" : true,
+    "ready" : false,
+    "scan" : "00000000-0000-0000-0000-00000000003C",
+    "serving" : {
+      "amount" : {
+        "unit" : "g",
+        "value" : 55
+      },
+      "label" : "2\/3 cup"
+    },
+    "supplementLines" : [
+
+    ],
+    "sure" : 2
+  },
+  "found" : {
+    "canReview" : false,
+    "core" : [
+
+    ],
+    "found" : {
+      "digits" : "2000000001111",
+      "food" : {
+        "brand" : "Made Up Foods",
+        "id" : "off:02000000001111",
+        "loggedBefore" : true
+      },
+      "meaning" : "food",
+      "missing" : [
+
+      ]
+    },
+    "hint" : {
+      "kind" : "point",
+      "values" : [
+
+      ]
+    },
+    "isReading" : false,
+    "linesAbove" : 0,
+    "missing" : [
+
+    ],
+    "more" : 0,
+    "others" : [
+
+    ],
+    "panelSeen" : false,
+    "ready" : false,
+    "scan" : "00000000-0000-0000-0000-00000000003E",
+    "supplementLines" : [
+
+    ],
+    "sure" : 0
+  },
+  "frame" : {
+    "codes" : [
+      {
+        "symbology" : "ean13",
+        "value" : "2000000008882"
+      }
+    ],
+    "height" : 1920,
+    "kind" : "food",
+    "lines" : [
+      {
+        "words" : [
+          {
+            "corners" : [
+              40,
+              80,
+              208,
+              82,
+              207.5,
+              122,
+              39.5,
+              120
+            ],
+            "text" : "Calories"
+          },
+          {
+            "corners" : [
+              600,
+              90,
+              660,
+              91,
+              659.5,
+              131,
+              599.5,
+              130
+            ],
+            "text" : "230"
+          }
+        ]
+      }
+    ],
+    "paused" : false,
+    "scan" : "00000000-0000-0000-0000-00000000003C",
+    "width" : 1080
+  }
+}

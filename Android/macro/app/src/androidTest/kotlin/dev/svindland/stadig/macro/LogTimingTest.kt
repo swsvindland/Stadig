@@ -27,19 +27,26 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodSave
 import dev.svindland.stadig.macro.shared.MacroFoodSavedKinds
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
+import dev.svindland.stadig.macro.shared.MacroLabelCheck
+import dev.svindland.stadig.macro.shared.MacroLabelSave
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
+import dev.svindland.stadig.macro.shared.MacroPackageKinds
 import dev.svindland.stadig.macro.shared.MacroPickedTime
 import dev.svindland.stadig.macro.shared.MacroProgressRequest
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
 import dev.svindland.stadig.macro.shared.MacroRange
+import dev.svindland.stadig.macro.shared.MacroReadCode
 import dev.svindland.stadig.macro.shared.MacroReceipts
+import dev.svindland.stadig.macro.shared.MacroScanEnd
+import dev.svindland.stadig.macro.shared.MacroScanFrame
 import dev.svindland.stadig.macro.shared.MacroSettingChange
 import dev.svindland.stadig.macro.shared.MacroSettingNames
 import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
 import dev.svindland.stadig.macro.shared.MacroSupplementSave
+import dev.svindland.stadig.macro.shared.MacroSymbologies
 import dev.svindland.stadig.macro.shared.MacroTodayMoreRequest
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
 import dev.svindland.stadig.macro.shared.MacroTrackersRequest
@@ -133,6 +140,7 @@ class LogTimingTest {
             bridge(store) { measureWhatsTracked(it) }
             bridge(store) { measureTheStack(it) }
             bridge(store) { measureAFast(it) }
+            bridge(store) { measureAScan(it) }
         }
         val optimized = runBlocking { optimized(store) }
         Log.i(TAG, "$who · Swift is ${if (optimized) "optimized" else "NOT optimized: these times mean nothing"}")
@@ -409,6 +417,32 @@ class LogTimingTest {
     }
 
     /**
+     * A label under the camera: a picture of 120 words at a time, which what's logged meanwhile waits for, with a barcode in it that nothing
+     * knows. Then the review of it, with a key typed, and the food's save.
+     */
+    private suspend fun measureAScan(bridge: RealMacroAppBridge) {
+        val now = NOW + 7_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val scan = newAction()
+        val codes = listOf(MacroReadCode("2000000008882", MacroSymbologies.EAN13))
+        val lines = LabelRows.of(LabelRows.PANEL + List(LabelRows.WORDS - LabelRows.PANEL_WORDS) { "Gluten" })
+        check(lines.sumOf { it.words.size } == LabelRows.WORDS)
+        val frame =
+            MacroScanFrame(scan, MacroPackageKinds.FOOD, paused = false, width = 1080, height = 1920, lines, codes)
+        var read = time(PICTURE) { bridge.scanFrame(frame, now, OSLO) }
+        repeat(RUNS) { read = time(PICTURE) { bridge.scanFrame(frame, now, OSLO) } }
+        check(read.core.all { it.sure } && read.newBarcode != null)
+        for (run in 0 until RUNS) {
+            val opened = time(REVIEW) { bridge.reviewScan(MacroScanEnd(scan, "."), now, OSLO) }
+            val draft = checkNotNull(opened.review).draft
+            val typed = draft.copy(typed = draft.typed.copy(name = "Oats $run"))
+            check(time(REVIEW_KEY) { bridge.labelReview(MacroLabelCheck(typed, ".")) }.canSave)
+            val saved = time(LABEL_FOOD) { bridge.saveLabelFood(MacroLabelSave(newAction(), typed), now, OSLO) }
+            check(saved.receipt.kind == MacroReceipts.SAVED)
+        }
+    }
+
+    /**
      * Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. Then what
      * shows outside the window, which is asked after every write.
      */
@@ -595,6 +629,10 @@ class LogTimingTest {
         const val FAST = "a fast that runs"
         const val FAST_START = "a fast started"
         const val FAST_END = "a fast ended"
+        const val PICTURE = "a picture of 120 words"
+        const val REVIEW = "a label's review"
+        const val REVIEW_KEY = "a key in the review"
+        const val LABEL_FOOD = "a label's food"
         const val STACK = "the stack"
         const val EDITOR = "a letter typed in its editor"
         const val SUPPLEMENT = "a supplement saved"
@@ -672,6 +710,7 @@ class LogTimingTest {
                 listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
                 listOf(SETTINGS, SWITCH, LAST_HOUR, LATELY, TODAY_AFTER_LATELY) +
                 listOf(TRACKERS, DOSE, FAST, FAST_START, FAST_END) +
+                listOf(PICTURE, REVIEW, REVIEW_KEY, LABEL_FOOD) +
                 listOf(STACK, EDITOR, SUPPLEMENT, TRACKING, WATER, CUT_BACK, PROGRESS) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 

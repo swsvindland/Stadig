@@ -1,6 +1,6 @@
 import Foundation
 
-// What a barcode turns out to be, as Kotlin receives it. The mirror of `:macro:shared`'s `ScanContract.kt`, held to it as
+// What a barcode turns out to be, and what a scan has read of a package, as Kotlin receives them. The mirror of `:macro:shared`'s `ScanContract.kt`, held to it as
 // `MacroContract.swift` is, by the same rules.
 
 /// A barcode somebody typed.
@@ -60,4 +60,137 @@ struct MacroScannedSupplement: Codable, Equatable {
     var paused: Bool
     /// What "Take … now" takes (`MacroExtraRequest`). Nil for a label, which is added to the stack first, and while it's paused.
     var take: MacroServing?
+}
+
+// MARK: - A scan
+
+/// What a recogniser reads in one of the camera's pictures. The picture itself stays where it was taken.
+struct MacroScanFrame: Codable, Equatable {
+    /// Made as the scanner opens, a UUID. Swift holds one scan, the latest: a frame of another starts anew.
+    var scan: String
+    /// As `MacroBarcodeAsk.kind`.
+    var kind: String
+    /// Whether a photo is being framed meanwhile. Nothing that's seen then counts, or is looked up.
+    var paused: Bool
+    /// The size of the picture in pixels, the right way up.
+    var width: Int
+    var height: Int
+    var lines: [MacroReadLine]
+    var codes: [MacroReadCode]
+}
+
+/// A line of text as the recogniser has it, which can run over two columns.
+struct MacroReadLine: Codable, Equatable {
+    var words: [MacroReadWord]
+}
+
+struct MacroReadWord: Codable, Equatable {
+    var text: String
+    /// The x and the y of its four corners, in pixels, clockwise from the text's own top left. A word without them is left out.
+    var corners: [Double]
+}
+
+/// A barcode in the picture.
+struct MacroReadCode: Codable, Equatable {
+    var value: String
+    /// A `MacroSymbology` raw value.
+    var symbology: String
+}
+
+/// What kind of barcode the scanner says it is: an 8-digit one can be two products', by which it is. Kotlin's names for them are
+/// `MacroSymbologies`.
+enum MacroSymbology: String, CaseIterable {
+    case ean8, ean13, upcA, upcE, itf14, other
+}
+
+/// What the scan has read so far, and the one thing to do next.
+struct MacroScanScreen: Codable, Equatable {
+    var scan: String
+    var hint: MacroScanHint
+    /// What the package's front calls it, or nil.
+    var name: String?
+    /// A barcode that was seen and that nothing here knows. It's kept with what's made of the label.
+    var newBarcode: String?
+    /// For a `newBarcode` that may not be new: the `MacroCatalogName`s of those that could have known it and aren't here, or couldn't be read.
+    var missing: [String]
+    /// Whether the panel has been in view.
+    var panelSeen: Bool
+    /// Whether there's a card to show, of the panel or for the new barcode.
+    var isReading: Bool
+    /// Whether enough is sure for a food, or a supplement.
+    var ready: Bool
+    /// Whether there's something to review.
+    var canReview: Bool
+    /// How many values are sure. One more is one to feel.
+    var sure: Int
+    var serving: MacroReadServing?
+    /// Calories, fat, carbs and protein, in the panel's order. Empty for a supplement.
+    var core: [MacroReadValue]
+    /// Saturated fat, sodium, fiber and sugar, those that have been read.
+    var others: [MacroReadValue]
+    /// How many more nutrients have been read.
+    var more: Int
+    /// A supplement's last lines, in the label's order, and how many there are above them.
+    var supplementLines: [MacroReadSupplementLine]
+    var linesAbove: Int
+    /// What the scan has ended with: a "food" or a "supplement" whose barcode was seen.
+    var found: MacroBarcodeAnswer?
+}
+
+/// The one thing to do next.
+struct MacroScanHint: Codable, Equatable {
+    /// A `MacroScanHintKind` raw value.
+    var kind: String
+    /// For "stillReading" and "readyExcept": which values, by key.
+    var values: [String]
+}
+
+/// Kotlin's names for them are `MacroScanHints`.
+enum MacroScanHintKind: String, CaseIterable {
+    /// Nothing read yet: point at the barcode or the panel.
+    case point
+    /// A while without a panel: get closer.
+    case closer
+    /// The barcode isn't known: now the panel.
+    case newBarcode
+    /// Of calories, fat, carbs and protein, these are still to be read.
+    case stillReading
+    /// A Supplement Facts panel, line by line.
+    case downThePanel
+    /// All of it's there.
+    case ready
+    /// Enough to review, with these still to be had.
+    case readyExcept
+    /// Enough of a Supplement Facts panel, which may have more lines.
+    case readyForMoreLines
+}
+
+/// A serving as it's printed: "2/3 cup", 55 g, or the one of them that was read.
+struct MacroReadServing: Codable, Equatable {
+    var label: String?
+    var amount: MacroQuantity?
+}
+
+/// A line of Nutrition Facts.
+struct MacroReadValue: Codable, Equatable {
+    /// "kcal", "fat", "saturatedFat"…
+    var key: String
+    /// Nil until it has been read.
+    var amount: MacroQuantity?
+    /// Whether two pictures agreed on it, and most of those that have it.
+    var sure: Bool
+}
+
+/// A line of Supplement Facts.
+struct MacroReadSupplementLine: Codable, Equatable {
+    var name: String
+    var amount: MacroQuantity
+    var sure: Bool
+}
+
+/// Review: the scan ends, with what it has read.
+struct MacroScanEnd: Codable, Equatable {
+    var scan: String
+    /// The phone's decimal mark, which the fields open with.
+    var mark: String
 }

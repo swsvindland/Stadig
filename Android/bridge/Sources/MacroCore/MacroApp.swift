@@ -114,6 +114,9 @@ public final class MacroApp {
     /// Whether a fast can have a goal of over a day (`MacroApp.offersLongFasts`). Only tests set it, to hold both ways to the rules.
     var offersLongFasts = MacroApp.offersLongFasts
 
+    /// The package that's being scanned, or was last (`MacroApp+Scan`).
+    var scan: RunningScan?
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> MacroCoreError?)?
 

@@ -270,6 +270,14 @@ class MacroContractTest {
         assertEquals(packages.toSet(), names(MacroPackageKinds::class.java))
         val catalogs = BridgeJson.decodeFromString<List<String>>(resource("macro-catalog-names.json"))
         assertEquals(catalogs.toSet(), names(MacroCatalogNames::class.java))
+        val hints = BridgeJson.decodeFromString<List<String>>(resource("macro-scan-hints.json"))
+        assertEquals(hints.toSet(), names(MacroScanHints::class.java))
+        val symbologies = BridgeJson.decodeFromString<List<String>>(resource("macro-symbologies.json"))
+        assertEquals(symbologies.toSet(), names(MacroSymbologies::class.java))
+        val labelValues = BridgeJson.decodeFromString<List<String>>(resource("macro-label-values.json"))
+        assertEquals(labelValues.toSet(), names(MacroLabelValues::class.java))
+        val labelNotes = BridgeJson.decodeFromString<List<String>>(resource("macro-label-notes.json"))
+        assertEquals(labelNotes.toSet(), names(MacroLabelNoteKinds::class.java))
         val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
         assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
         val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
@@ -441,6 +449,12 @@ class MacroContractTest {
     fun theCatalogsAndWhatABarcodeIsMatch() {
         assertMatches("macro-catalogs.json", ScanFixtures.CATALOGS)
         assertMatches("macro-barcode.json", ScanFixtures.BARCODES)
+    }
+
+    @Test
+    fun aScanAndALabelMatch() {
+        assertMatches("macro-scan.json", ScanFixtures.SCANS)
+        assertMatches("macro-label.json", ScanFixtures.LABELS)
     }
 
     @Test
@@ -888,6 +902,8 @@ class MacroContractTest {
                 "macro-reminder-requests.json" to typeOf<MacroReminderRequests>(),
                 "macro-catalogs.json" to typeOf<MacroCatalogsContract>(),
                 "macro-barcode.json" to typeOf<MacroBarcodeContract>(),
+                "macro-scan.json" to typeOf<MacroScanContract>(),
+                "macro-label.json" to typeOf<MacroLabelContract>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
                 "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
                 "macro-setting-change.json" to typeOf<MacroSettingChange>(),

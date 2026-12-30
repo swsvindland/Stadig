@@ -168,6 +168,259 @@ extension MacroCoreSuites {
             }
         }
 
+        /// S1: nor is one the camera reads. S26: and one it reads once may be misread.
+        @Test func theCameraNeedsAGoodCodeTwice() throws {
+            try folder { folder in
+                let app = try Hand.app(in: folder)
+                let scan = HandScan(app: app)
+                for _ in 1...4 { #expect(try scan.see([], ["2000000001112", "20000000", ""]).newBarcode == nil) }
+                #expect(try scan.see([], [Hand.oatBar]).found == nil && scan.see([], [Hand.shot]).found == nil)
+                #expect(try scan.see([], [Hand.oatBar]).found == nil, "another in between: one of them was misread")
+                #expect(try scan.see([], [Hand.oatBar]).found?.food?.id == Hand.id(Hand.oatBar))
+            }
+        }
+
+        /// S9 by the camera: what isn't here to ask is said with the code, so that it isn't called new.
+        @Test func aCodeSeenIsntCalledNewWithoutItsLists() throws {
+            try folder { folder in
+                let app = try HandLog.app(catalog: HandLog.usda)
+                #expect(try HandScan(app: app).hold([], [Hand.unknown]).missing == ["foods", "supplements"])
+                #expect(try HandScan(app: app, kind: "supplement").hold([], [Hand.unknown]).missing == ["supplements"])
+                let foods = try Hand.write(in: folder, as: "broken.db", then: "ALTER TABLE foods RENAME COLUMN popularity TO gone;")
+                _ = try Hand.open(app, foods: foods, labels: Hand.write(Hand.labels, in: folder))
+                let scan = HandScan(app: app)
+                #expect(try scan.hold([], [Hand.unknown]).missing == ["foods"], "it's here, and couldn't be read")
+                #expect(try scan.see([], [Hand.unknown]).missing == ["foods"])
+                _ = try Hand.open(app, foods: Hand.write(in: folder), labels: Hand.write(Hand.labels, in: folder, as: "again.db"))
+                let screen = try scan.see([], [Hand.unknown])
+                #expect(screen.missing.isEmpty && screen.newBarcode == Hand.unknown, "now it is new")
+            }
+        }
+
+        // MARK: What a label says
+
+        private func scan() throws -> HandScan { HandScan(app: try HandLog.app(catalog: HandLog.usda)) }
+
+        private func value(_ screen: MacroScanScreen, _ key: String) -> MacroReadValue? { (screen.core + screen.others).first { $0.key == key } }
+
+        /// S5: once is seen, twice is sure, and one misread picture is outvoted.
+        @Test func aValueSeenOnceIsNotSaidToBeSure() throws {
+            let scan = try scan()
+            let good = DrawnPackage(["Nutrition Facts", "Calories 230", "Total Fat 8g", "Protein 3g"]).lines()
+            let misread = DrawnPackage(["Nutrition Facts", "Calories 280", "Total Fat 8g", "Protein 3g"]).lines()
+            var screen = try scan.see(misread)
+            #expect(value(screen, "kcal")?.amount?.value == 280 && screen.core.allSatisfy { !$0.sure } && screen.sure == 0 && !screen.ready)
+            screen = try scan.see(good)
+            #expect(value(screen, "kcal")?.sure == false && value(screen, "fat")?.sure == true && screen.sure == 2)
+            try scan.see(good)
+            screen = try scan.see(good)
+            #expect(value(screen, "kcal") == MacroReadValue(key: "kcal", amount: MacroQuantity(value: 230, unit: "kcal"), sure: true))
+            #expect(screen.sure == 3 && screen.ready)
+
+            let bottle = HandScan(app: scan.app, kind: "supplement")
+            let lines = try DrawnPackage.named("fish oil panel").lines()
+            #expect(try bottle.see(lines).supplementLines.contains(where: \.sure) == false)
+            #expect(try bottle.see(lines).supplementLines.allSatisfy(\.sure))
+        }
+
+        /// S7: nothing past what a food can have in a serving is taken.
+        @Test func nineThousandCaloriesArentRead() throws {
+            let scan = try scan()
+            let screen = try scan.hold("Nutrition Facts", "Calories 9000", "Total Fat 800g", "Sodium 160mg", "Protein 3g")
+            #expect(value(screen, "kcal")?.amount == nil && value(screen, "fat")?.amount == nil && value(screen, "sodium")?.sure == true)
+            let rows = ["Nutrition Facts", "Calories 9000", "Total Fat 800g", "Total Carb. 37g", "Total Sugars 12g", "Sodium 160mg", "Protein 3g"]
+            let review = try #require(try HandLabel.read(scan.app, DrawnPackage(rows)).review)
+            #expect(review.draft.typed.kcal == "0" && review.draft.typed.fat == "0")
+            #expect(review.notes.first == MacroLabelNote(kind: "unread", values: ["kcal", "fat"]))
+        }
+
+        /// S10: "<1 g" is half a gram, and an O, an l and a last 9 are the 0, the 1 and the g they were printed as.
+        @Test func misreadDigitsAreMended() throws {
+            let rows = [
+                "Nutrition Facts", "Calories 50", "Total Fat Og", "Sodium less than 5mg", "Total Carb. 129", "Dietary Fiber <1g", "Total Sugars <lg",
+            ]
+            let review = try #require(try HandLabel.read(scan().app, DrawnPackage(rows)).review)
+            let amounts = review.draft.reading.amounts
+            #expect(["fiber", "fat", "sugar", "carbs", "sodium"].map { amounts[$0] } == [0.5, 0, 0.5, 12, 2.5], "\(amounts)")
+        }
+
+        /// S11: per 100 g, a serving that's lighter than what's in it would make a food of nothing but fat.
+        @Test func aServingLighterThanItsMacrosIsntTaken() throws {
+            let scan = try scan()
+            let rows = ["Nutrition Facts", "Serving size 1 bar (5g)", "Calories 230", "Total Fat 8g", "Total Carb. 37g", "Protein 3g"]
+            let review = try #require(try HandLabel.read(scan.app, DrawnPackage(rows)).review)
+            #expect(review.draft.reading.servingGrams == nil && review.draft.reading.servingLabel == "1 bar")
+            try scan.hold(DrawnPackage(rows).lines())
+            #expect(try scan.review().review?.draft.reading.servingGrams == nil)
+            var draft = review.draft
+            draft.typed.name = "Bar"
+            try HandLabel.save(scan.app, draft)
+            let food = try #require(try HandLabel.foods(scan.app).first)
+            #expect(food.basis == .serving && food.nutrients.kcal == 230)
+        }
+
+        /// S12: and it stays said for as long as the review is open, whatever is typed.
+        @Test func whatDoesntAddUpIsSaid() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            func notes(_ rows: String...) throws -> [String] {
+                let review = try #require(try HandLabel.read(app, DrawnPackage(["Nutrition Facts"] + rows)).review)
+                #expect(try HandLabel.check(app, review.draft) == review)
+                return review.notes.map(\.kind)
+            }
+            #expect(try notes("Calories 230", "Total Fat 8g", "Total Carb. 37g", "Protein 3g") == ["check"])
+            #expect(try notes("Calories 530", "Total Fat 8g", "Total Carb. 37g", "Protein 3g") == ["dontAddUp", "check"])
+            #expect(try notes("Calories 230", "Total Fat 8g", "Total Carb. 37g", "Total Sugars 72g", "Protein 3g") == ["partOverTotal", "check"])
+            #expect(
+                try notes("Calories 530", "Total Fat 8g", "Saturated Fat 18g", "Total Carb. 37g", "Protein 3g")
+                    == ["dontAddUp", "partOverTotal", "check"])
+        }
+
+        /// S13, S14: a number nobody read is named, and calories that were worked out are said to be.
+        @Test func whatWasntReadIsNamed() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let worked = try HandLabel.review(app, "Nutrition Facts", "Total Fat 8g", "Total Carb. 37g", "Protein 3g", "Sodium 160mg")
+            #expect(worked.draft.typed.kcal == "232" && worked.notes.map(\.kind) == ["estimated", "check"])
+            let half = try HandLabel.review(app, "Nutrition Facts", "Serving size 1 cup", "Calories 230", "Total Fat 8g", "Sodium 160mg")
+            #expect(half.notes == [MacroLabelNote(kind: "unread", values: ["carbs", "protein"]), MacroLabelNote(kind: "check", values: [])])
+            #expect(half.draft.typed.carbs == "0" && half.draft.typed.protein == "0" && half.draft.reading.missing.contains("carbs"))
+            let screen = try HandScan(app: app).hold("Nutrition Facts", "Total Fat 8g", "Total Carb. 37g", "Protein 3g")
+            #expect(value(screen, "kcal")?.amount == nil, "none are worked out while the label's still being read")
+        }
+
+        /// S14: of a vitamin that wasn't read nothing is known, and it isn't none of it.
+        @Test func anUnreadVitaminIsUnknown() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            var draft = try HandLabel.review(
+                app, "Nutrition Facts", "Serving size 1 cup (100g)", "Calories 230", "Total Fat 8g", "Total Carb. 37g", "Protein 3g", "Iron 8mg",
+                "Calcium 0mg"
+            ).draft
+            #expect(draft.reading.missing.contains("vitaminD") && !draft.reading.missing.contains("iron"))
+            draft.typed.name = "Oats"
+            try HandLabel.save(app, draft)
+            let food = try #require(try HandLabel.foods(app).first)
+            #expect(food.extras == ["iron": 8, "calcium": 0] && food.nutrients.sodium == nil && food.nutrients.fiber == nil)
+        }
+
+        /// S16: no food without a name and calories, whatever the page's button did.
+        @Test func withoutCaloriesNothingIsSaved() throws {
+            let app = try HandLog.app(catalog: HandLog.usda)
+            let read = try HandLabel.review(app, "Nutrition Facts", "Calories 230", "Total Fat 8g", "Total Carb. 37g", "Protein 3g").draft
+            for (name, kcal) in [("", "230"), (" ", "230"), ("Oats", ""), ("Oats", "  ")] {
+                var draft = read
+                (draft.typed.name, draft.typed.kcal) = (name, kcal)
+                #expect(try !HandLabel.check(app, draft).canSave && HandLabel.check(app, draft).refused.isEmpty)
+                let saved = try HandLabel.save(app, draft)
+                #expect(saved.receipt.kind == "notSaved" && saved.food == nil)
+            }
+            #expect(try HandLabel.foods(app).isEmpty)
+        }
+
+        // MARK: When a scan counts
+
+        /// S18: while a photo is framed, a code beside the plate isn't looked up and a label beside it isn't read.
+        @Test func aPausedScanLooksNothingUp() throws {
+            try folder { folder in
+                let scan = HandScan(app: try Hand.app(in: folder))
+                let panel = try DrawnPackage.named("oat panel").lines()
+                try scan.see(panel, [Hand.oatBar])
+                for _ in 1...3 {
+                    let paused = try scan.see(panel, [Hand.oatBar], paused: true)
+                    #expect(paused.found == nil && paused.sure == 0 && !paused.isReading && paused.panelSeen)
+                }
+                #expect(try scan.see(panel).sure == 11, "and then it goes on")
+
+                // Nor is one that was new, when its list has come meanwhile.
+                let early = HandScan(app: try HandLog.app(catalog: HandLog.usda))
+                #expect(try early.hold([], [Hand.oatBar]).newBarcode == Hand.oatBar)
+                _ = try Hand.open(early.app, foods: Hand.write(in: folder, as: "later.db"), labels: nil)
+                #expect(try early.see([], [Hand.oatBar], paused: true).found == nil && early.see([], [Hand.oatBar]).found != nil)
+            }
+        }
+
+        /// S18: a picture that was on its way when the scan ended isn't another package's.
+        @Test func afterTheEndNothingCounts() throws {
+            try folder { folder in
+                let scan = HandScan(app: try Hand.app(in: folder))
+                try scan.hold("Nutrition Facts", "Calories 230", "Total Fat 8g", "Total Carb. 37g", "Protein 3g")
+                let review = try scan.review()
+                #expect(try scan.hold(DrawnPackage(["Calories 999", "Sodium 5mg"]).lines(), [Hand.oatBar]).found == nil)
+                #expect(try scan.see().sure == 4 && scan.review() == review)
+
+                // The food is theirs to fill in by then, though its list has come.
+                let early = HandScan(app: try HandLog.app(catalog: HandLog.usda))
+                try early.hold(try DrawnPackage.named("oat panel").lines(), [Hand.oatBar])
+                let own = try early.review()
+                _ = try Hand.open(early.app, foods: Hand.write(in: folder, as: "later.db"), labels: nil)
+                #expect(try early.see([], [Hand.oatBar]).found == nil && early.review() == own && own.review != nil)
+            }
+        }
+
+        /// S19: nothing that's seen, found, reviewed or read from a photo is in the store by itself.
+        @Test func aScanWritesNothing() throws {
+            try folder { folder in
+                let file = folder.appendingPathComponent("macro.db")
+                let app = try HandLog.app(path: file.path, catalog: HandLog.usda)
+                _ = try Hand.open(app, foods: Hand.write(in: folder), labels: Hand.write(Hand.labels, in: folder))
+                _ = try HandLog.settle(app)
+                func stored() -> [Data?] { ["", "-wal"].map { FileManager.default.contents(atPath: file.path + $0) } }
+                let (before, revision) = (stored(), app.revision)
+                app.beforeSave = { Issue.record("saved a \($0)") }
+                app.beforeDelete = { Issue.record("deleted a \($0)") }
+                for (kind, code) in [("food", Hand.oatBar), ("food", Hand.shot), ("supplement", Hand.shot), ("supplement", Hand.unknown)] {
+                    let scan = HandScan(app: app, kind: kind)
+                    try scan.see(try DrawnPackage.named("oat panel").lines())
+                    try scan.see(try DrawnPackage.named("fish oil panel").lines())
+                    try scan.hold([], [code])
+                    _ = try scan.review()
+                }
+                let review = try #require(try HandLabel.read(app, try DrawnPackage.named("oat panel")).review)
+                _ = try HandLabel.check(app, review.draft, mark: ",")
+                _ = try HandLabel.read(app, try DrawnPackage.named("fish oil panel"))
+                #expect(stored() == before && app.revision == revision && before[0]?.isEmpty == false)
+            }
+        }
+
+        // MARK: What's kept of a label
+
+        /// S22: back from the amount and saved again, changed or not, it's one food, and not two with one barcode.
+        @Test func savedAgainItsOneFood() throws {
+            let scan = try scan()
+            try scan.hold(try DrawnPackage.named("oat front").lines(), [Hand.unknown])
+            try scan.hold(try DrawnPackage.named("oat panel").lines())
+            var draft = try #require(try scan.review().review).draft
+            let first = try HandLabel.save(scan.app, draft)
+            let revision = scan.app.revision
+            let same = try HandLabel.save(scan.app, draft)
+            #expect(same.receipt.kind == "nothing" && same.food == first.food && scan.app.revision == revision)
+            draft.typed.kcal = "240"
+            #expect(try HandLabel.save(scan.app, draft).food == first.food)
+            // The clock was set back meanwhile.
+            draft.typed.kcal = "250"
+            #expect(try HandLabel.save(scan.app, draft, at: HandLog.now - 86_400_000).food == first.food)
+            // And reviewed anew from the same scan, whose answer was lost.
+            let again = try #require(try scan.review().review).draft
+            #expect(try HandLabel.save(scan.app, again).food == first.food)
+            let foods = try HandLabel.foods(scan.app)
+            #expect(foods.count == 1 && foods[0].barcode == "0" + Hand.unknown && foods[0].id == first.food)
+            #expect(try Hand.ask(scan.app, Hand.unknown).food?.id == first.food)
+        }
+
+        /// S24: what was read from a label says so, for as long as it's kept: each line is to be checked against it.
+        @Test func eachSaysWhereItsFrom() throws {
+            let scan = HandScan(app: try HandLog.app(catalog: HandLog.usda), kind: "supplement")
+            try scan.hold(try DrawnPackage.named("fish oil front").lines(), [Hand.unknown])
+            try scan.hold(try DrawnPackage.named("fish oil panel").lines())
+            let editor = try #require(try scan.review().supplement)
+            #expect(editor.source == "label" && editor.draft.name == "Fish Oil" && editor.canSave && editor.draft.id == scan.id)
+            #expect(editor.draft.origin == MacroLabelOrigin(id: "custom:" + scan.id, source: "label", barcode: "0" + Hand.unknown))
+            #expect(try HandStack.read(scan.app, editor.draft, "addTime").source == "label")
+            try HandStack.save(scan.app, editor.draft)
+            let id = try #require(UUID(uuidString: scan.id))
+            let kept = try #require(try scan.app.get(Supplement.self, id: id))
+            #expect(try HandStack.open(scan.app, kept).source == "label")
+            #expect(try HandStack.open(scan.app).source == "custom", "one that's typed in is theirs")
+        }
+
         // MARK: What a card says
 
         @Test func theCardHasWhatTheIPhonesHas() throws {

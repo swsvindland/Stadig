@@ -74,6 +74,18 @@ struct MacroSupplementDraft: Codable, Equatable {
     var showsAll: Bool
     /// The decimal mark the numbers are written with: "1,000" is a thousand where that's a point, and one where it's a comma.
     var mark: String
+    /// For a new one that came with a label: where that's from. Nil for one that's typed in, and for one in the stack, which knows it itself.
+    var origin: MacroLabelOrigin?
+}
+
+/// Where a new supplement's label is from.
+struct MacroLabelOrigin: Codable, Equatable {
+    /// The label's own: "dsld:12345", or "custom:" and a UUID.
+    var id: String
+    /// A `SupplementFacts.Source` raw value.
+    var source: String
+    /// The bottle's, as the stack keeps it: the next time it's scanned it's found by it.
+    var barcode: String?
 }
 
 /// A line of the label.

@@ -1,0 +1,330 @@
+{
+  "bottle" : {
+    "supplement" : {
+      "canSave" : true,
+      "counted" : [
+
+      ],
+      "doses" : [
+        {
+          "canLess" : true,
+          "canMore" : true,
+          "days" : "Every day",
+          "id" : "00000000-0000-0000-0000-000000000041",
+          "serving" : {
+            "count" : 2,
+            "unit" : "softgels"
+          },
+          "time" : "Morning"
+        }
+      ],
+      "draft" : {
+        "brand" : "",
+        "doses" : [
+          {
+            "count" : 2,
+            "days" : {
+              "kind" : "everyDay",
+              "weekdays" : [
+
+              ]
+            },
+            "id" : "00000000-0000-0000-0000-000000000041",
+            "time" : "morning"
+          }
+        ],
+        "id" : "00000000-0000-0000-0000-000000000040",
+        "isNew" : true,
+        "lines" : [
+          {
+            "amount" : "0,0025",
+            "id" : 0,
+            "name" : "Vitamin D3",
+            "unit" : "mg"
+          }
+        ],
+        "mark" : ",",
+        "name" : "Fish Oil",
+        "nextLine" : 1,
+        "origin" : {
+          "barcode" : "02000000008882",
+          "id" : "custom:00000000-0000-0000-0000-000000000040",
+          "source" : "label"
+        },
+        "paused" : false,
+        "serving" : "2",
+        "showsAll" : false,
+        "unit" : "softgel"
+      },
+      "lineNotes" : [
+
+      ],
+      "lineUnits" : [
+        "mg"
+      ],
+      "servingReads" : true,
+      "shownLines" : 1,
+      "source" : "label",
+      "times" : [
+        {
+          "id" : "morning",
+          "label" : "Morning"
+        }
+      ],
+      "units" : [
+        "softgel"
+      ],
+      "usesTrainingDays" : false
+    }
+  },
+  "check" : {
+    "draft" : {
+      "barcode" : "2000000008882",
+      "id" : "00000000-0000-0000-0000-00000000003F",
+      "reading" : {
+        "amounts" : {
+          "carbs" : 37,
+          "fat" : 0,
+          "kcal" : 230,
+          "protein" : 3,
+          "sodium" : 160,
+          "vitaminD" : 2.5
+        },
+        "estimatedCalories" : true,
+        "missing" : [
+          "fat",
+          "iron"
+        ],
+        "servingGrams" : 55,
+        "servingLabel" : "2\/3 cup",
+        "servingMilliliters" : 50,
+        "warnings" : [
+          "caloriesMismatch",
+          "partOverTotal"
+        ]
+      },
+      "typed" : {
+        "brand" : "Made Up Foods",
+        "carbs" : "37",
+        "fat" : "a bit",
+        "kcal" : "230",
+        "mark" : ",",
+        "name" : "Oats",
+        "protein" : "3,5"
+      }
+    },
+    "mark" : "."
+  },
+  "food" : {
+    "review" : {
+      "canSave" : false,
+      "draft" : {
+        "barcode" : "2000000008882",
+        "id" : "00000000-0000-0000-0000-00000000003F",
+        "reading" : {
+          "amounts" : {
+            "carbs" : 37,
+            "fat" : 0,
+            "kcal" : 230,
+            "protein" : 3,
+            "sodium" : 160,
+            "vitaminD" : 2.5
+          },
+          "estimatedCalories" : true,
+          "missing" : [
+            "fat",
+            "iron"
+          ],
+          "servingGrams" : 55,
+          "servingLabel" : "2\/3 cup",
+          "servingMilliliters" : 50,
+          "warnings" : [
+            "caloriesMismatch",
+            "partOverTotal"
+          ]
+        },
+        "typed" : {
+          "brand" : "Made Up Foods",
+          "carbs" : "37",
+          "fat" : "a bit",
+          "kcal" : "230",
+          "mark" : ",",
+          "name" : "Oats",
+          "protein" : "3,5"
+        }
+      },
+      "notes" : [
+        {
+          "kind" : "unread",
+          "values" : [
+            "fat"
+          ]
+        },
+        {
+          "kind" : "estimated",
+          "values" : [
+
+          ]
+        },
+        {
+          "kind" : "dontAddUp",
+          "values" : [
+
+          ]
+        },
+        {
+          "kind" : "partOverTotal",
+          "values" : [
+
+          ]
+        },
+        {
+          "kind" : "check",
+          "values" : [
+
+          ]
+        }
+      ],
+      "per" : {
+        "label" : "2\/3 cup"
+      },
+      "refused" : [
+        "fat"
+      ]
+    }
+  },
+  "picture" : {
+    "barcode" : "2000000008882",
+    "kind" : "supplement",
+    "mark" : ",",
+    "turns" : [
+      {
+        "height" : 1500,
+        "lines" : [
+
+        ],
+        "turned" : 0,
+        "width" : 2000
+      },
+      {
+        "height" : 2000,
+        "lines" : [
+          {
+            "words" : [
+              {
+                "corners" : [
+                  40,
+                  80,
+                  208,
+                  82,
+                  207.5,
+                  122,
+                  39.5,
+                  120
+                ],
+                "text" : "Calories"
+              },
+              {
+                "corners" : [
+                  600,
+                  90,
+                  660,
+                  91,
+                  659.5,
+                  131,
+                  599.5,
+                  130
+                ],
+                "text" : "230"
+              }
+            ]
+          }
+        ],
+        "turned" : 90,
+        "width" : 1500
+      }
+    ]
+  },
+  "refused" : {
+    "receipt" : {
+      "canRetry" : false,
+      "foods" : 1,
+      "kcal" : 0,
+      "kind" : "notSaved",
+      "name" : "Oats",
+      "repeated" : false,
+      "status" : {
+        "analysis" : 2,
+        "onboarded" : true,
+        "revision" : 3,
+        "supplements" : false,
+        "today" : "2026-12-14"
+      },
+      "toNow" : false
+    },
+    "refused" : [
+      "fat"
+    ]
+  },
+  "save" : {
+    "action" : "00000000-0000-0000-0000-000000000042",
+    "draft" : {
+      "barcode" : "2000000008882",
+      "id" : "00000000-0000-0000-0000-00000000003F",
+      "reading" : {
+        "amounts" : {
+          "carbs" : 37,
+          "fat" : 0,
+          "kcal" : 230,
+          "protein" : 3,
+          "sodium" : 160,
+          "vitaminD" : 2.5
+        },
+        "estimatedCalories" : true,
+        "missing" : [
+          "fat",
+          "iron"
+        ],
+        "servingGrams" : 55,
+        "servingLabel" : "2\/3 cup",
+        "servingMilliliters" : 50,
+        "warnings" : [
+          "caloriesMismatch",
+          "partOverTotal"
+        ]
+      },
+      "typed" : {
+        "brand" : "Made Up Foods",
+        "carbs" : "37",
+        "fat" : "a bit",
+        "kcal" : "230",
+        "mark" : ",",
+        "name" : "Oats",
+        "protein" : "3,5"
+      }
+    }
+  },
+  "saved" : {
+    "food" : "custom:00000000-0000-0000-0000-00000000003F",
+    "receipt" : {
+      "foods" : 0,
+      "kcal" : 0,
+      "kind" : "saved",
+      "repeated" : false,
+      "status" : {
+        "analysis" : 2,
+        "onboarded" : true,
+        "revision" : 3,
+        "supplements" : false,
+        "today" : "2026-12-14"
+      },
+      "toNow" : false
+    },
+    "refused" : [
+
+    ]
+  },
+  "turn" : {
+    "turn" : 90
+  }
+}

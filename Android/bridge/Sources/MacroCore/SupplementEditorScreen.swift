@@ -31,6 +31,7 @@ struct ReadSupplement {
             (lineIDs.union([typed.nextLine])).allSatisfy({ (0...1_000_000).contains($0) })
         else { throw .invalidRequest("A draft's lines and doses have ids of their own") }
         var supplement = stored ?? SupplementDraft.new(id: id, now: now).supplement
+        if stored == nil, let origin = typed.origin { try supplement.facts.take(origin) }
         let was = supplement.facts
         let serving = number(typed.serving, opened: was.servingCount)
         supplement.facts.name = typed.name
@@ -57,19 +58,33 @@ struct ReadSupplement {
     }
 }
 
+extension SupplementFacts {
+    /// Where a label came from, which a supplement keeps for as long as it's in the stack.
+    fileprivate mutating func take(_ origin: MacroLabelOrigin) throws(MacroCoreError) {
+        guard let source = Source(rawValue: origin.source) else { throw .invalidRequest("A label is from somewhere there is") }
+        (id, self.source, barcode) = (origin.id, source, origin.barcode)
+    }
+}
+
 extension MacroSupplementDraft {
-    /// The editor as it opens, its numbers with the phone's decimal mark.
+    /// The editor as it opens, its numbers with the phone's decimal mark. A new one's have all their decimals, since they're nowhere else:
+    /// for one in the stack, `ReadSupplement` knows what's stored.
     init(_ draft: SupplementDraft, isNew: Bool, mark: Character) {
         let (supplement, facts) = (draft.supplement, draft.supplement.facts)
         // Two of one id, from a damaged file, couldn't be told apart: the second gets its own.
         var ids: Set<UUID> = []
         let doses = supplement.doses.map { ids.insert($0.id).inserted ? $0 : Dose(time: $0.time, count: $0.count, days: $0.days) }
+        let decimals = isNew ? 15 : 3
+        let hasLabel = isNew && (facts.source != .custom || facts.barcode != nil)
         self.init(
             id: supplement.id.uuidString, isNew: isNew, name: facts.name, brand: facts.brand ?? "",
-            serving: Self.text(facts.servingCount, mark: mark), unit: facts.unit,
+            serving: Self.text(facts.servingCount, decimals: decimals, mark: mark), unit: facts.unit,
             lines: draft.lines.map { line in
-                MacroLineDraft(id: line.id, name: line.name, amount: line.amount.map { Self.text($0, mark: mark) } ?? "", unit: line.unit)
-            }, nextLine: draft.nextLine, doses: doses.map(MacroDoseDraft.init), paused: supplement.paused, showsAll: false, mark: String(mark))
+                MacroLineDraft(
+                    id: line.id, name: line.name, amount: line.amount.map { Self.text($0, decimals: decimals, mark: mark) } ?? "",
+                    unit: line.unit)
+            }, nextLine: draft.nextLine, doses: doses.map(MacroDoseDraft.init), paused: supplement.paused, showsAll: false, mark: String(mark),
+            origin: hasLabel ? MacroLabelOrigin(id: facts.id, source: facts.source.rawValue, barcode: facts.barcode) : nil)
     }
 
     /// Writes the numbers anew, all of them together, when the phone's decimal mark isn't theirs any more: its language was changed with the
@@ -77,10 +92,14 @@ extension MacroSupplementDraft {
     mutating func write(with mark: Character) throws(MacroCoreError) {
         let was = try MacroApp.decimalMark(self.mark)
         guard was != mark else { return }
-        let anew = { (text: String) in TypedNumber.amount(text, decimalMark: was).map { Self.text($0, decimals: 15, mark: mark) } ?? text }
-        serving = anew(serving)
-        for place in lines.indices { lines[place].amount = anew(lines[place].amount) }
+        serving = Self.anew(serving, from: was, to: mark)
+        for place in lines.indices { lines[place].amount = Self.anew(lines[place].amount, from: was, to: mark) }
         self.mark = String(mark)
+    }
+
+    /// A number typed with one decimal mark, written with another. What isn't one stays as it was typed.
+    static func anew(_ text: String, from was: Character, to mark: Character) -> String {
+        TypedNumber.amount(text, decimalMark: was).map { Self.text($0, decimals: 15, mark: mark) } ?? text
     }
 
     /// A label's number to type over, to three decimals as iOS's fields have it, or to as many as there are of what was typed.

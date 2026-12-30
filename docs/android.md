@@ -312,6 +312,20 @@ The packaged foods (`off.db`) and the supplements' labels (`supplements.db`) com
 - **On a 32-bit phone** a barcode is an `Int64` and the foods are counted in an `Int`, which both fit (`theFourteenDigitsFit`). `android-packages` and `android-build` compile it for armeabi-v7a; no emulator here runs that one, so it's never been run on one.
 - **The tests' catalogs are written by the tests** (`HandCatalogs`), a few made-up products each with the tables `Scripts/build-catalogs.py` writes and codes that begin with a 2, which shops keep for what they weigh themselves. The real ones are never in git.
 
+### Stadig Macro's scans and labels
+
+`scanFrameJSON` takes what one of the camera's pictures reads and answers what the scanner's page shows, `reviewScanJSON` ends the scan with what was read, and `readLabelJSON` reads a photo of a label. Either opens a review, or a bottle's the supplement editor; `labelReviewJSON` says what's to be said of what's typed in it, and `saveLabelFoodJSON` keeps the food. `MacroScanBridge` is Kotlin's side. The pages come later.
+
+- **A picture never crosses.** Words with their corners do, a line as the recogniser gave it, and the kind of each barcode. Swift cuts a line where a gap says that it's two columns' (`LabelText.boxes(words:)`), and a word without a place is left out.
+- **What's read, when it's sure and what to do next is FoodDatabase's `PackageScan`,** the iPhone's. On Android a barcode is looked up once two pictures in a row have it, since Google's reader says one it's unsure of too. A value is sure by the same rule as on the iPhone, two pictures and three in five of those that read it, so **the page sends no picture twice**.
+- **MacroCore holds one scan, the latest, in memory** (`RunningScan`). A picture with another id starts anew; one that comes while a photo is framed (`paused`) or after the end changes nothing. An erase and a restore take it, since what it found may be of a stack that isn't there. When the app is ended the page starts over, as on the iPhone.
+- **A barcode that nothing here knows says which lists weren't there to ask** (`missing`), and is asked again with each picture until they were: one can arrive while the scanner is open.
+- **A review is the page's own.** It has what was read and what's typed (`MacroLabelDraft`), Swift keeps nothing of it, and it goes into the page's saved state. Its numbers say which decimal mark they're written with, as the supplement editor's draft does, and are written anew when the phone has another.
+- **Its food has one id from the start,** the scan's own, or one made as the photo was read, so it's one food however often it's saved. Saved as it is already, nothing is written; one that was deleted meanwhile is made again.
+- **What isn't a number holds Save, and is named by its field** (`refused`). An empty fat, carbs or protein is none, and without a name or calories nothing is saved.
+- **A bottle's draft says where its label is from** (`origin`), which the first Save puts in the stack with it, the barcode included. A new draft has its label's amounts with all their decimals, as they're nowhere else: one from the stack has three, and what's stored is kept unless it's typed over.
+- **Nothing of it is logged:** no word that was read, no number, no code.
+
 ### Stadig Macro's settings
 
 `settingsJSON` answers the Settings page and `changeSettingJSON` takes one change (`MacroSettingChange`): carbs and fat, "Lately", or the first or last hour on Log. Tracking and the life modes have calls of their own. `MacroSettingsBridge` is Kotlin's side. The page comes later.

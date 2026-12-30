@@ -113,6 +113,7 @@ object StackFixtures {
             paused = true,
             showsAll = false,
             mark = ".",
+            origin = null,
         )
 
     /** What's said of it (`macro-supplement-editor.json`). */

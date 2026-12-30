@@ -37,7 +37,8 @@ interface MacroAppBridge :
     MacroFastBridge,
     MacroStackBridge,
     MacroOutsideBridge,
-    MacroCatalogBridge {
+    MacroCatalogBridge,
+    MacroScanBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -115,7 +116,8 @@ class RealMacroAppBridge private constructor(
     MacroFastBridge by RealMacroFastBridge(app),
     MacroStackBridge by RealMacroStackBridge(app),
     MacroOutsideBridge by RealMacroOutsideBridge(app),
-    MacroCatalogBridge by RealMacroCatalogBridge(app) {
+    MacroCatalogBridge by RealMacroCatalogBridge(app),
+    MacroScanBridge by RealMacroScanBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,

@@ -624,6 +624,29 @@ extension MacroCoreSuites {
             #expect(Set(supplements.flatMap(\.keys)) == Set(Mirror(reflecting: supplement).children.compactMap(\.label)))
         }
 
+        @Test func aScanMatchesTheContract() throws {
+            try check(MacroScanContract.contractEach, against: "macro-scan.json")
+            try check(MacroScanHintKind.allCases.map(\.rawValue), against: "macro-scan-hints.json")
+            try check(MacroSymbology.allCases.map(\.rawValue), against: "macro-symbologies.json")
+            #expect(MacroSymbology.allCases.allSatisfy { Barcode.Symbology(rawValue: $0.rawValue) != nil })
+            try check(LiveLabel.core + LiveLabel.secondary, against: "macro-label-values.json")
+            let screens = try keys("macro-scan.json").values.compactMap { $0 as? [String: Any] }
+            #expect(Set(screens.flatMap(\.keys)).isSuperset(of: Self.names(MacroScanContract.contractEach.food)), "every field has a value")
+        }
+
+        @Test func aLabelMatchesTheContract() throws {
+            try check(MacroLabelContract.contractEach, against: "macro-label.json")
+            try check(MacroLabelNoteKind.allCases.map(\.rawValue), against: "macro-label-notes.json")
+            #expect(MacroLabelContract.contractEach.food.review?.notes.map(\.kind) == MacroLabelNoteKind.allCases.map(\.rawValue))
+            // The review's own words on it are what Swift says of the same draft.
+            let app = try HandLog.app()
+            var said = try HandLabel.check(app, MacroLabelContract.contractDraft)
+            said.draft = MacroLabelContract.contractDraft
+            #expect(said == MacroLabelContract.contractEach.food.review)
+        }
+
+        private static func names(_ value: Any) -> Set<String> { Set(Mirror(reflecting: value).children.compactMap(\.label)) }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")

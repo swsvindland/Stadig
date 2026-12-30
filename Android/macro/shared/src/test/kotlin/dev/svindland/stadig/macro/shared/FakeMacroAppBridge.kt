@@ -154,6 +154,13 @@ class FakeMacroAppBridge : MacroAppBridge {
     val catalogCalls = mutableListOf<MacroCatalogsOpen>()
     val barcodeCalls = mutableListOf<Pair<MacroBarcodeAsk, CallMoment>>()
 
+    /** The answers of the scanner's and the label's calls, in the order they're called, and what each was called with. */
+    val scanAnswers = ArrayDeque<BridgeResult<MacroScanScreen>>()
+    val labelAnswers = ArrayDeque<BridgeResult<MacroLabelOpened>>()
+    val reviewAnswers = ArrayDeque<BridgeResult<MacroLabelReview>>()
+    val labelSaves = ArrayDeque<BridgeResult<MacroLabelSaved>>()
+    val scanCalls = mutableListOf<Pair<Any, CallMoment?>>()
+
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
     val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
@@ -710,6 +717,49 @@ class FakeMacroAppBridge : MacroAppBridge {
     ): BridgeResult<MacroBarcodeAnswer> {
         barcodeCalls += request to CallMoment(nowMillis, zoneId)
         return checkNotNull(barcodeAnswers.removeFirstOrNull()) { "No barcode queued" }
+    }
+
+    override suspend fun scanFrame(
+        frame: MacroScanFrame,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroScanScreen> {
+        scanCalls += frame to CallMoment(nowMillis, zoneId)
+        return checkNotNull(scanAnswers.removeFirstOrNull()) { "No scan queued" }
+    }
+
+    override suspend fun reviewScan(
+        request: MacroScanEnd,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLabelOpened> = opened(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun readLabel(
+        picture: MacroLabelPicture,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLabelOpened> = opened(picture, CallMoment(nowMillis, zoneId))
+
+    private fun opened(
+        request: Any,
+        moment: CallMoment,
+    ): BridgeResult<MacroLabelOpened> {
+        scanCalls += request to moment
+        return checkNotNull(labelAnswers.removeFirstOrNull()) { "No label queued" }
+    }
+
+    override suspend fun labelReview(request: MacroLabelCheck): BridgeResult<MacroLabelReview> {
+        scanCalls += request to null
+        return checkNotNull(reviewAnswers.removeFirstOrNull()) { "No review queued" }
+    }
+
+    override suspend fun saveLabelFood(
+        save: MacroLabelSave,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroLabelSaved> {
+        scanCalls += save to CallMoment(nowMillis, zoneId)
+        return checkNotNull(labelSaves.removeFirstOrNull()) { "No label's save queued" }
     }
 
     override suspend fun outside(
