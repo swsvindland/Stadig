@@ -2,6 +2,7 @@ package dev.svindland.stadig.macro
 
 import android.content.res.Configuration
 import android.os.LocaleList
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -39,6 +41,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.macro.progress.ShapeContent
@@ -57,6 +60,7 @@ import dev.svindland.stadig.macro.shared.shape
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -311,6 +315,99 @@ class ShapePageTest {
         rule.waitUntil("It's on the row", 5_000) { reader.isOn(rule.onNodeWithTag("today.shape")) }
     }
 
+    // MARK: With keys
+
+    private val phone = InstrumentationRegistry.getInstrumentation()
+
+    /** A key takes the whole phone out of touch mode, and the next test's fingers would find it so. */
+    @After
+    fun afterTheKeys() = phone.setInTouchMode(true)
+
+    private fun press(key: Int) {
+        phone.sendKeyDownUpSync(key)
+        rule.waitForIdle()
+    }
+
+    /** What a keyboard's focus is on, by its tag. */
+    private fun focused(): String? =
+        rule
+            .onAllNodes(isFocused())
+            .fetchSemanticsNodes()
+            .firstOrNull()
+            ?.config
+            ?.getOrNull(SemanticsProperties.TestTag)
+
+    /** The app with a keyboard's focus on the row, a key at a time. */
+    private fun tabToTheRow() {
+        useTheKeys()
+        var keys = 0
+        while (focused() != "progress.shape" && keys++ < 20) press(KeyEvent.KEYCODE_TAB)
+        assertEquals("progress.shape", focused())
+    }
+
+    /** The phone by itself has it on the first thing there is. */
+    @Test
+    fun aKeyboardComesBackToTheRow() {
+        open()
+        tabToTheRow()
+        press(KeyEvent.KEYCODE_TAB)
+        val next = focused()
+        assertNotNull(next)
+        tabToTheRow()
+        press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        press(KeyEvent.KEYCODE_BACK)
+        waitForBack("progress")
+        waitUntil { focused() == "progress.shape" }
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("On from the row", next, focused())
+    }
+
+    /** A ring around the row would say nothing to somebody who tapped it. */
+    @Test
+    fun aFingerLeavesNoFocusOnTheRow() {
+        open()
+        openFrom("progress")
+        rule.onNodeWithTag("shape.back").performClick()
+        waitUntil { exists("progress.shape") }
+        // For longer than a keyboard's would be waited for.
+        repeat(30) {
+            rule.mainClock.advanceTimeBy(50)
+            assertNull(focused())
+        }
+    }
+
+    /** A keyboard's by the frame, and a reader's by what the phone tells of it, which is when it says what it's on. */
+    @Test
+    fun aReaderAndAKeyboardComeToTheRowOnce() {
+        open()
+        reader.turn(on = true)
+        tabToTheRow()
+        reader.goTo(rule.onNodeWithTag("progress.shape"))
+        press(KeyEvent.KEYCODE_ENTER)
+        waitForThePage()
+        reader.goTo(rule.onNodeWithTag("shape.back"))
+        phone.uiAutomation.waitForIdle(500, 10_000)
+        val keys = mutableListOf(focused())
+        val readers =
+            reader.countsWhereItComes {
+                rule.mainClock.autoAdvance = false
+                phone.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                // For longer than either is waited for.
+                repeat(150) {
+                    rule.mainClock.advanceTimeByFrame()
+                    val now = focused()
+                    if (now != keys.last()) keys += now
+                }
+                rule.mainClock.autoAdvance = true
+                waitForBack("progress")
+            }
+        assertEquals("$keys", 1, keys.count { it == "progress.shape" })
+        assertEquals("And it's there still", "progress.shape", focused())
+        assertEquals("The reader's", 1, readers)
+        assertTrue(reader.isOn(rule.onNodeWithTag("progress.shape")))
+    }
+
     // MARK: The scores
 
     /** One thing, with all six in words: the colours and the shape say nothing by themselves. */
@@ -464,6 +561,36 @@ class ShapePageTest {
         fontScale = STACKED_FONT_SCALE
         rule.waitForIdle()
         assertEquals("Under it", left("100"), left("Training 100%, nutrition 100%"), 0f)
+    }
+
+    /** A 100 has no more room than two figures or a dash: it's smaller there with larger text, and pushes no name in. */
+    @Test
+    fun aHundredLeavesTheNamesInOneColumn() {
+        app.seed("-seedSampleData", "-seedPlan")
+        val sent = sent()
+        val screen = sent.copy(rows = listOf(sent.rows.first().copy(score = 100)) + sent.rows.drop(1))
+        show(fontScale = 1.3f) { Page(screen) }
+        waitFor("shape.figure")
+        val names =
+            screen.rows.map { line ->
+                val name = hasText(line.label) and hasAnyAncestor(hasTestTag("progress.shape.${line.stat}"))
+                rule
+                    .onNode(name, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .positionInRoot.x
+            }
+        assertEquals(List(6) { names.first() }, names)
+    }
+
+    /** Its 50 and 4 over and under them, which a name with a line under it doesn't fill. */
+    @Test
+    fun aRowIsAsHighAsTheIPhones() {
+        app.seed("-seedSampleData", "-seedPlan")
+        val screen = sent()
+        show { Page(screen) }
+        waitFor("shape.figure")
+        val row = "progress.shape.${screen.rows.first { it.score == null }.stat}"
+        assertEquals(with(rule.density) { 58.dp.roundToPx() }, node(row).size.height)
     }
 
     /** Its line wraps, where iOS's is cut. */

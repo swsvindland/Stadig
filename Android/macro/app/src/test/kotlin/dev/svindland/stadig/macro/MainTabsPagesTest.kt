@@ -79,7 +79,7 @@ class MainTabsPagesTest {
         assertEquals(listOf<NavKey>(PlanKey), plan.toList())
     }
 
-    /** From Today and from Progress at once, where a window has room for the tabs beside a page. */
+    /** From Today and from Progress at once: today the bar goes while a page is open, but not once the tabs stand at the side. */
     @Test
     fun yourShapeIsOpenOnTwoTabsAndBackClosesItsOwn() {
         val (onToday, onProgress) = ShapeKey(MacroTab.TODAY) to ShapeKey(MacroTab.PROGRESS)
