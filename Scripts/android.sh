@@ -25,6 +25,9 @@
 #                         FONT_SCALE, NIGHT=yes|no, LOCALE (a language tag) and SCROLL (swipes up before the shot) set the
 #                         conditions, and what they changed is put back after; WAIT=<seconds> (3) is how long the app gets
 #                         to show its page
+#   android_catalogs [--remove]  put the packaged foods and the supplements' labels where Stadig Macro's debug build looks, on that
+#                         emulator: 645 MB, from Apps/MacroTrack/Catalogs of this checkout or the main one, checked against
+#                         catalog-manifest.json (or CATALOGS=<folder>, with a manifest of its own). --remove takes them off again
 #   android_family [gradle-arg...]  both apps' debug builds together on that emulator: whether they read each other's shared files,
 #                         and nobody else does. Both are removed from it before and after
 #   android_start_times [gradle-arg...]  Stadig Lift's release build on that emulator: how long a cold start takes, with and without
@@ -853,6 +856,123 @@ android_shot() {
     fi
   }
 }
+
+# The packaged foods and the supplements' labels for Stadig Macro's debug build, which looks for the two files in a folder of its own: Google
+# Play brings nothing to an app that Gradle put there. They go from the Mac's files straight into that folder, so the 645 MB are never on the
+# emulator twice, nor where other apps can read them. Beside each lies `<name>.put`, which file it was that came from here: by it a second run
+# finds it there already, and --remove takes nothing else away. The app is stopped before a file gets its name or loses it, since one that has
+# it open would read the old and the new as one. Nothing else of the app's is touched.
+android_catalogs() {
+  [[ $# == 0 || $* == --remove ]] || { print -u2 "Usage: android_catalogs [--remove]"; return 2 }
+  local app=dev.svindland.stadig.macro at=no_backup/catalogs spare=50000000 need=0
+  local from manifest name size sum answer free serial
+  local -a names=(off.db supplements.db) put
+  local -A keys=(off.db off supplements.db dsld) sizes sums
+  if (( $# == 0 )); then
+    from=${CATALOGS:-}
+    if [[ -z $from ]]; then
+      # They aren't in git, so a worktree has none of its own.
+      for from in $PWD "$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; do
+        from+=/Apps/MacroTrack/Catalogs
+        [[ -f $from/off.db && -f $from/supplements.db ]] && break
+      done
+    fi
+    manifest=$from/catalog-manifest.json
+    [[ -n ${CATALOGS:-} && -f $manifest ]] || manifest=Packages/FoodDatabase/catalog-manifest.json
+    for name in $names; do
+      [[ -f $from/$name ]] || { print -u2 "There's no $name in $from (Apps/MacroTrack/Catalogs/README.md says where it comes from)"; return 1 }
+      read -r size sum <<<"$(python3 -c 'import json, sys; entry = json.load(open(sys.argv[1]))[sys.argv[2]]; print(entry["bytes"], entry["sha256"])' $manifest $keys[$name])"
+      if [[ $(wc -c <$from/$name | tr -d ' ') != $size || $(shasum -a 256 $from/$name | cut -d' ' -f1) != $sum ]]; then
+        print -u2 "$from/$name isn't the one that $manifest names: nothing was put on the emulator"
+        return 1
+      fi
+      sizes[$name]=$size sums[$name]=$sum
+    done
+  fi
+
+  serial=$(android_serial phone) || return 1
+  local -a a=($ANDROID_HOME/platform-tools/adb -s $serial)
+  answer=$($a shell "run-as $app true" 2>&1 | tr -d '\r')
+  if [[ -n $answer ]]; then
+    print -u2 "$serial has no debug build of Stadig Macro ($answer): Scripts/build.sh android-gradle :macro:app:installDebug"
+    return 1
+  fi
+
+  if (( $# )); then
+    $a shell am force-stop $app
+    for name in $names; do
+      answer=$(catalog_run $name <<'SH'
+cd no_backup/catalogs 2>/dev/null || exit 0
+rm -f "$1.part"
+if [ -f "$1.put" ]; then
+  read -r inode size sum < "$1.put"
+  [ "$(stat -c '%i %s' "$1" 2>/dev/null)" = "$inode $size" ] && rm "$1" && echo taken
+  rm "$1.put"
+fi
+[ -e "$1" ] && echo other
+SH
+)
+      case $answer in
+        taken) print "== $name is off $serial" ;;
+        other) print "== $name on $serial didn't come from here: it stays" ;;
+        *) print "== $serial has no $name" ;;
+      esac
+    done
+    return 0
+  fi
+
+  for name in $names; do
+    answer=$(catalog_run $name <<'SH'
+cd no_backup/catalogs 2>/dev/null || exit 0
+rm -f "$1.part"
+[ -e "$1" ] || exit 0
+[ -f "$1.put" ] && read -r inode size sum < "$1.put" && [ "$(stat -c '%i %s' "$1")" = "$inode $size" ] && echo "$sum" || echo other
+SH
+)
+    case $answer in
+      $sums[$name]) print "== $name is on $serial already" ;;
+      other) print -u2 "$serial has an $name that didn't come from here: it stays, and nothing was put there"; return 1 ;;
+      *) put+=($name); (( need += sizes[$name] )) ;;
+    esac
+  done
+  if (( need )); then
+    print "== $(( (need + 999999) / 1000000 )) MB to go on $serial (${(j:, :)put}), and $(( spare / 1000000 )) MB more to be left free"
+    free=$(( $($a shell df -k /data | tail -1 | awk '{ print $4 }') * 1024 ))
+    if (( free < need + spare )); then
+      print -u2 "$serial has $(( free / 1000000 )) MB free: nothing was put there"
+      return 1
+    fi
+  fi
+
+  # Ctrl-C, kill and a terminal that's closed would leave half a file there, and the room it takes.
+  setopt localoptions localtraps
+  trap 'return 129' HUP
+  trap 'return 130' INT
+  trap 'return 143' TERM
+  {
+    for name in $put; do
+      # Not exec-in, which is done once it has sent the last of a file: the phone may still be writing, and stopping the app would end that.
+      $a shell -T "run-as $app sh -c 'mkdir -p $at && cat > $at/$name.part'" <$from/$name || return 1
+      $a shell am force-stop $app
+      # On the disk before it has its name, as CatalogFile.kt does it: an emulator that's killed now has a whole file by it, or none.
+      answer=$(catalog_run $name $sizes[$name] $sums[$name] <<'SH'
+cd no_backup/catalogs && [ "$(stat -c %s "$1.part")" = "$2" ] && sync && echo "$(stat -c '%i %s' "$1.part") $3" > "$1.put" && mv "$1.part" "$1" && echo there
+SH
+)
+      [[ $answer == there ]] || { print -u2 "$name didn't get to $serial whole, so it isn't there"; return 1 }
+      print "== $name is on $serial"
+    done
+  } always {
+    # Not to be stopped by a second Ctrl-C.
+    trap '' HUP INT TERM
+    $a shell "run-as $app rm -f $at/off.db.part $at/supplements.db.part"
+  }
+  print "Stadig Macro finds them as it's opened. Off again: Scripts/build.sh android-catalogs --remove"
+  print "(android-connected takes the app off the emulator when it's done, and them with it)"
+}
+
+# Runs the script on stdin with these arguments as the app that android_catalogs is about, in the app's folder.
+catalog_run() { $a shell "run-as $app sh -s $*" | tr -d '\r' }
 
 # android_family [gradle-arg...]: both apps' debug builds together on this checkout's phone emulator, as on a person's phone: installed in
 # either order, signed with another key, ended and removed in the middle of a reading, with files no app should have written, and asked by a
@@ -1984,6 +2104,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_start_times|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_catalogs|android_family|android_start_times|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

@@ -41,6 +41,7 @@ Scripts/build.sh android-connected [lift|macro|:module]  # the device tests (:sh
 Scripts/build.sh android-bridge-test         # the bridge's Swift tests (Android/bridge), on this Mac
 Scripts/build.sh android-gradle <task>...    # any Gradle task in Android/, with the SDK and JDK the scripts find
 Scripts/build.sh android-shot <name> [args…]  # a screenshot of the debug build on the phone emulator (FONT_SCALE, NIGHT, LOCALE, SCROLL, SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook, WAIT=<seconds before the shot>; the emulator holds a size to three times its own, docs/android.md says how)
+Scripts/build.sh android-catalogs [--remove]  # Stadig Macro's packaged foods and supplements' labels (645 MB, from Apps/MacroTrack/Catalogs of this checkout or the main one) for its debug build on the phone emulator, which finds them without Google Play; --remove takes them off again
 Scripts/build.sh android-family     # both debug apps together on the phone emulator: who reads whose shared files (it removes both afterwards)
 Scripts/build.sh android-size       # Stadig Lift's release bundles: each ABI's download size and the Swift's share
 Scripts/build.sh android-start-times  # Stadig Lift's release build on the phone emulator: cold starts with and without Stadig Macro, a reading of it, memory (it removes both apps afterwards; STARTS=20 for more than ten)

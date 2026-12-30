@@ -29,6 +29,8 @@
 #                  SIZE=phone|side|side-small|fold|tablet|tablet-upright|chromebook the window, and WAIT=<seconds>, 3 by
 #                  default, when the shot is taken;
 #                  install first with android-gradle :lift:app:installDebug or :macro:app:installDebug)
+#   android-catalogs [--remove]  put the packaged foods and the supplements' labels (645 MB) where Stadig Macro's debug build on the
+#                  phone emulator finds them, without Google Play; --remove takes them off again
 #   android-family  both apps' debug builds together on the phone emulator, which has neither afterwards: whether each reads
 #                  the other's shared files, and nobody else does
 #   android-start-times  how fast Stadig Lift's release build starts on the phone emulator, with and without Stadig Macro, how
