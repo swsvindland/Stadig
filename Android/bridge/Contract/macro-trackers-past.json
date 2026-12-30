@@ -1,0 +1,91 @@
+{
+  "analysis" : 2,
+  "day" : "2026-12-13",
+  "doses" : {
+    "allMarked" : true,
+    "canTake" : [
+      {
+        "form" : "softgel",
+        "id" : "00000000-0000-0000-0000-000000000001",
+        "name" : "Fish oil"
+      }
+    ],
+    "count" : 0,
+    "extras" : [
+
+    ],
+    "names" : [
+      "Fish oil"
+    ],
+    "open" : 0,
+    "openNames" : [
+
+    ],
+    "skipped" : 1,
+    "taken" : 0,
+    "times" : [
+      {
+        "done" : 1,
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000B",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 2,
+              "unit" : "softgels"
+            },
+            "state" : "skipped",
+            "supplement" : "00000000-0000-0000-0000-000000000001"
+          }
+        ],
+        "isNow" : false,
+        "label" : "Morning",
+        "open" : 0,
+        "time" : "morning",
+        "total" : 1
+      }
+    ]
+  },
+  "drinks" : {
+    "cuttingBack" : false,
+    "fraction" : 0.167,
+    "glasses" : [
+      {
+        "ml" : 250,
+        "name" : "Glass",
+        "volume" : {
+          "unit" : "ml",
+          "value" : 250
+        }
+      },
+      {
+        "ml" : 500,
+        "name" : "Bottle",
+        "volume" : {
+          "unit" : "ml",
+          "value" : 500
+        }
+      }
+    ],
+    "quick" : [
+
+    ],
+    "target" : {
+      "unit" : "L",
+      "value" : 3
+    },
+    "tileTarget" : 3,
+    "tileTotal" : 0.5,
+    "tileUnit" : "L",
+    "total" : {
+      "unit" : "ml",
+      "value" : 500
+    },
+    "usual" : [
+
+    ]
+  },
+  "past" : true,
+  "revision" : 3,
+  "today" : "2026-12-14"
+}

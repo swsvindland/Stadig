@@ -34,7 +34,8 @@ class MacroProgressViewModelTest {
     @BeforeTest
     fun setMain() {
         Dispatchers.setMain(dispatcher)
-        fake.statusAnswers += BridgeResult.Ok(MacroAppStatus(true, revision = 1, analysis = 1, today = "2026-12-16"))
+        fake.statusAnswers +=
+            BridgeResult.Ok(MacroAppStatus(true, revision = 1, analysis = 1, today = "2026-12-16", supplements = false))
     }
 
     @AfterTest

@@ -12,9 +12,15 @@ import dev.svindland.stadig.macro.shared.MacroAmountKey
 import dev.svindland.stadig.macro.shared.MacroAmountKeys
 import dev.svindland.stadig.macro.shared.MacroAmountRequest
 import dev.svindland.stadig.macro.shared.MacroAppStatus
+import dev.svindland.stadig.macro.shared.MacroCaffeineRequest
 import dev.svindland.stadig.macro.shared.MacroComposerLog
 import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
+import dev.svindland.stadig.macro.shared.MacroDoseMark
+import dev.svindland.stadig.macro.shared.MacroDoseStates
+import dev.svindland.stadig.macro.shared.MacroFastEnd
+import dev.svindland.stadig.macro.shared.MacroFastRequest
+import dev.svindland.stadig.macro.shared.MacroFastStart
 import dev.svindland.stadig.macro.shared.MacroFavoriteChange
 import dev.svindland.stadig.macro.shared.MacroFoodEditorRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -26,11 +32,19 @@ import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLoggerAdd
 import dev.svindland.stadig.macro.shared.MacroLoggerRequest
 import dev.svindland.stadig.macro.shared.MacroPickedTime
+import dev.svindland.stadig.macro.shared.MacroProgressRequest
 import dev.svindland.stadig.macro.shared.MacroQuickAdd
+import dev.svindland.stadig.macro.shared.MacroRange
+import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroSettingChange
 import dev.svindland.stadig.macro.shared.MacroSettingNames
+import dev.svindland.stadig.macro.shared.MacroSupplementEditorRequest
+import dev.svindland.stadig.macro.shared.MacroSupplementSave
 import dev.svindland.stadig.macro.shared.MacroTodayMoreRequest
 import dev.svindland.stadig.macro.shared.MacroTodayScreen
+import dev.svindland.stadig.macro.shared.MacroTrackersRequest
+import dev.svindland.stadig.macro.shared.MacroTrackingChange
+import dev.svindland.stadig.macro.shared.MacroTrackingKinds
 import dev.svindland.stadig.macro.shared.MacroWeighInRequest
 import dev.svindland.stadig.macro.shared.RealMacroAppBridge
 import dev.svindland.stadig.swift.BridgeResult
@@ -115,6 +129,10 @@ class LogTimingTest {
             bridge(store) { measureTheirOwnFoods(it) }
             bridge(store) { measureTheSettings(it) }
             measureTheOtherWrites(store)
+            bridge(store) { it.trackEverything(NOW + 5_000 * 60_000L, OSLO) }
+            bridge(store) { measureWhatsTracked(it) }
+            bridge(store) { measureTheStack(it) }
+            bridge(store) { measureAFast(it) }
         }
         val optimized = runBlocking { optimized(store) }
         Log.i(TAG, "$who · Swift is ${if (optimized) "optimized" else "NOT optimized: these times mean nothing"}")
@@ -349,12 +367,78 @@ class LogTimingTest {
         }
     }
 
+    /** The stack, its editor with a letter typed in it and saved, Settings' Tracking with a step of water's, the cut-back's sheet and Progress. */
+    private suspend fun measureTheStack(bridge: RealMacroAppBridge) {
+        val now = NOW + 5_500 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val months = MacroProgressRequest(MacroRange.FIRST.days)
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val kept = time(STACK) { bridge.supplements(at, OSLO) }
+            val opened = MacroSupplementEditorRequest(kept.active.first().id, draft = null, edit = null, mark = ",")
+            val draft =
+                checkNotNull(
+                    bridge.supplementEditor(opened, at, OSLO).ok().editor,
+                ).draft.copy(brand = "Own $run")
+            val typed = MacroSupplementEditorRequest(id = null, draft, edit = null, mark = ",")
+            check(checkNotNull(time(EDITOR) { bridge.supplementEditor(typed, at, OSLO) }.editor).canSave)
+            val save = MacroSupplementSave(newAction(), draft)
+            check(time(SUPPLEMENT) { bridge.saveSupplement(save, at, OSLO) }.kind == MacroReceipts.SAVED)
+            val water = checkNotNull(time(TRACKING) { bridge.tracking(at, OSLO) }.water)
+            val step = if (run % 2 == 0) water.more else water.less
+            val change = MacroTrackingChange(newAction(), MacroTrackingKinds.WATER, on = null, step, goal = null)
+            check(time(WATER) { bridge.changeTracking(change, at, OSLO) }.kind == MacroReceipts.SAVED)
+            time(CUT_BACK) { bridge.caffeine(MacroCaffeineRequest(from = null, goal = null), at, OSLO) }
+            check(time(PROGRESS) { bridge.progress(months, at, OSLO) }.mealTiming != null)
+        }
+    }
+
+    /** A fast started, its page, and the fast ended, forty times over: by then there are as many past ones as somebody has in a month or two. */
+    private suspend fun measureAFast(bridge: RealMacroAppBridge) {
+        val now = NOW + 6_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val draft = checkNotNull(bridge.fast(MacroFastRequest(null), at, OSLO).ok().new).draft
+            val start = MacroFastStart(newAction(), draft, at)
+            check(time(FAST_START) { bridge.startFast(start, at, OSLO) }.kind == MacroReceipts.FAST_STARTED)
+            val page = time(FAST) { bridge.fast(MacroFastRequest(null), at, OSLO) }
+            val end = MacroFastEnd(newAction(), checkNotNull(page.running).id, at)
+            check(time(FAST_END) { bridge.endFast(end, at, OSLO) }.kind == MacroReceipts.FAST_ENDED)
+        }
+    }
+
+    /**
+     * Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. Then what
+     * shows outside the window, which is asked after every write.
+     */
+    private suspend fun measureWhatsTracked(bridge: RealMacroAppBridge) {
+        val now = NOW + 5_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        val today = MacroTrackersRequest(day = null)
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val page = time(TRACKERS) { bridge.trackers(today, at, OSLO) }
+            check(page.drinks != null && page.lastMeal != null)
+            val dose =
+                checkNotNull(page.doses)
+                    .times
+                    .first()
+                    .doses
+                    .first()
+            val state = if (dose.state == MacroDoseStates.TAKEN) MacroDoseStates.SKIPPED else MacroDoseStates.TAKEN
+            val mark = MacroDoseMark(newAction(), page.day, state, listOf(dose.id), time = null)
+            check(time(DOSE) { bridge.markDoses(mark, at, OSLO) }.kind == MacroReceipts.SAVED)
+            check(time(OUTSIDE) { bridge.outside(at, OSLO) }.widgets.fast.isNotEmpty())
+        }
+    }
+
     /**
      * What else is saved from the Log and Today pages, and the call after each: a page asks for itself again as soon as the status
      * moves. They have no calls of their own yet, so these go to Swift's debug entry, and the time is Swift's.
      */
     private suspend fun measureTheOtherWrites(store: String) {
-        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+        val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", "US", false, arena) })
 
         suspend fun swift(
             call: String,
@@ -383,7 +467,7 @@ class LogTimingTest {
     /** Whether OPTIMIZED=1 reached the library that was measured. */
     private suspend fun optimized(store: String): Boolean =
         withContext(SwiftThread.dispatcher) {
-            val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", false, arena) })
+            val app = SwiftHandle<MacroApp>(open = { arena -> MacroApp.init(store, "", "US", false, arena) })
             try {
                 app.use { it.debugIsOptimized() }
             } finally {
@@ -429,7 +513,7 @@ class LogTimingTest {
         store: String,
         use: suspend (RealMacroAppBridge) -> T,
     ): T {
-        val bridge = RealMacroAppBridge(store, catalogPath = catalog::path, inMemory = false)
+        val bridge = RealMacroAppBridge(store, catalogPath = catalog::path, region = { "US" }, inMemory = false)
         return try {
             use(bridge)
         } finally {
@@ -505,6 +589,19 @@ class LogTimingTest {
         const val LAST_HOUR = "Log's last hour set"
         const val LATELY = "Lately set"
         const val TODAY_AFTER_LATELY = "Today after it"
+        const val TRACKERS = "what's tracked"
+        const val DOSE = "a dose marked"
+        const val OUTSIDE = "what shows outside the window"
+        const val FAST = "a fast that runs"
+        const val FAST_START = "a fast started"
+        const val FAST_END = "a fast ended"
+        const val STACK = "the stack"
+        const val EDITOR = "a letter typed in its editor"
+        const val SUPPLEMENT = "a supplement saved"
+        const val TRACKING = "the switches of what's tracked"
+        const val WATER = "a step of water's goal"
+        const val CUT_BACK = "the cut-back's sheet"
+        const val PROGRESS = "Progress"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -574,6 +671,8 @@ class LogTimingTest {
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
                 listOf(SETTINGS, SWITCH, LAST_HOUR, LATELY, TODAY_AFTER_LATELY) +
+                listOf(TRACKERS, DOSE, FAST, FAST_START, FAST_END) +
+                listOf(STACK, EDITOR, SUPPLEMENT, TRACKING, WATER, CUT_BACK, PROGRESS) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED

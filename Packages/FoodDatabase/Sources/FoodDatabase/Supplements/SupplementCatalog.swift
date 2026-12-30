@@ -11,10 +11,10 @@ public final class SupplementCatalog: Sendable {
     public let links: [CatalogLink]
     /// Labels in the file.
     public let count: Int
-    private let pool: ConnectionPool
+    let pool: ConnectionPool
 
-    /// Reads that failed since the catalog opened.
-    var failures: Int { pool.failures.load(ordering: .relaxed) }
+    /// Reads that failed since the catalog opened, as `FoodCatalog.failures`.
+    public var failures: Int { pool.failures.load(ordering: .relaxed) }
 
     private static let columns = "id, name, brand, barcode, serving, data"
 
@@ -37,14 +37,21 @@ public final class SupplementCatalog: Sendable {
 
     /// `supplements.db` from the app bundle, when it ships one.
     public static func standard() -> SupplementCatalog? {
-        guard let url = Bundle.main.url(forResource: "supplements", withExtension: "db") else { return nil }
+        Bundle.main.url(forResource: "supplements", withExtension: "db").flatMap(open)
+    }
+
+    /// The labels in a file, or nil (logged) when it isn't a catalog of them.
+    public static func open(_ url: URL) -> SupplementCatalog? {
         do {
             return try SupplementCatalog(url: url)
         } catch {
-            catalogLog.error("supplements.db didn't open: \(String(describing: error), privacy: .public)")
+            catalogLog.error("\(url.lastPathComponent, privacy: .public) didn't open: \(SQLiteError.logged(error), privacy: .public)")
             return nil
         }
     }
+
+    /// Closes the spare connections and frees the page cache of the one that's kept, as `FoodCatalog.releaseMemory` does.
+    public func releaseMemory() { pool.trim() }
 
     /// A label by any barcode form (UPC-A, EAN-13, UPC-E…).
     public func supplement(barcode: String, symbology: Barcode.Symbology? = nil) -> SupplementFacts? {

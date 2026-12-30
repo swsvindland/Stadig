@@ -39,7 +39,15 @@ class MacroPlanViewModelTest {
         revision: Long = 1,
         today: String = "2026-12-16",
         analysis: Long = 1,
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today))
+    ) = BridgeResult.Ok(
+        MacroAppStatus(
+            onboarded = true,
+            revision = revision,
+            analysis = analysis,
+            today = today,
+            supplements = false,
+        ),
+    )
 
     /** The status moves, as the clock's read or a write has it. */
     private fun MacroAppModel.moves(to: BridgeResult<MacroAppStatus>) {

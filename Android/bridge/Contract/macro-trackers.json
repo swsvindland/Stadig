@@ -1,0 +1,181 @@
+{
+  "analysis" : 2,
+  "asksAgainMillis" : 1797256860000,
+  "day" : "2026-12-14",
+  "doses" : {
+    "allMarked" : false,
+    "canTake" : [
+      {
+        "form" : "softgel",
+        "id" : "00000000-0000-0000-0000-000000000001",
+        "name" : "Fish oil"
+      }
+    ],
+    "count" : 1,
+    "extras" : [
+      {
+        "id" : "00000000-0000-0000-0000-000000000003",
+        "name" : "Vitamin C",
+        "serving" : {
+          "count" : 1,
+          "unit" : "tablet"
+        },
+        "takenMillis" : 1797256200000
+      }
+    ],
+    "names" : [
+      "Fish oil",
+      "Magnesium"
+    ],
+    "open" : 1,
+    "openNames" : [
+      "Magnesium"
+    ],
+    "skipped" : 1,
+    "taken" : 2,
+    "times" : [
+      {
+        "done" : 1,
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000B",
+            "name" : "Fish oil",
+            "serving" : {
+              "count" : 2,
+              "unit" : "softgels"
+            },
+            "state" : "taken",
+            "supplement" : "00000000-0000-0000-0000-000000000001",
+            "takenMillis" : 1797253500000
+          }
+        ],
+        "isNow" : true,
+        "label" : "Morning",
+        "open" : 0,
+        "time" : "morning",
+        "total" : 1
+      },
+      {
+        "done" : 0,
+        "doses" : [
+          {
+            "dose" : "00000000-0000-0000-0000-00000000000C",
+            "name" : "Magnesium",
+            "serving" : {
+              "count" : 0.5,
+              "unit" : "tsp"
+            },
+            "state" : "open",
+            "supplement" : "00000000-0000-0000-0000-000000000002"
+          }
+        ],
+        "isNow" : false,
+        "label" : "Bedtime",
+        "open" : 1,
+        "time" : "bedtime",
+        "total" : 1
+      }
+    ]
+  },
+  "drinks" : {
+    "advice" : {
+      "bedtimeMillis" : 1797305400000,
+      "cutoffMillis" : 1797276600000,
+      "day" : "2027-01-04",
+      "goal" : 100,
+      "kind" : "step",
+      "mg" : 320
+    },
+    "caffeine" : {
+      "atBedtime" : 51,
+      "fraction" : 0.890625,
+      "lastMillis" : 1797255600000,
+      "limit" : 320,
+      "over" : false,
+      "total" : 285
+    },
+    "caffeineTaken" : 190,
+    "cuttingBack" : true,
+    "fraction" : 0.36,
+    "fromDrinks" : {
+      "unit" : "ml",
+      "value" : 330
+    },
+    "glasses" : [
+      {
+        "ml" : 250,
+        "name" : "Glass",
+        "volume" : {
+          "unit" : "ml",
+          "value" : 250
+        }
+      },
+      {
+        "ml" : 236.6,
+        "size" : {
+          "unit" : "oz",
+          "value" : 8
+        },
+        "volume" : {
+          "unit" : "fl oz",
+          "value" : 8
+        }
+      }
+    ],
+    "quick" : [
+      {
+        "id" : "green-tea",
+        "kind" : "green-tea",
+        "name" : "Green tea"
+      }
+    ],
+    "target" : {
+      "unit" : "L",
+      "value" : 3
+    },
+    "tileTarget" : 3,
+    "tileTotal" : 1.08,
+    "tileUnit" : "L",
+    "total" : {
+      "unit" : "L",
+      "value" : 1.1
+    },
+    "usual" : [
+      {
+        "amount" : "1 can",
+        "id" : "cold brew",
+        "name" : "Cold brew"
+      }
+    ]
+  },
+  "lastMeal" : {
+    "fraction" : 0.774,
+    "goal" : {
+      "days" : 2,
+      "hours" : 48
+    },
+    "goalReached" : false,
+    "isNamed" : true,
+    "kind" : "fasting",
+    "lasted" : {
+      "days" : 1,
+      "hours" : 13,
+      "minutes" : 10
+    },
+    "meal" : "dinner"
+  },
+  "overnight" : {
+    "from" : {
+      "millis" : 1797214200000,
+      "onToday" : false
+    },
+    "lasted" : {
+      "hours" : 11,
+      "minutes" : 30
+    },
+    "toMillis" : 1797255600000
+  },
+  "past" : false,
+  "revision" : 3,
+  "today" : "2026-12-14"
+}

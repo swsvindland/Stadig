@@ -16,6 +16,14 @@ struct BarcodeTests {
         }
     }
 
+    @Test("a typed code is its digits, whichever script's and however they're parted")
+    func typed() {
+        for code in ["0 36000 29145 2", "0-36000-29145-2", "\u{200E}036000291452\n", "٠٣٦٠٠٠٢٩١٤٥٢", "０３６０００２９１４５２", "UPC 036000291452"] {
+            #expect(Barcode.digits(in: code) == "036000291452", "\(code)")
+        }
+        #expect(Barcode.digits(in: "") == "" && Barcode.digits(in: "oat bar ½ ²") == "")
+    }
+
     @Test("UPC-E codes expand to UPC-A, first when the scanner read a UPC-E symbol")
     func upcE() {
         // 04252614 is UPC-E for 042100005264.

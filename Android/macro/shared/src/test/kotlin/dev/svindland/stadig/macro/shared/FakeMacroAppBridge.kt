@@ -75,7 +75,7 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /**
      * The answers of [logAgain], [deleteFoods], [undo], [saveAmount], [saveQuickAdd], [loggerAdd], [placeFoods], [changeMeal], [logFits],
-     * [logFix], [markDay] and [saveWeighIn], in the order they're called.
+     * [logFix], [markDay], [saveWeighIn], [markDoses], [takeExtra], [deleteDoses], [addWater] and [logDrink], in the order they're called.
      */
     val receipts = ArrayDeque<BridgeResult<MacroReceipt>>()
 
@@ -121,6 +121,38 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     /** The change those two were called with, null for a reading, in order, and when. */
     val settingsCalls = mutableListOf<Pair<MacroSettingChange?, CallMoment>>()
+
+    /** The answers of [trackers], and what it was called with. */
+    val trackersAnswers = ArrayDeque<BridgeResult<MacroTrackers>>()
+    val trackersCalls = mutableListOf<Pair<MacroTrackersRequest, CallMoment>>()
+
+    /** The answers of [fast], and what it was called with. */
+    val fastAnswers = ArrayDeque<BridgeResult<MacroFastScreen>>()
+    val fastCalls = mutableListOf<Pair<MacroFastRequest, CallMoment>>()
+
+    /** The answers of [supplements], [supplementEditor], [caffeine] and [tracking], and what those of them that are asked something were. */
+    val supplementsAnswers = ArrayDeque<BridgeResult<MacroSupplementsScreen>>()
+    val supplementEditorAnswers = ArrayDeque<BridgeResult<MacroSupplementEditorScreen>>()
+    val caffeineAnswers = ArrayDeque<BridgeResult<MacroCaffeineScreen>>()
+    val trackingAnswers = ArrayDeque<BridgeResult<MacroTracking>>()
+    val supplementsCalls = mutableListOf<CallMoment>()
+    val supplementEditorCalls = mutableListOf<Pair<MacroSupplementEditorRequest, CallMoment>>()
+    val caffeineCalls = mutableListOf<Pair<MacroCaffeineRequest, CallMoment>>()
+    val trackingCalls = mutableListOf<CallMoment>()
+
+    /** The answers of [outside], and those of [reminders] and [changeReminder] in the order they're called. */
+    val outsideAnswers = ArrayDeque<BridgeResult<MacroOutside>>()
+    val reminderAnswers = ArrayDeque<BridgeResult<MacroReminderSettings>>()
+    val outsideCalls = mutableListOf<CallMoment>()
+
+    /** The change those two were called with, null for a reading, in order, and when. */
+    val reminderCalls = mutableListOf<Pair<MacroReminderChange?, CallMoment>>()
+
+    /** The answers of [openCatalogs] and [barcode], in the order they're called, and what each was called with. */
+    val catalogAnswers = ArrayDeque<BridgeResult<MacroCatalogsOpened>>()
+    val barcodeAnswers = ArrayDeque<BridgeResult<MacroBarcodeAnswer>>()
+    val catalogCalls = mutableListOf<MacroCatalogsOpen>()
+    val barcodeCalls = mutableListOf<Pair<MacroBarcodeAsk, CallMoment>>()
 
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
@@ -535,6 +567,177 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = write(token, CallMoment(nowMillis, zoneId))
+
+    override suspend fun trackers(
+        request: MacroTrackersRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTrackers> {
+        trackersCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(trackersAnswers.removeFirstOrNull()) { "No trackers queued" }
+    }
+
+    override suspend fun markDoses(
+        mark: MacroDoseMark,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(mark, CallMoment(nowMillis, zoneId))
+
+    override suspend fun takeExtra(
+        request: MacroExtraRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteDoses(
+        request: MacroDosesRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun addWater(
+        request: MacroWaterRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun logDrink(
+        request: MacroDrinkRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun fast(
+        request: MacroFastRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFastScreen> {
+        fastCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(fastAnswers.removeFirstOrNull()) { "No fast queued" }
+    }
+
+    override suspend fun startFast(
+        start: MacroFastStart,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(start, CallMoment(nowMillis, zoneId))
+
+    override suspend fun endFast(
+        end: MacroFastEnd,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(end, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeFast(
+        edit: MacroFastEdit,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(edit, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteFast(
+        request: MacroFastDelete,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun supplements(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementsScreen> {
+        supplementsCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(supplementsAnswers.removeFirstOrNull()) { "No supplements queued" }
+    }
+
+    override suspend fun supplementEditor(
+        request: MacroSupplementEditorRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroSupplementEditorScreen> {
+        supplementEditorCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(supplementEditorAnswers.removeFirstOrNull()) { "No editor queued" }
+    }
+
+    override suspend fun saveSupplement(
+        save: MacroSupplementSave,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(save, CallMoment(nowMillis, zoneId))
+
+    override suspend fun pauseSupplement(
+        pause: MacroSupplementPause,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(pause, CallMoment(nowMillis, zoneId))
+
+    override suspend fun removeSupplement(
+        remove: MacroSupplementRemove,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(remove, CallMoment(nowMillis, zoneId))
+
+    override suspend fun caffeine(
+        request: MacroCaffeineRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroCaffeineScreen> {
+        caffeineCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(caffeineAnswers.removeFirstOrNull()) { "No cut-back queued" }
+    }
+
+    override suspend fun tracking(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroTracking> {
+        trackingCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(trackingAnswers.removeFirstOrNull()) { "Nothing tracked queued" }
+    }
+
+    override suspend fun changeTracking(
+        change: MacroTrackingChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(change, CallMoment(nowMillis, zoneId))
+
+    override suspend fun openCatalogs(request: MacroCatalogsOpen): BridgeResult<MacroCatalogsOpened> {
+        catalogCalls += request
+        return checkNotNull(catalogAnswers.removeFirstOrNull()) { "No opened catalogs queued" }
+    }
+
+    override suspend fun barcode(
+        request: MacroBarcodeAsk,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroBarcodeAnswer> {
+        barcodeCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(barcodeAnswers.removeFirstOrNull()) { "No barcode queued" }
+    }
+
+    override suspend fun outside(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroOutside> {
+        outsideCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(outsideAnswers.removeFirstOrNull()) { "Nothing outside queued" }
+    }
+
+    override suspend fun reminders(
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(null, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeReminder(
+        change: MacroReminderChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(change, CallMoment(nowMillis, zoneId))
+
+    private fun reminders(
+        change: MacroReminderChange?,
+        moment: CallMoment,
+    ): BridgeResult<MacroReminderSettings> {
+        reminderCalls += change to moment
+        return checkNotNull(reminderAnswers.removeFirstOrNull()) { "No reminders queued" }
+    }
 
     private suspend fun write(
         what: Any,

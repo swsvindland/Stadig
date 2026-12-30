@@ -24,6 +24,16 @@
     "percent" : 55,
     "share" : 0.55
   },
+  "mealTiming" : {
+    "bands" : [
+
+    ],
+    "fasts" : [
+
+    ],
+    "isAfterBed" : false,
+    "ready" : false
+  },
   "nutrients" : {
     "count" : 27,
     "days" : 2,

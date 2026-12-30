@@ -56,7 +56,7 @@ class MacroWeighInViewModelTest {
     private fun status(
         revision: Long,
         today: String = "2026-12-16",
-    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today)
+    ) = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today, supplements = false)
 
     private fun receipt(
         kind: String,

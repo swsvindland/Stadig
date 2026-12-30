@@ -73,6 +73,18 @@ public struct LeftTodayReading: Hashable, Sendable {
         let midnight = Day(now, calendar: calendar).adding(days: 1).date(calendar: calendar)
         return [now] + snapshot.laterDates(after: now, before: midnight) + [midnight]
     }
+
+    /// All that a widget says on a day with nothing more logged: a reading from the day's start, or from now when it's begun, and one from
+    /// each food logged for later whose time changes it.
+    public static func through(_ day: Day, now: Date, snapshot: MacroSnapshot, calendar: Calendar) -> [(from: Date, reading: LeftTodayReading)] {
+        let start = max(now, day.date(calendar: calendar))
+        var readings: [(from: Date, reading: LeftTodayReading)] = []
+        for date in moments(from: start, snapshot: snapshot, calendar: calendar).dropLast().sorted() {
+            let reading = LeftTodayReading(snapshot, at: date, calendar: calendar)
+            if readings.last?.reading != reading { readings.append((date, reading)) }
+        }
+        return readings
+    }
 }
 
 // The iPhone's words for it, in English. Android has its own for the same kinds.

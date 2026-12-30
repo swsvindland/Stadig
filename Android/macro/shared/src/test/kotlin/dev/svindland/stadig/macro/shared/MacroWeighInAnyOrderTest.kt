@@ -92,7 +92,8 @@ class MacroWeighInAnyOrderTest {
         private val failedAs = mutableMapOf<String, String>()
         private var misnamed: String? = null
 
-        private fun status() = MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today)
+        private fun status() =
+            MacroAppStatus(onboarded = true, revision = revision, analysis = 1, today = today, supplements = false)
 
         /** Swift as far as this goes. Its own number says what it's in, and a step from one that was typed is in the unit there is. */
         private fun read(request: MacroWeighInRequest): MacroWeighInScreen {

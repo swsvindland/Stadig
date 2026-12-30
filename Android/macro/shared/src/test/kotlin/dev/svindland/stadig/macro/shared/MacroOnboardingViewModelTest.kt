@@ -27,7 +27,10 @@ class MacroOnboardingViewModelTest {
     @BeforeTest
     fun setMain() {
         Dispatchers.setMain(dispatcher)
-        fake.statusAnswers += BridgeResult.Ok(MacroAppStatus(false, revision = 0, analysis = 1, today = "2026-12-14"))
+        fake.statusAnswers +=
+            BridgeResult.Ok(
+                MacroAppStatus(false, revision = 0, analysis = 1, today = "2026-12-14", supplements = false),
+            )
     }
 
     @AfterTest

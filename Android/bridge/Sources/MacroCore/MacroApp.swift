@@ -16,9 +16,16 @@ import SystemRecords
 public final class MacroApp {
     let database: RecordDatabase
 
-    /// USDA's foods, from the file Android copied out of the app's assets: never the package's own copy, whose `Bundle.module`
-    /// ends the process there. Without a file it can open, it finds nothing, and everything else works.
-    let catalog: FoodCatalog
+    /// USDA's foods, from the file Android copied out of the app's assets, and the packaged ones once they've come (`openCatalogsJSON`, which
+    /// alone sets it): never the package's own copy, whose `Bundle.module` ends the process there. Without a file it can open, it finds
+    /// nothing, and everything else works.
+    var catalog: FoodCatalog
+
+    /// The supplements' labels. Nil until they've come.
+    var supplementCatalog: SupplementCatalog?
+
+    /// The files the two are open on.
+    var openCatalogs: OpenCatalogs
 
     /// The writes this handle has made, from 0: each batch of answers saved, and each reading that saved something.
     var revision = 0
@@ -85,6 +92,9 @@ public final class MacroApp {
     /// The foods found for what the week's food calls for.
     var fixes = FixesOnOffer()
 
+    /// The drinks beside the day's water, ten at most in an answer: those of the last three.
+    var drinkOffers = Offers<DrinkOffer>(kept: 32)
+
     /// The plans Plan and Replan have put before the person.
     var offers = PlansOnOffer()
 
@@ -100,6 +110,9 @@ public final class MacroApp {
     /// Whether something was written that `records` isn't kept in step with, so the next call reads them all again: a retry never
     /// works from what was there before the write that did land.
     var stale = false
+
+    /// Whether a fast can have a goal of over a day (`MacroApp.offersLongFasts`). Only tests set it, to hold both ways to the rules.
+    var offersLongFasts = MacroApp.offersLongFasts
 
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> MacroCoreError?)?
@@ -117,15 +130,16 @@ public final class MacroApp {
     /// as the handle when `inMemory`, which ignores `path`. A file a newer version of the app wrote is `.newerData` and is left
     /// as it was; anything else SQLite or the file system refuses is `.storage`.
     ///
-    /// `catalogPath` is the USDA catalog's file, or empty when there is none.
-    public init(path: String, catalogPath: String, inMemory: Bool) throws(MacroCoreError) {
+    /// `catalogPath` is the USDA catalog's file, or empty when there is none. `region` is the phone's, as in a `MacroCatalogsOpen`: what some
+    /// foods are called goes by it, and which packaged foods come first.
+    public init(path: String, catalogPath: String, region: String, inMemory: Bool) throws(MacroCoreError) {
         do {
             database = inMemory ? try RecordDatabase.inMemory() : try RecordDatabase(url: URL(fileURLWithPath: path))
         } catch {
             throw MacroCoreError(error)
         }
-        // The region only ranks packaged foods, and USDA's are none.
-        catalog = FoodCatalog(usda: catalogPath.isEmpty ? nil : URL(fileURLWithPath: catalogPath), off: nil, region: "us")
+        openCatalogs = OpenCatalogs(usda: catalogPath, region: OpenCatalogs.region(region))
+        catalog = Self.foods(usda: catalogPath, packaged: nil, region: openCatalogs.region)
         search = FoodSearch(catalog: catalog)
     }
 
@@ -260,7 +274,8 @@ public final class MacroApp {
         // would leave setup before its retry. A store set up before this handle reads as it is.
         let halfDone = settingUp.savedSettings && !settingUp.isFinished
         return MacroAppStatus(
-            onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso)
+            onboarded: (records?.onboarded ?? false) && !halfDone, revision: revision, analysis: analyses, today: moment.today.iso,
+            supplements: records?.tracksSupplements ?? false)
     }
 
     static func decode<Value: Decodable>(_ json: String) throws(MacroCoreError) -> Value {

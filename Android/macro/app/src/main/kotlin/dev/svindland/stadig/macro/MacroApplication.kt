@@ -3,6 +3,7 @@ package dev.svindland.stadig.macro
 import android.app.Application
 import android.content.ComponentCallbacks2
 import dev.svindland.stadig.macro.catalog.CatalogFile
+import dev.svindland.stadig.macro.catalog.phoneRegion
 import dev.svindland.stadig.macro.shared.MacroAppModel
 import dev.svindland.stadig.macro.shared.MacroModels
 import dev.svindland.stadig.macro.shared.MacroStoreChoice
@@ -34,6 +35,11 @@ class MacroApplication : Application() {
                     RealMacroAppBridge(
                         macroStorePath(this),
                         catalogPath = { catalog.path() },
+                        region = {
+                            resources.configuration.locales.let { all ->
+                                phoneRegion(List(all.size(), all::get))
+                            }
+                        },
                         inMemory = store == MacroStoreChoice.InMemory,
                     ),
                 clock = System::currentTimeMillis,

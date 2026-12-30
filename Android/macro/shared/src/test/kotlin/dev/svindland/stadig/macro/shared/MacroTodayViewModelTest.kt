@@ -44,7 +44,15 @@ class MacroTodayViewModelTest {
         revision: Long = 1,
         today: String = "2026-12-16",
         analysis: Long = 1,
-    ) = BridgeResult.Ok(MacroAppStatus(onboarded = true, revision = revision, analysis = analysis, today = today))
+    ) = BridgeResult.Ok(
+        MacroAppStatus(
+            onboarded = true,
+            revision = revision,
+            analysis = analysis,
+            today = today,
+            supplements = false,
+        ),
+    )
 
     private fun screen(calories: Int) =
         BridgeResult.Ok(TodayFixtures.PLANNED.copy(hero = TodayFixtures.PLANNED.hero.copy(calories = calories)))

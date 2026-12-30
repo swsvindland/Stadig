@@ -1,0 +1,76 @@
+{
+  "active" : [
+    {
+      "form" : "softgel",
+      "id" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Fish oil",
+      "paused" : false,
+      "schedule" : [
+        {
+          "serving" : {
+            "count" : 2,
+            "unit" : "softgels"
+          },
+          "times" : [
+            "morning",
+            "evening"
+          ]
+        }
+      ]
+    },
+    {
+      "brand" : "Own",
+      "form" : "powder",
+      "id" : "00000000-0000-0000-0000-000000000002",
+      "name" : "Pre-workout",
+      "paused" : false,
+      "schedule" : [
+        {
+          "days" : "training days",
+          "serving" : {
+            "count" : 1.5,
+            "unit" : "scoops"
+          },
+          "times" : [
+            "afternoon"
+          ]
+        },
+        {
+          "days" : "sat, sun",
+          "serving" : {
+            "count" : 0.5,
+            "unit" : "scoops"
+          },
+          "times" : [
+            "morning"
+          ]
+        }
+      ]
+    }
+  ],
+  "analysis" : 2,
+  "count" : 3,
+  "isOn" : true,
+  "paused" : [
+    {
+      "form" : "tablet",
+      "id" : "00000000-0000-0000-0000-000000000003",
+      "name" : "Zinc",
+      "paused" : true,
+      "schedule" : [
+        {
+          "serving" : {
+            "count" : 1,
+            "unit" : "tablet"
+          },
+          "times" : [
+            "midday"
+          ]
+        }
+      ]
+    }
+  ],
+  "pausedCount" : 1,
+  "revision" : 3,
+  "today" : "2026-12-14"
+}

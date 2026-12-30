@@ -14,14 +14,28 @@ object DataFixtures {
         MacroRestoreAnswer(
             refused = null,
             records = 412,
-            status = MacroAppStatus(onboarded = true, revision = 8, analysis = 3, today = "2026-12-14"),
+            status =
+                MacroAppStatus(
+                    onboarded = true,
+                    revision = 8,
+                    analysis = 3,
+                    today = "2026-12-14",
+                    supplements = false,
+                ),
         )
 
     val REFUSED =
         MacroRestoreAnswer(
             refused = "This backup is from Stadig Lift. Restore it there.",
             records = 0,
-            status = MacroAppStatus(onboarded = false, revision = 0, analysis = 1, today = "2026-12-14"),
+            status =
+                MacroAppStatus(
+                    onboarded = false,
+                    revision = 0,
+                    analysis = 1,
+                    today = "2026-12-14",
+                    supplements = false,
+                ),
         )
 
     val UNREAD = MacroRestoreAnswer(refused = null, records = 412, status = null)

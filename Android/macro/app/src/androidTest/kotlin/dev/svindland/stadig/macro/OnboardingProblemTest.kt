@@ -61,7 +61,10 @@ class OnboardingProblemTest {
     private fun host(failing: Set<Int>) {
         val built =
             MacroAppModel(
-                SomeCallsFail(RealMacroAppBridge("", catalogPath = { null }, inMemory = true), failing),
+                SomeCallsFail(
+                    RealMacroAppBridge("", catalogPath = { null }, region = { "US" }, inMemory = true),
+                    failing,
+                ),
                 System::currentTimeMillis,
                 DeviceZone.zone,
                 { DeviceZone.check().join() },

@@ -20,6 +20,8 @@ data class MacroAppStatus(
     val analysis: Long,
     /** Today in the zone the call named, as "2026-12-14". */
     val today: String,
+    /** Whether supplements have a tab of their own. */
+    val supplements: Boolean,
 )
 
 /** What setup's ViewModel asks for: the step it is on, how far to move, and the answers as they stand. */
@@ -299,5 +301,12 @@ data class MacroDebugSeed(
     val trip: Boolean,
     /** One of Swift's phases by name, "leanBulk", which starts today. */
     val phase: String?,
+    val supplements: Boolean,
+    val overLimit: Boolean,
+    val mealTiming: Boolean,
+    val fast: Boolean,
+    val reminders: Boolean,
+    /** How many minutes after the launch the next reminder comes. Null for its own time. */
+    val remindersAt: Int?,
     val longHistoryYears: Int?,
 )

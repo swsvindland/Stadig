@@ -23,6 +23,14 @@ public struct DurationParts: Hashable, Sendable {
         }
     }
 
+    /// When the time since `start`, or a fast from it, next reads differently than it does at `now`: at its next whole minute, and past a day
+    /// at its next hour.
+    public static func change(since start: Date, after now: Date) -> Date {
+        let since = max(0, now.timeIntervalSince(start))
+        let step: TimeInterval = since < 24 * 3600 ? 60 : 3600
+        return start.addingTimeInterval(((since / step).rounded(.down) + 1) * step)
+    }
+
     /// "45 m", "3 h 10 m", "18 h", "2 d 4 h".
     public var label: String {
         [days.map { "\($0) d" }, hours.map { "\($0) h" }, minutes.map { "\($0) m" }].compactMap(\.self).joined(separator: " ")

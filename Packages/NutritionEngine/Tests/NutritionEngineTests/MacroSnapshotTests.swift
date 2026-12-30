@@ -137,6 +137,25 @@ struct MacroSnapshotTests {
             ])
     }
 
+    /// A widget that nobody writes again: today with dinner still to come, tomorrow with lunch planned, and a day nothing is known of.
+    @Test(arguments: TestZone.both) func aheadToTheDayAfter(_ zone: TestZone) {
+        let (tomorrow, calendar, noon) = (today.adding(days: 1), zone.calendar, zone.at(today, 12))
+        let (dinner, lunch) = (zone.at(today, 18, 30), zone.at(tomorrow, 12))
+        let written = snapshot(
+            kcal: 1_000, later: [food(zone.at(today, 15), kcal: 100), food(dinner, kcal: 700), food(lunch, kcal: 500)])
+        func through(_ days: Int, now: Date? = nil) -> [(from: Date, reading: LeftTodayReading)] {
+            LeftTodayReading.through(today.adding(days: days), now: now ?? noon, snapshot: written, calendar: calendar)
+        }
+        #expect(through(0).map(\.from) == [noon, dinner], "at three there's still dinner to come, and nothing reads another way")
+        #expect(through(0).map(\.reading.counted) == [.logged, .eaten] && through(0).map(\.reading.kcal) == [500, 500])
+        #expect(through(1).map(\.from) == [zone.at(tomorrow, 0), lunch] && through(1).map(\.reading.eaten) == [500, 500])
+        #expect(through(2).map(\.from) == [zone.at(tomorrow.adding(days: 1), 0)] && through(2)[0].reading.eaten == 0)
+        for day in 0...2 {
+            for (date, reading) in through(day) { #expect(reading == read(written, at: date, in: zone)) }
+        }
+        #expect(through(0, now: dinner).map(\.from) == [dinner])
+    }
+
     /// New York's clocks go forward on 14 March 2027: midnight is 23 hours after the last.
     @Test func midnightOnTheDayTheClocksChange() {
         let zone = TestZone.newYork

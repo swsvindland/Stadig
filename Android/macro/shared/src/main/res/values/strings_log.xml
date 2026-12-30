@@ -56,6 +56,15 @@
     <string name="receipt_meal_updated">Updated %1$s</string>
     <!-- %1$s is the weight, "82.3 kg". -->
     <string name="receipt_weighed_in">Weighed in · %1$s</string>
+    <!-- %1$s is how much, "250 ml". -->
+    <string name="receipt_water">Water · %1$s</string>
+    <!-- "Take all" of a time of day. %2$s is the time: "morning", "bedtime". -->
+    <plurals name="receipt_doses_taken">
+        <item quantity="one">Took %1$d %2$s supplement</item>
+        <item quantity="other">Took %1$d %2$s supplements</item>
+    </plurals>
+    <!-- A dose outside the plan. %1$s is the supplement, %2$s how much of it: "2 softgels". -->
+    <string name="receipt_extra_taken">Took %1$s · %2$s</string>
     <!-- The write itself failed, and nothing was done. %1$s is the food, the meal or the weigh-in that was tapped; the others have no name to say. -->
     <string name="receipt_not_saved_any">Couldn\'t save that</string>
     <string name="receipt_not_deleted">Couldn\'t delete %1$s</string>

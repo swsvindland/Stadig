@@ -45,7 +45,18 @@ class NumbersInTextTest {
     private val hero = TodayFixtures.PLANNED.hero
     private val week = TodayFixtures.PLANNED.week
     private val deleted = LogFixtures.DELETED.copy(name = null, foods = 1102)
-    private val moments = ReceiptMoments(day = { it.day }, time = { "9:00" })
+    private val drunk =
+        MacroTrackerNews(
+            volume = MacroQuantity(1500.5, "ml"),
+            doses = 12,
+            time = "morning",
+            serving = MacroServing(1002.5, "tsp"),
+            from = MacroMoment(1_797_210_300_000, onToday = false),
+            goal = MacroGoal(36, days = null),
+            lasted = MacroDuration(days = 2, hours = 14, minutes = 20),
+        )
+    private val ended = MacroFastChange(MacroFastChanges.ENDED, drunk.lasted)
+    private val moments = ReceiptMoments(day = { it.day }, time = { "9:00" }, moment = { "Mon 9:00" })
 
     /** By the function that says them, what each says of numbers this phone would write its own way: said once the phone is Arabic. */
     private val said: Map<String, List<Any?>> by lazy {
@@ -76,7 +87,16 @@ class NumbersInTextTest {
                     deleted.copy(kind = MacroReceipts.MOVED, toDays = 12),
                     deleted.copy(kind = MacroReceipts.COPIED, toDays = 12, kcal = 1410),
                     deleted.copy(kind = MacroReceipts.MEAL_SAVED, name = "Lunch"),
+                    LogFixtures.WATER.copy(tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.DOSES_TAKEN, tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.EXTRA_TAKEN, name = "Fish oil", tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.FAST_STARTED, tracker = drunk),
+                    LogFixtures.WATER.copy(kind = MacroReceipts.FAST_ENDED, tracker = drunk),
+                    LogFixtures.ENDED_A_FAST.copy(fast = ended),
+                    deleted.copy(kind = MacroReceipts.MOVED, toDays = 12, fast = ended),
                 ).map { ReceiptText.line(it, strings, locale, moments) },
+            "FastText.duration" to listOf(FastText.duration(drunk.lasted!!, strings)),
+            "FastText.goal" to listOf(drunk.goal!!, MacroGoal(72, days = 3)).map { FastText.goal(it, strings) },
             "ReceiptText.undoDeleting" to listOf(ReceiptText.undoDeleting(deleted, strings)),
             "ReceiptText.failed" to listOf(ReceiptText.failed(refused(), planShows = true, strings)),
             "MacroTodayText.eyebrow" to
@@ -474,6 +494,7 @@ class NumbersInTextTest {
             listOf(
                 LogText,
                 ReceiptText,
+                FastText,
                 MacroTodayText,
                 MacroOnboardingText,
                 MacroNumbers,

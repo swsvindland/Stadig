@@ -108,6 +108,41 @@ struct DoseRemindersTests {
         #expect(reminder?.body(locale: Locale(identifier: "en_US_POSIX")) == "Magnesium 2.5 (1.5 capsules)")
     }
 
+    /// A reminder that's been shown stays while there's something open in it, also when they've been turned off since: `wanted` alone goes by
+    /// that, and by the clock.
+    @Test func whatIsOpenStill() throws {
+        func open(_ stack: [Supplement], _ logs: [SupplementLog] = []) -> [String] {
+            DoseReminders.open(
+                on: today, doses: SupplementPlan.due(on: today, stack: stack, logs: logs, training: false, calendar: TestZone.newYork.calendar))
+        }
+        #expect(open([magnesium, fishOil]) == ["dose-2026-03-09-morning", "dose-2026-03-09-evening"])
+        #expect(open([magnesium, fishOil]) == wanted().prefix(2).map(\.id), "they're named alike")
+        let one = try mark(fishOil, .morning, on: today, taken: true)
+        #expect(open([magnesium, fishOil], [one]).count == 2, "the magnesium is open still")
+        let both = [one, try mark(magnesium, .morning, on: today, taken: false)]
+        #expect(open([magnesium, fishOil], both) == ["dose-2026-03-09-evening"], "skipped is marked")
+        var paused = fishOil
+        paused.paused = true
+        #expect(open([paused, magnesium], both).isEmpty && open([]).isEmpty)
+    }
+
+    /// Until the next time of day by the person's own times, and for two hours at the least.
+    @Test func aLateOneIsWorthGiving() {
+        func until(_ time: DoseTime, _ times: [DoseTime: Int]? = nil) -> Int {
+            var own = settings
+            own.doseTimes = times
+            return DoseReminders.worthGivingUntil(time, settings: own)
+        }
+        #expect(DoseTime.allCases.map { until($0) } == [12 * 60 + 30, 15 * 60, 19 * 60, 22 * 60 + 30, 24 * 60 + 30])
+        #expect(until(.bedtime, [.bedtime: 21 * 60]) == 24 * 60, "the last of them until the day is over")
+        #expect(until(.midday, [.afternoon: 13 * 60]) == 14 * 60 + 30, "two hours, though the next is half an hour away")
+        #expect(until(.bedtime, [.bedtime: 30]) == 8 * 60, "bed at half past twelve isn't said the evening after")
+        #expect(until(.evening, [.bedtime: 30]) == 24 * 60, "and is no next for the evening before it")
+        #expect(until(.bedtime, [.bedtime: 7 * 60]) == 9 * 60)
+        // Two at the same time are no next for each other.
+        #expect(until(.morning, [.morning: 12 * 60 + 30]) == 15 * 60 && until(.midday, [.morning: 12 * 60 + 30]) == 15 * 60)
+    }
+
     /// Bedtime at half past midnight comes as the day begins, before the morning's. That's how the iPhone has it, and what comes first is
     /// first here.
     @Test func aBedtimePastMidnightIsTheDaysOwn() {

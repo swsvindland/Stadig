@@ -249,7 +249,7 @@ final class Catalog: Sendable {
                     }
                 }
             } catch {
-                catalogLog.error("\(self.pool.url.lastPathComponent, privacy: .public) ids: \(String(describing: error), privacy: .public)")
+                catalogLog.error("\(self.pool.url.lastPathComponent, privacy: .public) ids: \(SQLiteError.logged(error), privacy: .public)")
                 return nil
             }
             cached = found

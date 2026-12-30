@@ -1,0 +1,26 @@
+{
+  "cutBack" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "goal" : 150,
+    "kind" : "cutBack",
+    "value" : 300
+  },
+  "off" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "mealTiming",
+    "on" : false
+  },
+  "sheet" : {
+    "from" : 300,
+    "goal" : 150
+  },
+  "stop" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "stopCutBack"
+  },
+  "water" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "water",
+    "value" : 3250
+  }
+}

@@ -47,6 +47,12 @@ class LaunchArgumentsTest {
                 planCheck = false,
                 trip = false,
                 phase = null,
+                supplements = false,
+                overLimit = false,
+                mealTiming = false,
+                fast = false,
+                reminders = false,
+                remindersAt = null,
                 longHistoryYears = null,
             )
         val parts =
@@ -69,6 +75,12 @@ class LaunchArgumentsTest {
                 "-seedPlanCheck" to nothing.copy(planCheck = true),
                 "-seedTrip" to nothing.copy(trip = true),
                 "-seedPhase leanBulk" to nothing.copy(phase = "leanBulk"),
+                "-seedSupplements" to nothing.copy(supplements = true),
+                "-seedOverLimit" to nothing.copy(overLimit = true),
+                "-seedMealTiming" to nothing.copy(mealTiming = true),
+                "-seedFast" to nothing.copy(fast = true),
+                "-reminders" to nothing.copy(reminders = true),
+                "-remindersAt 2" to nothing.copy(remindersAt = 2),
                 "-seedLongHistory" to nothing.copy(longHistoryYears = 5),
             )
         for ((flag, seed) in parts) {
@@ -94,6 +106,12 @@ class LaunchArgumentsTest {
                 planCheck = true,
                 trip = true,
                 phase = "leanBulk",
+                supplements = true,
+                overLimit = true,
+                mealTiming = true,
+                fast = true,
+                reminders = true,
+                remindersAt = 2,
                 longHistoryYears = 5,
             )
         assertEquals(all, debug(*parts.keys.flatMap { it.split(" ") }.toTypedArray()).seed)
@@ -131,6 +149,7 @@ class LaunchArgumentsTest {
         assertEquals(true, another.inMemoryStore)
         assertNull(debug("-locale", "-uiTesting").locale)
         assertNull(debug("-seedPhase", "-seedSampleData").seed?.phase)
+        assertNull(debug("-remindersAt", "-seedSampleData").seed?.remindersAt)
         assertNull(debug("-tab", "-daysAgo", "1").tab)
         assertNull(debug("-daysAgo", "-tab", "log").daysAgo)
         assertNull("Not a number of days", debug("-daysAgo", "yesterday").daysAgo)
@@ -155,6 +174,7 @@ class LaunchArgumentsTest {
                     "-seedGoalsChanged",
                     "-seedPlanCheck",
                 ) +
+                listOf("-reminders", "-remindersAt", "2") +
                 listOf("-tab", "log", "-daysAgo", "1", "-sheet", "phase", "-miniCutLength")
         assertEquals(LaunchArguments.NONE, LaunchArguments.parse(args, debug = false))
     }
