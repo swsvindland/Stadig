@@ -1641,6 +1641,52 @@ bridge_lock() {
   return 1
 }
 
+# Whether a package SwiftPM checked out still has every file of its revision. A folder git can't read has not, whatever is left in it. Git is
+# told where the repository is, or it would answer for the one around it.
+checkout_whole() { # <checkout>
+  local lost
+  lost=$(git --git-dir=$1/.git --work-tree=$1 diff --name-only --diff-filter=D HEAD 2>&1) && [[ -z $lost ]]
+}
+
+# Whether Android/bridge/.build, this Mac's own build of the bridge, has every package Package.resolved names, at its revision and whole, and
+# SwiftPM's record of them.
+bridge_has_all() {
+  local name revision pins checkouts=Android/bridge/.build/checkouts
+  [[ -f Android/bridge/.build/workspace-state.json ]] || return 1
+  pins=$(python3 -c 'import json, sys
+for pin in json.load(open(sys.argv[1]))["pins"]: print(pin["location"].rstrip("/").split("/")[-1].removesuffix(".git"), pin["state"]["revision"])' \
+    Android/bridge/Package.resolved) && [[ -n $pins ]] || return 1
+  while read -r name revision; do
+    [[ $(git --git-dir=$checkouts/$name/.git rev-parse HEAD 2>/dev/null) == $revision ]] && checkout_whole $checkouts/$name || return 1
+  done <<<$pins
+}
+
+# Puts back the packages in the bridge's scratch folder when they have lost files, where SwiftPM would only stop at a manifest it can't read.
+# macOS empties /tmp at midnight of the files nobody has read for three days, and leaves the folders. They're copied from Android/bridge/.build
+# when that has them all, and are otherwise got again as for a first build. SwiftPM's record of what it checked out goes with them: without it,
+# it asks each package's server again, however whole they are. What was compiled stays: the build makes again what it misses.
+bridge_mended() { # <scratch folder>
+  local scratch=$1 checkout store lost=0
+  [[ -d $scratch/checkouts ]] || return 0
+  [[ -f $scratch/workspace-state.json ]] || lost=1
+  for checkout in $scratch/checkouts/*(N/); do checkout_whole $checkout || { lost=1; break }; done
+  (( lost )) || return 0
+  rm -rf $scratch/checkouts $scratch/repositories $scratch/workspace-state.json || return 1
+  if ! bridge_has_all; then
+    print -u2 "== $scratch had lost files of the packages the bridge builds with: getting them again, as for a first build"
+    return 0
+  fi
+  print -u2 "== $scratch had lost files of the packages the bridge builds with: copying them from Android/bridge/.build"
+  cp -R Android/bridge/.build/{checkouts,repositories,workspace-state.json} $scratch/ || return 1
+  # A checkout has its history in the repository beside it, and names that by its whole path.
+  for checkout in $scratch/checkouts/*(N/); do
+    store=$scratch/repositories/${$(git --git-dir=$checkout/.git config remote.origin.url):t}
+    # Replaced, not written over: SwiftPM leaves the file read-only.
+    [[ -d $store/objects ]] && rm -f $checkout/.git/objects/info/alternates && print -r -- $store/objects >$checkout/.git/objects/info/alternates \
+      && git --git-dir=$checkout/.git config remote.origin.url $store || return 1
+  done
+}
+
 # Builds one app's core (a library of Android/bridge) for one ABI with the Swift SDK for Android, in debug or release or as a
 # release that keeps DEBUG (`optimized`: the speed of what ships, with the seeds a measurement starts from), and copies what
 # an app packs into <jni-folder>/<abi>: lib<core>.so and the libraries it needs in turn, found from its NEEDED entries as
@@ -1664,7 +1710,7 @@ android_bridge_build() {
   local -a args=(--package-path Android/bridge --scratch-path $scratch --swift-sdk $SWIFT_ANDROID_SDK_ID --triple $triple
     -c $config --product $core -Xswiftc -warnings-as-errors $defines)
   local jextract=$scratch/plugins/outputs/bridge/$core/destination/JExtractSwiftPlugin
-  bridge_lock || return 1
+  bridge_lock && bridge_mended $scratch || return 1
   print "== $core ($triple, $config${defines:+ with DEBUG})"
   # jextract writes its Java into the plugin's folder and never clears it, so a class Swift no longer has (M1's
   # SetPrompt.java) would survive in it and be copied into the app. Cleared only when a Java folder is asked for:
@@ -1704,7 +1750,7 @@ android_swiftkit_sources() {
   local out=${1:-} swift_bin=$(android_swift) scratch=/tmp/system-android-$(checkout_id)/bridge checkout tag
   [[ -n $out ]] || { print -u2 "Usage: android_swiftkit_sources <folder>"; return 2 }
   [[ -x $swift_bin ]] || { print -u2 "No Swift $SWIFT_ANDROID_VERSION toolchain (Scripts/build.sh android-doctor says how)"; return 1 }
-  bridge_lock || return 1
+  bridge_lock && bridge_mended $scratch || return 1
   $swift_bin package resolve --package-path Android/bridge --scratch-path $scratch || return 1
   checkout=$scratch/checkouts/swift-java
   tag=$(git -C $checkout describe --tags --exact-match 2>/dev/null)
