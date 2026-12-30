@@ -258,6 +258,12 @@ class MacroContractTest {
         assertEquals(stackEdits.toSet(), names(MacroSupplementEdits::class.java))
         val tracked = BridgeJson.decodeFromString<List<String>>(resource("macro-tracking-kinds.json"))
         assertEquals(tracked.toSet(), names(MacroTrackingKinds::class.java))
+        val left = BridgeJson.decodeFromString<List<String>>(resource("macro-left-kinds.json"))
+        assertEquals(left.toSet(), names(MacroLeftKinds::class.java))
+        val fastReadings = BridgeJson.decodeFromString<List<String>>(resource("macro-fast-reading-kinds.json"))
+        assertEquals(fastReadings.toSet(), names(MacroFastReadingKinds::class.java))
+        val reminders = BridgeJson.decodeFromString<List<String>>(resource("macro-reminder-kinds.json"))
+        assertEquals(reminders.toSet(), names(MacroReminderKinds::class.java))
         val savedFoods = BridgeJson.decodeFromString<List<String>>(resource("macro-food-saved-kinds.json"))
         assertEquals(savedFoods.toSet(), names(MacroFoodSavedKinds::class.java))
         val foodFields = BridgeJson.decodeFromString<List<String>>(resource("macro-food-fields.json"))
@@ -414,6 +420,15 @@ class MacroContractTest {
         assertMatches("macro-tracking.json", StackFixtures.TRACKED)
         assertMatches("macro-tracking-off.json", StackFixtures.UNTRACKED)
         assertMatches("macro-tracking-requests.json", StackFixtures.CHANGES)
+    }
+
+    @Test
+    fun whatsOutsideTheWindowMatches() {
+        assertMatches("macro-outside.json", OutsideFixtures.MORNING)
+        assertMatches("macro-outside-empty.json", OutsideFixtures.EMPTY)
+        assertMatches("macro-fast-reading-last.json", OutsideFixtures.LAST_READING)
+        assertMatches("macro-reminder-settings.json", OutsideFixtures.SETTINGS)
+        assertMatches("macro-reminder-requests.json", OutsideFixtures.CHANGES)
     }
 
     @Test
@@ -595,6 +610,8 @@ class MacroContractTest {
                 overLimit = false,
                 mealTiming = true,
                 fast = false,
+                reminders = true,
+                remindersAt = 2,
                 longHistoryYears = 5,
             ),
         )
@@ -852,6 +869,11 @@ class MacroContractTest {
                 "macro-tracking.json" to typeOf<MacroTracking>(),
                 "macro-tracking-off.json" to typeOf<MacroTracking>(),
                 "macro-tracking-requests.json" to typeOf<MacroTrackingRequests>(),
+                "macro-outside.json" to typeOf<MacroOutside>(),
+                "macro-outside-empty.json" to typeOf<MacroOutside>(),
+                "macro-fast-reading-last.json" to typeOf<MacroFastReading>(),
+                "macro-reminder-settings.json" to typeOf<MacroReminderSettings>(),
+                "macro-reminder-requests.json" to typeOf<MacroReminderRequests>(),
                 "macro-sources.json" to typeOf<SourcesView>(),
                 "macro-settings-screen.json" to typeOf<MacroSettingsScreen>(),
                 "macro-setting-change.json" to typeOf<MacroSettingChange>(),

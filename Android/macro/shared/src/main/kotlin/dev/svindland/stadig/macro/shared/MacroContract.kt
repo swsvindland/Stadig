@@ -305,5 +305,8 @@ data class MacroDebugSeed(
     val overLimit: Boolean,
     val mealTiming: Boolean,
     val fast: Boolean,
+    val reminders: Boolean,
+    /** How many minutes after the launch the next reminder comes. Null for its own time. */
+    val remindersAt: Int?,
     val longHistoryYears: Int?,
 )

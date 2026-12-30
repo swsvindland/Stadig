@@ -408,7 +408,10 @@ class LogTimingTest {
         }
     }
 
-    /** Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. */
+    /**
+     * Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. Then what
+     * shows outside the window, which is asked after every write.
+     */
     private suspend fun measureWhatsTracked(bridge: RealMacroAppBridge) {
         val now = NOW + 5_000 * 60_000L
         val _ = bridge.status(now, OSLO).ok()
@@ -426,6 +429,7 @@ class LogTimingTest {
             val state = if (dose.state == MacroDoseStates.TAKEN) MacroDoseStates.SKIPPED else MacroDoseStates.TAKEN
             val mark = MacroDoseMark(newAction(), page.day, state, listOf(dose.id), time = null)
             check(time(DOSE) { bridge.markDoses(mark, at, OSLO) }.kind == MacroReceipts.SAVED)
+            check(time(OUTSIDE) { bridge.outside(at, OSLO) }.widgets.fast.isNotEmpty())
         }
     }
 
@@ -587,6 +591,7 @@ class LogTimingTest {
         const val TODAY_AFTER_LATELY = "Today after it"
         const val TRACKERS = "what's tracked"
         const val DOSE = "a dose marked"
+        const val OUTSIDE = "what shows outside the window"
         const val FAST = "a fast that runs"
         const val FAST_START = "a fast started"
         const val FAST_END = "a fast ended"

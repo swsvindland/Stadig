@@ -16,8 +16,10 @@ import dev.svindland.stadig.macro.shared.MacroAppState
 import dev.svindland.stadig.macro.shared.MacroAppStatus
 import dev.svindland.stadig.macro.shared.MacroCaffeineRequest
 import dev.svindland.stadig.macro.shared.MacroChooserRequest
+import dev.svindland.stadig.macro.shared.MacroDoseId
 import dev.svindland.stadig.macro.shared.MacroDoseMark
 import dev.svindland.stadig.macro.shared.MacroDoseStates
+import dev.svindland.stadig.macro.shared.MacroDoseTimes
 import dev.svindland.stadig.macro.shared.MacroDosesRequest
 import dev.svindland.stadig.macro.shared.MacroDrinkRequest
 import dev.svindland.stadig.macro.shared.MacroExtraRequest
@@ -27,6 +29,7 @@ import dev.svindland.stadig.macro.shared.MacroFastDraft
 import dev.svindland.stadig.macro.shared.MacroFastEdit
 import dev.svindland.stadig.macro.shared.MacroFastEdits
 import dev.svindland.stadig.macro.shared.MacroFastEnd
+import dev.svindland.stadig.macro.shared.MacroFastReadingKinds
 import dev.svindland.stadig.macro.shared.MacroFastRequest
 import dev.svindland.stadig.macro.shared.MacroFastStart
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -48,6 +51,8 @@ import dev.svindland.stadig.macro.shared.MacroQuickAddScreen
 import dev.svindland.stadig.macro.shared.MacroReceipts
 import dev.svindland.stadig.macro.shared.MacroRelativeDay
 import dev.svindland.stadig.macro.shared.MacroRelativeDays
+import dev.svindland.stadig.macro.shared.MacroReminderChange
+import dev.svindland.stadig.macro.shared.MacroReminderKinds
 import dev.svindland.stadig.macro.shared.MacroReplanRequest
 import dev.svindland.stadig.macro.shared.MacroSupplementDraft
 import dev.svindland.stadig.macro.shared.MacroSupplementEdit
@@ -469,6 +474,79 @@ class MacroAppDeviceTest {
                 assertEquals(150 to sheet.weeks.first().limit, runs.running!!.goal to runs.running!!.thisWeek)
             }
         }
+
+    /** What shows outside the window: a reminder and its "Taken", the widgets, the fast that runs, and the switches, each in what's read after it. */
+    @Test
+    fun outsideTheWindowEndToEnd() =
+        runBlocking {
+            bridge(inMemory = true) { bridge ->
+                assertTrue(bridge.debugSeed(YEAR_OF_LOG.copy(reminders = true), NOW, OSLO).ok().onboarded)
+                bridge.changeTracking(tracks(MacroTrackingKinds.MEAL_TIMING), NOW, OSLO).ok()
+
+                suspend fun outside() = bridge.outside(NOW, OSLO).ok()
+                val before = outside()
+                val evening = before.reminders.doses.first()
+                assertEquals(TODAY to MacroDoseTimes.EVENING, evening.day to evening.time)
+                assertTrue(evening.id in before.reminders.open)
+                assertEquals(null to TODAY, before.fast to before.widgets.today.day)
+                assertEquals(listOf(MacroFastReadingKinds.SINCE), before.widgets.fast.map { it.kind })
+
+                val doses = evening.doses.map { MacroDoseId(it.supplement, it.dose) }
+                val taken = MacroDoseMark(newAction(), evening.day, MacroDoseStates.TAKEN, doses, evening.time)
+                assertEquals(MacroReceipts.SAVED, bridge.markDoses(taken, NOW, OSLO).ok().kind)
+                assertTrue(
+                    outside().reminders.let {
+                        evening.id !in it.open &&
+                            evening.id !in it.doses.map { dose -> dose.id }
+                    },
+                )
+
+                val draft =
+                    bridge
+                        .fast(MacroFastRequest(null), NOW, OSLO)
+                        .ok()
+                        .new!!
+                        .draft
+                assertEquals(
+                    MacroReceipts.FAST_STARTED,
+                    bridge.startFast(MacroFastStart(newAction(), draft, NOW), NOW, OSLO).ok().kind,
+                )
+                val fasting = outside()
+                assertEquals(listOf("phase-12", "goal-16"), fasting.reminders.fast.map { it.hour })
+                assertEquals(
+                    fasting.fast!!.id,
+                    fasting.reminders.fast
+                        .first()
+                        .fast,
+                )
+
+                val was = bridge.reminders(NOW, OSLO).ok()
+                assertTrue(was.on && was.fastAlerts)
+                val quiet = MacroReminderChange(newAction(), MacroReminderKinds.FAST_ALERTS, on = false, null, null)
+                assertEquals(false, bridge.changeReminder(quiet, NOW, OSLO).ok().fastAlerts)
+                val later =
+                    MacroReminderChange(newAction(), MacroReminderKinds.DOSE_TIME, null, MacroDoseTimes.MORNING, 545)
+                assertEquals(
+                    545,
+                    bridge
+                        .changeReminder(later, NOW, OSLO)
+                        .ok()
+                        .times
+                        .first()
+                        .minutes,
+                )
+                val after = outside()
+                assertTrue(after.fast != null && after.reminders.fast.isEmpty())
+                assertEquals(
+                    545,
+                    after.reminders.doses
+                        .first()
+                        .minutes,
+                )
+            }
+        }
+
+    private fun tracks(kind: String) = MacroTrackingChange(newAction(), kind, on = true, value = null, goal = null)
 
     /** A tap through the app's model over the real bridge: its answer, the line, the state after it, then the analysis. */
     @Test

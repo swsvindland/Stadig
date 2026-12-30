@@ -27,5 +27,7 @@ val NO_SEED =
         overLimit = false,
         mealTiming = false,
         fast = false,
+        reminders = false,
+        remindersAt = null,
         longHistoryYears = null,
     )

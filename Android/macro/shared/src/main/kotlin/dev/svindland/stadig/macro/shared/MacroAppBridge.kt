@@ -17,7 +17,7 @@ import org.swift.swiftkit.core.SwiftArena
  * What a screen's own work asks is an interface of its own that this one takes in ([MacroLogBridge], [MacroFoodBridge],
  * [MacroAmountBridge], [MacroLoggerBridge], [MacroMealBridge], [MacroPlanBridge], [MacroWeightBridge],
  * [MacroTargetsBridge], [MacroLifeBridge], [MacroProgressBridge], [MacroOwnFoodsBridge], [MacroSettingsBridge], [MacroDataBridge],
- * [MacroTrackersBridge], [MacroFastBridge], [MacroStackBridge]), with its real one over the same handle.
+ * [MacroTrackersBridge], [MacroFastBridge], [MacroStackBridge], [MacroOutsideBridge]), with its real one over the same handle.
  */
 interface MacroAppBridge :
     MacroLogBridge,
@@ -35,7 +35,8 @@ interface MacroAppBridge :
     MacroDataBridge,
     MacroTrackersBridge,
     MacroFastBridge,
-    MacroStackBridge {
+    MacroStackBridge,
+    MacroOutsideBridge {
     /**
      * Whether the person has set up, the writes and analyses made so far, and today in [zoneId]. Reading may save the week's check-in or
      * a plan's change, which moves the revision.
@@ -110,7 +111,8 @@ class RealMacroAppBridge private constructor(
     MacroDataBridge by RealMacroDataBridge(app),
     MacroTrackersBridge by RealMacroTrackersBridge(app),
     MacroFastBridge by RealMacroFastBridge(app),
-    MacroStackBridge by RealMacroStackBridge(app) {
+    MacroStackBridge by RealMacroStackBridge(app),
+    MacroOutsideBridge by RealMacroOutsideBridge(app) {
     constructor(
         path: String,
         catalogPath: () -> String?,

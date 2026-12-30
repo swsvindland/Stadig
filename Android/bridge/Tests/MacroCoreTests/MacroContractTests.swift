@@ -587,6 +587,25 @@ extension MacroCoreSuites {
             try check(MacroTrackingRequests.contractEach, against: "macro-tracking-requests.json")
         }
 
+        /// Every optional is in one of the files, and nothing is left out of the morning that a page has.
+        @Test func whatsOutsideTheWindowMatchesTheContract() throws {
+            let morning = try MacroOutside.contractMorning()
+            try check(morning, against: "macro-outside.json")
+            #expect(morning.reminders.doses.count == 4 && morning.reminders.fast.map(\.hour) == ["phase-24"])
+            #expect(
+                morning.fast?.faces.map(\.next) == ["Ketosis", "Deep ketosis"] && morning.widgets.fast.map(\.kind) == ["fasting", "fasting", "since"])
+            #expect(morning.widgets.today.readings.count == 2 && morning.widgets.today.readings[0].macros.count == 3)
+            try check(MacroFastReading.contractLast, against: "macro-fast-reading-last.json")
+            var empty = try HandOutside.page(try MacroApp(path: "", catalogPath: "", inMemory: true))
+            empty.revision = 0
+            try check(empty, against: "macro-outside-empty.json")
+        }
+
+        @Test func theRemindersMatchTheContract() throws {
+            try check(MacroReminderSettings.contractDoses, against: "macro-reminder-settings.json")
+            try check(MacroReminderRequests.contractEach, against: "macro-reminder-requests.json")
+        }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
@@ -798,6 +817,9 @@ extension MacroCoreSuites {
             try check(MacroLineNoteKind.allCases.map(\.rawValue), against: "macro-line-notes.json")
             try check(MacroDoseDaysKind.allCases.map(\.rawValue), against: "macro-dose-days.json")
             try check(MacroTrackingKind.allCases.map(\.rawValue), against: "macro-tracking-kinds.json")
+            try check(MacroLeftKind.allCases.map(\.rawValue), against: "macro-left-kinds.json")
+            try check(MacroFastReadingKind.allCases.map(\.rawValue), against: "macro-fast-reading-kinds.json")
+            try check(MacroReminderChangeKind.allCases.map(\.rawValue), against: "macro-reminder-kinds.json")
             try check(QuickDrink.standard.map(\.id), against: "macro-quick-drinks.json")
         }
 
@@ -815,13 +837,15 @@ extension MacroAppStatus {
 }
 
 extension MacroDebugSeed {
-    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedOwnFoods -seedPhase leanBulk -seedLongHistory 5`:
+    /// `-seedSampleData -seedPlan -imperial -sampleNoMeals -seedUpcoming -seedOwnFoods -seedPhase leanBulk -remindersAt 2 -seedLongHistory 5`:
     /// `macro-debug-seed.json`, and Kotlin's fixture too. No launch asks for both people; this one does so that the file names every
     /// field.
     static let contractPlanInPounds = MacroDebugSeed(
         sample: true, plan: true, today: false, ownTargets: false, imperial: true, processed: false, emptyYesterday: false, noMeals: true,
         upcoming: true, ownFoods: true, checkIn: false, managedCut: false, cutDecision: false, finishLine: false, goalsChanged: false,
-        planCheck: false, trip: false, phase: "leanBulk", supplements: true, overLimit: false, mealTiming: true, fast: false, longHistoryYears: 5)
+        planCheck: false, trip: false, phase: "leanBulk", supplements: true, overLimit: false, mealTiming: true, fast: false, reminders: true,
+        remindersAt: 2,
+        longHistoryYears: 5)
 }
 
 extension MacroLogRequest {

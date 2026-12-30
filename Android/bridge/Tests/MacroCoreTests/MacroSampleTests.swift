@@ -32,7 +32,8 @@ extension MacroCoreSuites {
             var seed = MacroDebugSeed(
                 sample: true, plan: false, today: false, ownTargets: false, imperial: false, processed: false, emptyYesterday: false,
                 noMeals: false, upcoming: false, ownFoods: false, checkIn: false, managedCut: false, cutDecision: false, finishLine: false,
-                goalsChanged: false, planCheck: false, trip: false, supplements: false, overLimit: false, mealTiming: false, fast: false)
+                goalsChanged: false, planCheck: false, trip: false, supplements: false, overLimit: false, mealTiming: false, fast: false,
+                reminders: false)
             change(&seed)
             return seed
         }

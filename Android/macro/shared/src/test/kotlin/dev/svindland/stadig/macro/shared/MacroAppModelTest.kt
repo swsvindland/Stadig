@@ -1848,6 +1848,8 @@ class MacroAppModelTest {
             overLimit = false,
             mealTiming = false,
             fast = false,
+            reminders = false,
+            remindersAt = null,
             longHistoryYears = null,
         )
 

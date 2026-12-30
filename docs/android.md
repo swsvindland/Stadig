@@ -445,7 +445,22 @@ Progress's screen has the two cards (`quality`, `nutrients`), `nutrientsJSON` an
 - **Turning meal timing off ends the fast that runs, first.** `MacroTracking.fasting` says whether there's one, for a question before it.
 - **A cut-back's sheet opens on the week's average,** worked out from the records as the day's advice is, so a dose ticked off for yesterday is in both. It can be over the 1,000 mg its stepper ends at, and it can be started from there. The write checks that a goal is under where it starts and that none is running, whatever the page showed, and stopping one that has reached its goal never leaves a higher limit than there was (`MacroSettings.endingCutBack`).
 - **Nothing of it is logged:** no name, no line of a label, no amount and no time, not in a refusal's words either.
-- **Debug launches** have iOS's `-seedSupplements`, `-seedMealTiming` and `-seedFast` (docs/macro.md), after `-seedSampleData` (`MacroApp+StackDebug.swift`), and `-seedOverLimit`, Android's own: a vitamin D of 10,000 IU a day for two weeks, over what's safe every day. The labels and the energy drink are made up here, with no product's name or barcode. A launch before half past seven has no coffee ahead of itself.
+- **Debug launches** have iOS's `-seedSupplements`, `-seedMealTiming` and `-seedFast` (docs/macro.md), after `-seedSampleData` (`MacroApp+StackDebug.swift`), and `-seedOverLimit`, Android's own: a vitamin D of 10,000 IU a day for two weeks, over what's safe every day. The labels and the energy drink are made up here, with no product's name or barcode. A launch before half past seven has no coffee ahead of itself. `-reminders` turns the doses' reminders on, and `-remindersAt <minutes>` puts the next of them that long after the launch, with any that would have come before it: 1 to 1439, and never past midnight. Both are Android's own.
+
+### Stadig Macro outside its window
+
+`outsideJSON` answers everything Stadig Macro shows while it isn't open: the reminders to come, the fast that runs, and what the widgets say. `remindersJSON` answers which reminders there are, and `changeReminderJSON` turns them on or off and sets a time. Kotlin's side is `MacroOutsideBridge`; nothing asks it yet.
+
+- **All of it is said ahead,** as an alarm, a restart and a widget look it up in a file without Swift: a dose's reminders today and the next two days, a fast's phases and hours up to when it's over, and what each widget says from which moment on. It's asked again after a write and on a new day, both of which move the status, and has no `asksAgainMillis`.
+- **The rules are NutritionEngine's** (`DoseReminders`, `FastOutlook`, `LeftTodayReading`, `FastReading`), and so are the words. iOS's extensions work theirs out as they draw; Android's file has the same readings, worked out by the same functions, with the moment each begins.
+- **It's read from the records,** so a dose, a meal or a fast is in it before the day has been worked out again. The targets and the badge are the last analysis's.
+- **A dose's reminder is a day and a time on the clock,** not a moment, so it stays at eight wherever the phone goes and whatever the clocks do. A fast's hours are moments. A reminder names its doses with the amount apart, for the phone's decimal mark, and they're what its "Taken" sends (`markDosesJSON`, with the reminder's day and time of day).
+- **Only what's still to come is in it.** Whether one whose time has come has been given is Android's to know: it's worth giving until its day is over, or for two hours when that's later (`untilMinutes`), and a fast's until the next one or the end of the fast (`untilMillis`). `open` has yesterday's and today's reminders that still have an open dose, for what may be in the shade already, past midnight too.
+- **A fast's hour is said once by the fast and the hour together** (`fast` and `hour`, "phase-12"), not by its id, which has its time in it as on iOS and is another once the start has moved.
+- **Dessert that's logged for later is counted ahead.** At its time it moves the fast's start, so the hours are said of the start as it'll be then. The iPhone works them out again only when it's opened, and says them early by as much. None is said past the fast's end, whether that's a meal logged for later, twelve hours past the goal, or an end that was put ahead of the clock.
+- **The fast is shown whether or not its reminders are on,** as on the iPhone. With meal timing off nothing of it is.
+- **Before setup it's empty,** and the widgets read as the iPhone's do before the app has been opened.
+- **Nothing of it is logged:** no name, dose, hour or time, not in a refusal's words either.
 
 ## Running the package tests
 

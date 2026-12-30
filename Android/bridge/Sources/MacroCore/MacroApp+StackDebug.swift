@@ -5,7 +5,7 @@ import NutritionEngine
 import SystemCore
 
 // The debug launch's stack, drinks and fasts: `-seedSupplements`, `-seedMealTiming` and `-seedFast`, as iOS's launch has them, and
-// `-seedOverLimit`, which is Android's own.
+// `-seedOverLimit`, `-reminders` and `-remindersAt`, which are Android's own.
 
 extension MacroApp {
     /// What's tracked beside the food, for the sample person, once their food and their plan are in.
@@ -108,6 +108,29 @@ extension MacroApp {
             atMillis: moment.now.wholeMilliseconds)
         _ = try startFastJSON(
             requestJSON: BridgeJSON.string(start), nowMillis: moment.now.wholeMilliseconds, zoneID: moment.zone.identifier)
+    }
+
+    /// The doses' reminders turned on. With `minutesAhead` the next time of day that has a dose is moved to that long from now, so it can be
+    /// waited for, and any that would have come before it with it. Late in the evening it's sooner: the settings hold a time of day
+    /// within its day.
+    func seedReminders(minutesAhead: Int?, _ moment: Moment) throws(MacroCoreError) {
+        let records = try records(at: moment)
+        var moved: (times: [DoseTime], at: Int)?
+        if let minutesAhead, let profile = records.profile {
+            let clock = moment.calendar.dateComponents([.hour, .minute], from: moment.now)
+            let now = (clock.hour ?? 0) * 60 + (clock.minute ?? 0)
+            let at = now + minutesAhead
+            let due = Set(records.doses(on: moment.today, profile, moment.calendar).filter(\.open).map(\.dose.time))
+            let times = DoseTime.allCases.filter(due.contains).sorted { records.settings.minutes($0) < records.settings.minutes($1) }
+            let ahead = times.filter { records.settings.minutes($0) > now }
+            // With all of today's past, the last of them comes again.
+            let next = ahead.first ?? times.last
+            moved = (times.filter { $0 == next || ahead.contains($0) && records.settings.minutes($0) < at }, at)
+        }
+        _ = try putSettings(moment) { settings in
+            settings.supplementReminders = true
+            for time in moved?.times ?? [] { settings = settings.with(time, at: moved?.at ?? 0) }
+        }
     }
 
     private func sampleSupplement(

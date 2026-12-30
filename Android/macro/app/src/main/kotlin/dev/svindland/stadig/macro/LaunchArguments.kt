@@ -28,7 +28,7 @@ data class LaunchArguments(
      * `-sampleNoMeals`, `-seedUpcoming` (food for later) and Android's own `-seedOwnFoods`; for Plan, `-seedCheckIn`,
      * `-seedPhase <kind>`, `-seedManagedCut`, `-seedCutDecision`, `-seedFinishLine`, `-seedGoalsChanged`, `-seedTrip` and
      * Android's own `-seedPlanCheck`; for what else is tracked, `-seedSupplements`, `-seedMealTiming`, `-seedFast` and Android's own
-     * `-seedOverLimit`; or
+     * `-seedOverLimit`, `-reminders` (the doses', turned on) and `-remindersAt <minutes>` (and the next of them that soon); or
      * `-seedLongHistory [years]`, a person with that many years of log, five without a number. Null when none is given. What each does,
      * and that the others do nothing alone, is Swift's.
      */
@@ -88,6 +88,7 @@ data class LaunchArguments(
         private const val LONG_HISTORY = "-seedLongHistory"
         private const val HISTORY_YEARS = 5
         private const val PHASE = "-seedPhase"
+        private const val REMINDERS_AT = "-remindersAt"
 
         private fun seed(args: List<String>): MacroDebugSeed? {
             if (SEEDS.none { it in args }) return null
@@ -114,6 +115,8 @@ data class LaunchArguments(
                 overLimit = "-seedOverLimit" in args,
                 mealTiming = "-seedMealTiming" in args,
                 fast = "-seedFast" in args,
+                reminders = "-reminders" in args,
+                remindersAt = valueAfter(REMINDERS_AT, args)?.toIntOrNull(),
                 longHistoryYears =
                     if (LONG_HISTORY in args) valueAfter(LONG_HISTORY, args)?.toIntOrNull() ?: HISTORY_YEARS else null,
             )
@@ -142,6 +145,8 @@ data class LaunchArguments(
                 "-seedOverLimit",
                 "-seedMealTiming",
                 "-seedFast",
+                "-reminders",
+                REMINDERS_AT,
                 PHASE,
                 LONG_HISTORY,
             )

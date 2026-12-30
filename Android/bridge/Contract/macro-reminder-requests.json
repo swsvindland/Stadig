@@ -1,0 +1,18 @@
+{
+  "doses" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "reminders",
+    "on" : true
+  },
+  "fast" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "fastAlerts",
+    "on" : false
+  },
+  "time" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "doseTime",
+    "minutes" : 1410,
+    "time" : "bedtime"
+  }
+}

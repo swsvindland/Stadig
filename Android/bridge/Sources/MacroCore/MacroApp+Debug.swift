@@ -22,14 +22,16 @@ extension MacroApp {
     ///   `ownFoods` two foods they've corrected on each day of it (`seedDailyFoods`);
     /// - `upcoming`: dinner later today, while that's still to come, then lunch and dinner on the next two days, for either person;
     /// - `today`: yesterday's food from before 17:00, today, as far as the day has got;
-    /// - `mealTiming` and `fast`, with `sample`: a night's fast that's over, and one that runs (`seedMealTiming`).
+    /// - `mealTiming` and `fast`, with `sample`: a night's fast that's over, and one that runs (`seedMealTiming`);
+    /// - `reminders` and `remindersAt`: the doses' reminders on, for either person, and the next of them soon (`seedReminders`).
     ///
-    /// A store with a profile or any food in it is somebody's, and is left as it is. A phase that isn't one is refused before anything
+    /// A store with a profile or any food in it is somebody's, and is left as it is. A phase or a time that isn't one is refused before anything
     /// is saved, or the launch after, with the slip put right, would find somebody's store.
     public func debugSeed(argumentsJSON: String, nowMillis: Int64, zoneID: String) throws(MacroCoreError) -> String {
         let moment = try Moment(nowMillis: nowMillis, zoneID: zoneID)
         let arguments: MacroDebugSeed = try Self.decode(argumentsJSON)
         _ = try arguments.phaseKind()
+        if let ahead = arguments.remindersAt, !(1..<1_440).contains(ahead) { throw .invalidRequest("No reminder is \(ahead) minutes ahead") }
         if arguments.sample || arguments.longHistoryYears != nil, try all(ProfileRecord.self).isEmpty, try all(FoodEntry.self).isEmpty {
             if arguments.sample {
                 try saveSample(arguments, moment)
@@ -43,6 +45,7 @@ extension MacroApp {
             if arguments.upcoming { try logAhead(moment) }
             if arguments.sample, arguments.today { try eatToday(moment) }
             if arguments.sample, arguments.mealTiming || arguments.fast { try seedMealTiming(running: arguments.fast, moment) }
+            if arguments.reminders || arguments.remindersAt != nil { try seedReminders(minutesAhead: arguments.remindersAt, moment) }
         }
         try analysed(at: moment, settling: true)
         return BridgeJSON.string(status(moment))

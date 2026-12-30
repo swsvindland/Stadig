@@ -39,7 +39,7 @@ extension MacroTrackers {
         if records.tracksSupplements {
             doses = MacroDoses(day: day, records: records, profile: profile, moment: moment)
         }
-        let clock = isToday && settings.mealTiming ? MealClock(records, eaten: eaten, moment) : nil
+        let clock = isToday && settings.mealTiming ? MealClock(records, moment) : nil
         if settings.mealTiming {
             lastMeal = clock.map { MacroLastMeal($0, moment) }
             // Today counts so far.
@@ -100,6 +100,11 @@ extension MacroRecords {
             day: day, entries: eaten, supplements: supplementLogs.filter { week.contains($0.day) },
             bedtime: person.bedtime(on: day, calendar: calendar), limit: settings.caffeineLimit ?? Caffeine.defaultLimit,
             cutBack: settings.caffeineCutBack, complete: known)
+    }
+
+    /// The meal that the time since one counts from, as far back as a week.
+    func lastMeal(_ moment: MacroApp.Moment) -> NutritionEngine.Moment? {
+        MealTiming.lastMeal(before: moment.now, entries: eaten(on: moment.today.adding(days: -7)...moment.today.adding(days: 1)))
     }
 
     /// When the last week's meals were, by the phase and the weight in `analysis`. Not its own, for the same reason.
@@ -230,11 +235,10 @@ private enum MealClock {
     case since(NutritionEngine.Moment)
     case none
 
-    /// `eaten` has the last week.
-    init(_ records: MacroRecords, eaten: [FoodEntry], _ moment: MacroApp.Moment) {
+    init(_ records: MacroRecords, _ moment: MacroApp.Moment) {
         if let run = records.runningFast(at: moment.now) {
             self = .fasting(Fasting.status(run.fast, now: moment.now))
-        } else if let meal = MealTiming.lastMeal(before: moment.now, entries: eaten.filter { $0.day >= moment.today.adding(days: -7) }) {
+        } else if let meal = records.lastMeal(moment) {
             self = .since(meal)
         } else {
             self = .none

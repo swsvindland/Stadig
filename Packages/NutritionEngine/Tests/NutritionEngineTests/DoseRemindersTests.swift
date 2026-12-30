@@ -108,6 +108,30 @@ struct DoseRemindersTests {
         #expect(reminder?.body(locale: Locale(identifier: "en_US_POSIX")) == "Magnesium 2.5 (1.5 capsules)")
     }
 
+    /// A reminder that's been shown stays while there's something open in it, also when they've been turned off since: `wanted` alone goes by
+    /// that, and by the clock.
+    @Test func whatIsOpenStill() throws {
+        func open(_ stack: [Supplement], _ logs: [SupplementLog] = []) -> [String] {
+            DoseReminders.open(
+                on: today, doses: SupplementPlan.due(on: today, stack: stack, logs: logs, training: false, calendar: TestZone.newYork.calendar))
+        }
+        #expect(open([magnesium, fishOil]) == ["dose-2026-03-09-morning", "dose-2026-03-09-evening"])
+        #expect(open([magnesium, fishOil]) == wanted().prefix(2).map(\.id), "they're named alike")
+        let one = try mark(fishOil, .morning, on: today, taken: true)
+        #expect(open([magnesium, fishOil], [one]).count == 2, "the magnesium is open still")
+        let both = [one, try mark(magnesium, .morning, on: today, taken: false)]
+        #expect(open([magnesium, fishOil], both) == ["dose-2026-03-09-evening"], "skipped is marked")
+        var paused = fishOil
+        paused.paused = true
+        #expect(open([paused, magnesium], both).isEmpty && open([]).isEmpty)
+    }
+
+    @Test func aLateOneIsWorthGiving() {
+        // To the end of its day, or two hours for one that's near it.
+        #expect([0, 8 * 60, 22 * 60].map(DoseReminders.worthGivingUntil) == [1_440, 1_440, 1_440])
+        #expect([22 * 60 + 1, 22 * 60 + 30, 1_439].map(DoseReminders.worthGivingUntil) == [1_441, 1_470, 1_559])
+    }
+
     /// Bedtime at half past midnight comes as the day begins, before the morning's. That's how the iPhone has it, and what comes first is
     /// first here.
     @Test func aBedtimePastMidnightIsTheDaysOwn() {

@@ -259,6 +259,10 @@ struct MacroDebugSeed: Codable, Equatable {
     var mealTiming: Bool
     /// `-seedFast`: the same, with a fast of 24 hours running since the last meal.
     var fast: Bool
+    /// `-reminders`: with the reminders of doses turned on. iOS has no such argument: a seeded launch reminds of nothing there.
+    var reminders: Bool
+    /// `-remindersAt <minutes>`: the same, with the next of them that long after the launch, 1 to 1439; nil without the argument.
+    var remindersAt: Int?
     /// `-seedLongHistory`: the person with this many years of log, in place of the sample; nil without the argument.
     var longHistoryYears: Int?
 }

@@ -140,6 +140,14 @@ class FakeMacroAppBridge : MacroAppBridge {
     val caffeineCalls = mutableListOf<Pair<MacroCaffeineRequest, CallMoment>>()
     val trackingCalls = mutableListOf<CallMoment>()
 
+    /** The answers of [outside], and those of [reminders] and [changeReminder] in the order they're called. */
+    val outsideAnswers = ArrayDeque<BridgeResult<MacroOutside>>()
+    val reminderAnswers = ArrayDeque<BridgeResult<MacroReminderSettings>>()
+    val outsideCalls = mutableListOf<CallMoment>()
+
+    /** The change those two were called with, null for a reading, in order, and when. */
+    val reminderCalls = mutableListOf<Pair<MacroReminderChange?, CallMoment>>()
+
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
     val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
@@ -683,6 +691,33 @@ class FakeMacroAppBridge : MacroAppBridge {
         nowMillis: Long,
         zoneId: String,
     ) = write(change, CallMoment(nowMillis, zoneId))
+
+    override suspend fun outside(
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroOutside> {
+        outsideCalls += CallMoment(nowMillis, zoneId)
+        return checkNotNull(outsideAnswers.removeFirstOrNull()) { "Nothing outside queued" }
+    }
+
+    override suspend fun reminders(
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(null, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeReminder(
+        change: MacroReminderChange,
+        nowMillis: Long,
+        zoneId: String,
+    ) = reminders(change, CallMoment(nowMillis, zoneId))
+
+    private fun reminders(
+        change: MacroReminderChange?,
+        moment: CallMoment,
+    ): BridgeResult<MacroReminderSettings> {
+        reminderCalls += change to moment
+        return checkNotNull(reminderAnswers.removeFirstOrNull()) { "No reminders queued" }
+    }
 
     private suspend fun write(
         what: Any,

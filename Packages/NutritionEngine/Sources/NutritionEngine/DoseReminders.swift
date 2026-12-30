@@ -14,7 +14,9 @@ public struct DoseReminder: Hashable, Sendable, Identifiable {
     public var doses: [DueDose]
 
     /// "dose-2026-12-29-morning". A phone finds what an earlier version of the app asked for by it, so it's never spelled another way.
-    public var id: String { "\(Self.idPrefix)\(day.iso)-\(time.rawValue)" }
+    public var id: String { Self.id(day, time) }
+
+    fileprivate static func id(_ day: Day, _ time: DoseTime) -> String { "\(idPrefix)\(day.iso)-\(time.rawValue)" }
 
     /// "Morning supplements".
     public var title: String { "\(time.label) supplements" }
@@ -53,4 +55,14 @@ public enum DoseReminders {
         // The person's own times needn't be in the order of the day's parts.
         return wanted.sorted { ($0.date, $0.time) < ($1.date, $1.time) }
     }
+
+    /// The ids of a day's reminders that have a dose open still, whether or not their time has come and whoever wants them: a reminder that's
+    /// been shown stays while its own is one of these. `doses` are the day's.
+    public static func open(on day: Day, doses: [DueDose]) -> [String] {
+        DoseTime.allCases.filter { time in doses.contains { $0.dose.time == time && $0.open } }.map { DoseReminder.id(day, $0) }
+    }
+
+    /// Until when a reminder at `minutes` past its day's midnight is worth giving on a phone that's late with it, in minutes past the same
+    /// midnight: until the day is over, or two hours after its time when that's later.
+    public static func worthGivingUntil(_ minutes: Int) -> Int { max(24 * 60, minutes + 2 * 60) }
 }

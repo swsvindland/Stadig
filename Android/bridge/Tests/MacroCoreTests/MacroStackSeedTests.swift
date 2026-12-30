@@ -134,16 +134,52 @@ extension MacroCoreSuites {
             #expect(try both.all(Supplement.self).count == 5)
         }
 
+        /// `-reminders`: what's seeded is reminded of at its usual times.
+        @Test func remindersAreOn() throws {
+            for (ahead, zone) in Self.launches {
+                let seeded = try sample(ahead, zone, at: 9) { ($0.supplements, $0.reminders) = (true, true) }
+                let millis = seeded.moment.now.wholeMilliseconds
+                let settings = try HandOutside.settings(seeded.app, at: millis)
+                #expect(settings.on && settings.times.map(\.minutes) == [480, 900, 1_140, 1_350], "\(seeded.today)")
+                let doses = try HandOutside.page(seeded.app, at: millis, zone: zone).reminders.doses
+                #expect(doses.first?.day == seeded.today.iso && doses.first { $0.time == "evening" }?.minutes == 1_140, "\(seeded.today)")
+            }
+            #expect(try !HandOutside.settings(sample(0) { $0.supplements = true }.app).on, "not without being asked for")
+        }
+
+        /// `-remindersAt 2`: the next comes two minutes on, whatever the hour, and with 90 what would have come before that comes with it.
+        @Test func theNextReminderIsSoon() throws {
+            // On a Wednesday there's nothing in the afternoon, which is for training days, as the Tuesday is.
+            for (ahead, hour, minutes, next, times) in [
+                (2, 6, 2, 362, ["morning"]), (2, 9, 2, 542, ["evening"]), (1, 9, 2, 542, ["afternoon"]), (2, 18, 90, 1_170, ["evening"]),
+                (2, 18, 300, 1_380, ["evening", "bedtime"]), (2, 23, 2, 1_382, ["bedtime"]), (2, 23, 90, 1_439, ["bedtime"]),
+            ] {
+                let seeded = try sample(ahead, at: hour) { ($0.supplements, $0.remindersAt) = (true, minutes) }
+                let doses = try HandOutside.page(seeded.app, at: seeded.moment.now.wholeMilliseconds).reminders.doses
+                let first = doses.prefix { $0.day == seeded.today.iso && $0.minutes == next }
+                #expect(first.map(\.time) == times, "\(ahead), \(hour) and \(minutes)")
+            }
+            // The person with years of log has a stack too.
+            let app = try MacroSampleTests.app()
+            try MacroSampleTests.run(MacroSampleTests.seed { ($0.sample, $0.longHistoryYears, $0.remindersAt) = (false, 1, 5) }, on: app)
+            #expect(try HandOutside.page(app, at: MacroSampleTests.evening).reminders.doses.first?.minutes == 1_205)
+            for minutes in [-5, 0, 1_440] {
+                let app = try MacroSampleTests.app()
+                #expect(throws: MacroCoreError.self) { try MacroSampleTests.run(MacroSampleTests.seed { $0.remindersAt = minutes }, on: app) }
+                #expect(try app.database.all(FoodEntry.self).isEmpty, "refused before anything is saved")
+            }
+        }
+
         /// They're for the sample person. Somebody's own store has none of it put in.
         @Test func nobodyElsesStoreIsFilled() throws {
             let app = try HandLog.app()
             let seed = MacroSampleTests.seed {
                 ($0.supplements, $0.overLimit) = (true, true)
-                ($0.mealTiming, $0.fast) = (true, true)
+                ($0.mealTiming, $0.fast, $0.remindersAt) = (true, true, 2)
             }
             try MacroSampleTests.run(seed, on: app)
             #expect(try app.database.all(Supplement.self).isEmpty && app.database.all(Fast.self).isEmpty)
-            #expect(try app.database.all(MacroSettings.self).allSatisfy { !$0.drinks && !$0.mealTiming })
+            #expect(try app.database.all(MacroSettings.self).allSatisfy { !$0.drinks && !$0.mealTiming && !$0.remindsOfDoses })
         }
     }
 }

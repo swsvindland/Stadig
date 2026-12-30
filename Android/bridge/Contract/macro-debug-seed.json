@@ -17,6 +17,8 @@
   "plan" : true,
   "planCheck" : false,
   "processed" : false,
+  "reminders" : true,
+  "remindersAt" : 2,
   "sample" : true,
   "supplements" : true,
   "today" : false,

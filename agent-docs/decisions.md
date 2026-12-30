@@ -2,6 +2,8 @@
 
 Product calls an agent made without your sign-off, newest first: what was decided, why when it isn't obvious, and what's still open. "You" is the owner. A call that's settled, superseded or no longer true is changed or deleted, not kept as history: git has every older version, including the 445 KB one this was compacted from on 2026-11-30.
 
+- **Android M5j: what Stadig Macro says outside its window** (2026-12-30, `claude/android-apps`), not signed off by the owner. How it works is in `docs/android.md` (Stadig Macro outside its window).
+  - **A fast's hours are said on time on Android when dessert was logged ahead.** At its time dessert moves the fast's start, and Android counts that in from the moment it's logged. The iPhone goes by the start it knew when it was last opened, so with it closed "12 h in" comes early by as much. If the iPhone should have it too, `FastOutlook` in NutritionEngine is there for it.
 - **Android M5e: what's tracked beside the food** (2026-12-29, `claude/android-apps`), not signed off by the owner. How it works is in `docs/android.md` (Stadig Macro's supplements, drinks and meal times).
   - **A dose marked on two devices before they synced is one again after the next tap on it on Android,** which deletes the older mark. The iPhone leaves both, and they count twice. If the iPhone should do the same, it's one more delete there.
   - **The caffeine ruler with a limit of 0 is full once anything was drunk.** The iPhone's stays empty, though it says you're over. If wrong, one line.
