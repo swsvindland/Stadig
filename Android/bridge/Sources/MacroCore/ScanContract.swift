@@ -1,7 +1,7 @@
 import Foundation
 
-// What a barcode turns out to be, and what a scan has read of a package, as Kotlin receives them. The mirror of `:macro:shared`'s `ScanContract.kt`, held to it as
-// `MacroContract.swift` is, by the same rules.
+// What a barcode turns out to be, and what a scan has read of a package, as Kotlin receives them. The mirror of `:macro:shared`'s
+// `ScanContract.kt`, held to it as `MacroContract.swift` is, by the same rules.
 
 /// A barcode somebody typed.
 struct MacroBarcodeAsk: Codable, Equatable {
@@ -66,7 +66,9 @@ struct MacroScannedSupplement: Codable, Equatable {
 
 /// What a recogniser reads in one of the camera's pictures. The picture itself stays where it was taken.
 struct MacroScanFrame: Codable, Equatable {
-    /// Made as the scanner opens, a UUID. Swift holds one scan, the latest: a frame of another starts anew.
+    /// A UUID, made as the scanner opens. Swift holds one scan, the latest: a frame of another starts anew. The page makes a new one each time
+    /// the scanner comes back to the front after a review, and never keeps it in saved state: a scan that has ended takes nothing more, and its
+    /// review is the first package's again.
     var scan: String
     /// As `MacroBarcodeAsk.kind`.
     var kind: String

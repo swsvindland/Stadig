@@ -17,11 +17,12 @@ struct ReadSupplement {
     var canSave: Bool { draft.canSave && servingReads && unread.isEmpty }
 
     /// `typed` over `stored`, or over a blank one for what's new. A number that's as the editor opened with it keeps what's stored, which may
-    /// have more decimals than are shown.
+    /// have more decimals than are shown. A new one's are all shown, also when it's saved again.
     init(_ typed: MacroSupplementDraft, over stored: Supplement?, today: Day, now: Date) throws(MacroCoreError) {
         let mark = try MacroApp.decimalMark(typed.mark)
         func number(_ text: String, opened: Double?) -> Double? {
             guard let value = TypedNumber.amount(text, decimalMark: mark) else { return nil }
+            guard !typed.isNew else { return value }
             return opened.map { value == Double(MacroSupplementDraft.text($0)) ? $0 : value } ?? value
         }
         let id = try MacroApp.recordID(typed.id)

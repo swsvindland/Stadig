@@ -9,6 +9,9 @@ import SystemCore
 /// A scan as it goes. It's in memory alone: when the app is ended the page starts another.
 struct RunningScan {
     let id: UUID
+    /// The id of the food or the supplement that's made of it, and never the scan's own: once Swift has let a scan go, the page's next picture
+    /// starts another under the id it had, and what that one reads would be saved over the first.
+    let made = UUID()
     /// A camera's reader can have one picture's barcode wrong, so it takes two that agree. An iPhone's says a code only once it's sure.
     var package: PackageScan
     /// Of the new barcode: which catalogs could have known it and weren't there to ask.
@@ -25,7 +28,7 @@ struct RunningScan {
     /// to ask: that can have come meanwhile, and nobody should fill in by hand what's known.
     mutating func asks(_ code: String) -> String? {
         if let digits = package.sees(code) { return digits }
-        guard !missing.isEmpty, let new = package.newBarcode, Barcode.digits(in: code) == new else { return nil }
+        guard !package.finished, !missing.isEmpty, let new = package.newBarcode, Barcode.digits(in: code) == new else { return nil }
         return new
     }
 
@@ -82,8 +85,8 @@ extension MacroApp {
             return BridgeJSON.string(MacroLabelOpened())
         }
         scan?.package.end()
-        // Made of the scan's own id, so that however often it's reviewed and saved it's one food, or one supplement.
-        let (id, package) = (running.id, running.package)
+        // However often it's reviewed and saved, it's one food, or one supplement.
+        let (id, package) = (running.made, running.package)
         let opened: MacroLabelOpened
         switch package.kind {
         case .food: opened = MacroLabelOpened(review: try review(package.scannedLabel, barcode: package.newBarcode, id: id, mark: mark))

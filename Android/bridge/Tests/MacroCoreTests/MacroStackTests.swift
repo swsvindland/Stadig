@@ -406,6 +406,18 @@ extension MacroCoreSuites {
             }
         }
 
+        /// A new one shows all its decimals, so what's typed over it is what's meant, though to three of them it's what was kept.
+        @Test func aNewOnesAmountIsTheOneOnScreen() throws {
+            let app = try Self.app()
+            var draft = try Hand.draft(app, "B12", [("Vitamin B12", "0.0024", "mg")])
+            draft.serving = "0.3333"
+            try Hand.save(app, draft)
+            (draft.lines[0].amount, draft.serving) = ("0.002", "0.333")
+            #expect(try Hand.save(app, draft).kind == "saved")
+            let kept = try #require(try Hand.stored(app).first).facts
+            #expect(kept.ingredients.map(\.amount) == [0.002] && kept.servingCount == 0.333)
+        }
+
         /// Only one that's new says that somebody wants them.
         @Test func editingLeavesThemOff() throws {
             let app = try Self.app([Self.fishOil], tracks: false)

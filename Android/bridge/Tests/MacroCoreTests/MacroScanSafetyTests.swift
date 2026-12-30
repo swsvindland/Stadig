@@ -355,6 +355,17 @@ extension MacroCoreSuites {
             }
         }
 
+        /// Nor does a barcode in the picture that ended it, one that waited for its list: the first that's known is what was found.
+        @Test func theFirstOneKnownIsWhatWasFound() throws {
+            try folder { folder in
+                let scan = HandScan(app: try HandLog.app(catalog: HandLog.usda))
+                #expect(try scan.hold([], [Hand.puffsHere]).newBarcode == Hand.puffsHere)
+                try scan.see([], [Hand.oatBar])
+                _ = try Hand.open(scan.app, foods: Hand.write(in: folder), labels: nil)
+                #expect(try scan.see([], [Hand.oatBar, Hand.puffsHere]).found?.food?.id == Hand.id(Hand.oatBar))
+            }
+        }
+
         /// S19: nothing that's seen, found, reviewed or read from a photo is in the store by itself.
         @Test func aScanWritesNothing() throws {
             try folder { folder in
@@ -405,17 +416,72 @@ extension MacroCoreSuites {
             #expect(try Hand.ask(scan.app, Hand.unknown).food?.id == first.food)
         }
 
+        /// How Swift lets go of a scan while its page still has the id.
+        enum Lost: String, CaseIterable { case ended, anotherScanner, restored }
+
+        /// The next package under a scan's id isn't the last one's food: saved over it, the first would be gone, and its barcode with it.
+        @Test(arguments: Lost.allCases) func theNextPackageIsAFoodOfItsOwn(lost: Lost) throws {
+            try folder { folder in
+                let path = folder.appendingPathComponent("macro.db").path
+                let first = HandScan(app: try HandLog.app(path: path, catalog: HandLog.usda))
+                try first.hold(try DrawnPackage.named("oat front").lines(), [Hand.unknown])
+                try first.hold(try DrawnPackage.named("oat panel").lines())
+                let oats = try #require(try first.review().review).draft
+                var app = first.app
+                switch lost {
+                case .ended: app = try MacroApp(path: path, catalogPath: HandLog.usda, inMemory: false)
+                case .anotherScanner: try HandScan(app: app).see()
+                case .restored: app.letGo(of: .scan, after: .restore)
+                }
+                let kept = try HandLabel.save(app, oats)
+                // Back from the review, the page goes on with the id it had.
+                let next = HandScan(app: app, id: first.id)
+                try next.hold("Nutrition Facts", "Calories 120", "Total Fat 5g", "Total Carb. 10g", "Protein 9g")
+                try next.hold([], [Hand.shake])
+                var crisp = try #require(try next.review().review).draft
+                crisp.typed.name = "Peanut Crisp"
+                let saved = try HandLabel.save(app, crisp)
+                #expect(kept.receipt.kind == "saved" && saved.receipt.kind == "saved" && saved.food != kept.food)
+                #expect(try HandLabel.foods(app).map(\.name).sorted() == ["Oat Crunch", "Peanut Crisp"])
+                #expect(try Hand.ask(app, Hand.unknown).food?.id == kept.food && Hand.ask(app, Hand.shake).food?.id == saved.food)
+            }
+        }
+
+        /// The same with two bottles, where the zinc's barcode would offer the vitamin D to take.
+        @Test func theNextBottleIsASupplementOfItsOwn() throws {
+            try folder { folder in
+                let path = folder.appendingPathComponent("macro.db").path
+                let first = HandScan(app: try HandLog.app(path: path, catalog: HandLog.usda), kind: "supplement")
+                func bottle(_ scan: HandScan, _ name: String, _ code: String, _ rows: [String]) throws -> MacroSupplementDraft {
+                    try scan.hold(DrawnPackage(["Supplement Facts", "Serving Size 1 Softgel"] + rows).lines(), [code])
+                    var draft = try #require(scan.review().supplement).draft
+                    draft.name = name
+                    return draft
+                }
+                let vitamins = try bottle(first, "D3 and K2", Hand.unknown, ["Vitamin D3 50 mcg", "Vitamin K2 100 mcg"])
+                let app = try MacroApp(path: path, catalogPath: HandLog.usda, inMemory: false)
+                try HandStack.save(app, vitamins)
+                let zinc = try bottle(HandScan(app: app, id: first.id, kind: "supplement"), "Zinc", Hand.shake, ["Zinc 11 mg", "Copper 2 mg"])
+                try HandStack.save(app, zinc)
+                #expect(try HandStack.stored(app).map(\.facts.name).sorted() == ["D3 and K2", "Zinc"])
+                for (code, draft) in [(Hand.unknown, vitamins), (Hand.shake, zinc)] {
+                    let found = try #require(try Hand.ask(app, code, "supplement").supplement)
+                    #expect(found.name == draft.name && found.stack == draft.id && found.take != nil)
+                }
+            }
+        }
+
         /// S24: what was read from a label says so, for as long as it's kept: each line is to be checked against it.
         @Test func eachSaysWhereItsFrom() throws {
             let scan = HandScan(app: try HandLog.app(catalog: HandLog.usda), kind: "supplement")
             try scan.hold(try DrawnPackage.named("fish oil front").lines(), [Hand.unknown])
             try scan.hold(try DrawnPackage.named("fish oil panel").lines())
             let editor = try #require(try scan.review().supplement)
-            #expect(editor.source == "label" && editor.draft.name == "Fish Oil" && editor.canSave && editor.draft.id == scan.id)
-            #expect(editor.draft.origin == MacroLabelOrigin(id: "custom:" + scan.id, source: "label", barcode: "0" + Hand.unknown))
+            #expect(editor.source == "label" && editor.draft.name == "Fish Oil" && editor.canSave && editor.draft.id != scan.id)
+            #expect(editor.draft.origin == MacroLabelOrigin(id: "custom:" + editor.draft.id, source: "label", barcode: "0" + Hand.unknown))
             #expect(try HandStack.read(scan.app, editor.draft, "addTime").source == "label")
             try HandStack.save(scan.app, editor.draft)
-            let id = try #require(UUID(uuidString: scan.id))
+            let id = try #require(UUID(uuidString: editor.draft.id))
             let kept = try #require(try scan.app.get(Supplement.self, id: id))
             #expect(try HandStack.open(scan.app, kept).source == "label")
             #expect(try HandStack.open(scan.app).source == "custom", "one that's typed in is theirs")

@@ -190,7 +190,7 @@ extension MacroCoreSuites {
             #expect(try scan.see().hint.kind == "newBarcode", "and the scan goes on")
             try scan.hold(try DrawnPackage.named("oat panel").lines())
             let review = try #require(try scan.review().review)
-            #expect(review.draft.id == scan.id && review.draft.barcode == Hand.unknown && review.canSave)
+            #expect(review.draft.id != scan.id && review.draft.barcode == Hand.unknown && review.canSave)
             #expect(
                 review.draft.typed == MacroFoodTyped(name: "Oat Crunch", brand: "", kcal: "230", protein: "3", carbs: "37", fat: "8", mark: "."))
             #expect(review.per == MacroReadServing(label: "2/3 cup") && review.notes == [MacroLabelNote(kind: "check", values: [])])

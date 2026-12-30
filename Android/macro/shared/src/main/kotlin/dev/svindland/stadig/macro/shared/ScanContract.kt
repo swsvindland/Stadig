@@ -2,8 +2,8 @@ package dev.svindland.stadig.macro.shared
 
 import kotlinx.serialization.Serializable
 
-// What a barcode turns out to be, and what a scan has read of a package, as Swift sends them. The mirror of MacroCore's `ScanContract.swift`; MacroContractTest holds the two to one
-// set of files.
+// What a barcode turns out to be, and what a scan has read of a package, as Swift sends them. The mirror of MacroCore's
+// `ScanContract.swift`; MacroContractTest holds the two to one set of files.
 
 /** A barcode somebody typed. */
 @Serializable
@@ -82,7 +82,11 @@ data class MacroScannedSupplement(
 /** What a recogniser reads in one of the camera's pictures. The picture itself stays where it was taken. */
 @Serializable
 data class MacroScanFrame(
-    /** Made as the scanner opens, a UUID. Swift holds one scan, the latest: a frame of another starts anew. */
+    /**
+     * A UUID, made as the scanner opens. Swift holds one scan, the latest: a frame of another starts anew. The page makes a new one each time
+     * the scanner comes back to the front after a review, and never keeps it in saved state: a scan that has ended takes nothing more, and
+     * its review is the first package's again.
+     */
     val scan: String,
     /** One of [MacroPackageKinds], the same from a scan's start to its end. */
     val kind: String,
