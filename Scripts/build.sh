@@ -33,6 +33,8 @@
 #                  the other's shared files, and nobody else does
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
+#   android-watch-check [<address>]  Stadig Lift's watch app on a real watch in ten minutes, and off it again: without an
+#                  address it makes the app and says what to do on the day
 #   android-bridge-test [args]  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac: a run
 #                  for each app's core, or one run with the arguments given (--filter LiftCoreTests)
 #   android-setup  link the Swift SDK for Android to the NDK, once the NDK is installed; safe to rerun

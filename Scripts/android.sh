@@ -29,6 +29,7 @@
 #                         and nobody else does. Both are removed from it before and after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
+#   android_watch_check [<address>]  Stadig Lift's watch app on a real watch, start to finish (Scripts/watch-check.sh, which says how)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
 #                         with args, one run with them given to swift test
 #   android_bridge_build LiftCore|MacroCore <abi> debug|release|optimized <jni-folder> [<java-folder>]  one app's core for
@@ -1358,6 +1359,9 @@ android_size() {
   done
 }
 
+# With the SDK and the JDK found above. In this process's place, so that a Ctrl-C reaches it alone and it can take the app off the watch.
+android_watch_check() { exec $HERE/watch-check.sh "$@" }
+
 # size_check_splits <apks-folder> <abi>...: fails, naming each ABI that has no split APK in the folder bundletool's
 # .apks unpacked to. bundletool names a split after its ABI with "-" as "_" (splits/base-arm64_v8a.apk).
 size_check_splits() {
@@ -1678,6 +1682,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_size|android_watch_check|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac
