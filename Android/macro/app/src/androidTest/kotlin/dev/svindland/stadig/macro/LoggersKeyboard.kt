@@ -19,11 +19,15 @@ fun isKeyboardUp(): Boolean {
  * Whether the logger stands on the keyboard, all the way up. While that's on its way, what's over and under the rows may go in among them,
  * and from under a tap, which is then for nothing. One that's up at first can be the last test's, before this sheet has heard of any.
  */
-fun ComposeTestRule.loggerStandsOnTheKeyboard(): Boolean {
-    val sheet = onAllNodesWithTag("logger").fetchSemanticsNodes().singleOrNull() ?: return false
+fun ComposeTestRule.loggerStandsOnTheKeyboard(): Boolean = heightOfTheLoggersKeyboard() > 0
+
+/** How high that one is, in pixels, and 0 while the logger doesn't stand on it. One for numbers is lower than one for words. */
+fun ComposeTestRule.heightOfTheLoggersKeyboard(): Int {
+    val sheet = onAllNodesWithTag("logger").fetchSemanticsNodes().singleOrNull() ?: return 0
     val window = (sheet.root as ViewRootForTest).view.rootView
     val keyboard = atTheFootOf(window, WindowInsetsCompat.Type.ime())
-    return keyboard > 0 && sheet.boundsInWindow.bottom.roundToInt() == window.height - keyboard && isKeyboardUp()
+    val isOnIt = sheet.boundsInWindow.bottom.roundToInt() == window.height - keyboard
+    return if (keyboard > 0 && isOnIt && isKeyboardUp()) keyboard else 0
 }
 
 /** Whether the phone has a bar of its own at its foot, by what the logger's window hears: a line for the gestures, or three buttons. */
