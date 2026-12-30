@@ -95,6 +95,14 @@ class ReaderRule : ExternalResource() {
         return apart.all { abs(it) <= 1 }
     }
 
+    /** Whether Compose has its focus on [node]. The phone has it let go as the reader goes to another window, and not at once. */
+    fun isByComposeOn(node: SemanticsNodeInteraction): Boolean {
+        var has = false
+        val it = node.fetchSemanticsNode()
+        it.withProvider { page -> has = page.createAccessibilityNodeInfo(it.id)?.isAccessibilityFocused == true }
+        return has
+    }
+
     /** Goes in what a test shows whose [wordsFrom] it asks for: Compose works the order out as the page changes, and is to tell of it by then. */
     @Composable
     fun Listens() {

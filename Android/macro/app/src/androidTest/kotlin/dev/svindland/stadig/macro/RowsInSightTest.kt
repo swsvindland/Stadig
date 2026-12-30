@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import dev.svindland.stadig.design.LocalUndoAction
 import dev.svindland.stadig.design.RootPage
 import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.UndoMessage
@@ -55,6 +57,7 @@ class RowsInSightTest {
     private lateinit var scroll: ScrollState
     private lateinit var focus: RowsFocus
     private lateinit var window: WindowInfo
+    private var undo: () -> CustomAccessibilityAction? = { null }
 
     @Before
     fun aPageThatIsScrolled() {
@@ -65,6 +68,7 @@ class RowsInSightTest {
                 RootPage(problem = null, said) {
                     focus = rememberRowsFocus()
                     window = LocalWindowInfo.current
+                    undo = LocalUndoAction.current
                     Column(Modifier.fillMaxSize().testTag("page").verticalScroll(scroll)) {
                         for (id in rows) {
                             key(id) {
@@ -220,9 +224,44 @@ class RowsInSightTest {
         isInSightWithTheReader("b")
     }
 
+    /** What Undo brings back can push the row with the focus under the message as that fades out, and the phone lets go of what's covered. */
+    @Test
+    fun anAnsweredMessageIsOffThePageBeforeItHasFadedOut() {
+        itsOnBWithAGone()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { assertTrue(checkNotNull(undo()).action()) }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        assertFalse("It's in the way", isThere("toast.message") || isThere("toast.undo"))
+    }
+
     /** Where a message comes, or is. What's half under one can lose the focus as it moves, and TalkBack goes to the page's first thing then. */
     @Test
     fun itsClearOfTheMessageBeforeItHasTheFocus() {
+        val foot = goOnFromAToTheFoot()
+        frames { reader.isOn(node("b")) }
+        val end = node("b").fetchSemanticsNode().boundsInRoot.bottom
+        val message = with(rule.density) { 72.dp.roundToPx() }
+        assertTrue("It ends at $end of $foot", end <= foot - message + 1)
+    }
+
+    /** While nothing on the page has the focus, TalkBack goes to one of what's in sight itself, with every scroll that it hears of. */
+    @Test
+    fun thePageDoesntGlideToIt() {
+        val foot = goOnFromAToTheFoot()
+        val before = scroll.value
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        waitForTheReaderOn("b")
+        assertTrue("The page has gone up", scroll.value > before)
+        // And once it's there it stays, right over where the message comes.
+        val there = scroll.value
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(there, scroll.value)
+        val end = node("b").fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(foot - with(rule.density) { 72.dp.toPx() }, end, 1f)
+    }
+
+    /** With "b" the last of what's in sight, and the clock standing. How high the page is. */
+    private fun goOnFromAToTheFoot(): Int {
         val foot = node("page").fetchSemanticsNode().size.height
         val row = node("b").fetchSemanticsNode()
         rule.runOnUiThread { val _ = scroll.dispatchRawDelta(row.positionInRoot.y + row.size.height - foot) }
@@ -230,10 +269,7 @@ class RowsInSightTest {
         reader.goTo(node("a"))
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { focus.leave("a", rows) }
-        frames { reader.isOn(node("b")) }
-        val end = node("b").fetchSemanticsNode().boundsInRoot.bottom
-        val message = with(rule.density) { 72.dp.roundToPx() }
-        assertTrue("It ends at $end of $foot", end <= foot - message + 1)
+        return foot
     }
 
     /** A list draws a row once it's asked to, and then it can be past the page's end. */
@@ -253,16 +289,14 @@ class RowsInSightTest {
         assertTrue("It ends at $end of $foot", end <= foot - with(rule.density) { 72.dp.roundToPx() } + 1)
     }
 
-    /** The row can go while the page still scrolls to the next, and a list doesn't draw what's over its top after that. */
+    /** The row can go before the list has drawn the next, and with the page higher by as much that one is over its top. */
     @Test
     fun itsBroughtBackThoughItWasStillOnItsWay() {
-        val foot = node("page").fetchSemanticsNode().size.height
-        val row = node("b").fetchSemanticsNode()
-        rule.runOnUiThread { val _ = scroll.dispatchRawDelta(row.positionInRoot.y + row.size.height - foot) }
+        rows = rows - "b"
         rule.waitForIdle()
         reader.goTo(node("a"))
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { focus.leave("a", rows) { if (it !in rows) rows = listOf(it) + rows } }
+        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) { if ("a" !in rows) rows = listOf(it) + rows } }
         say("a")
         rule.mainClock.advanceTimeBy(100)
         assertTrue("It's on its way", reader.isOn(node("a")))
@@ -310,8 +344,8 @@ class RowsInSightTest {
     }
 
     /**
-     * A sheet or a menu, while the page still scrolls to the row: Android doesn't hear the page then. The row is free for a reader that
-     * comes back to it.
+     * A sheet or a menu, while the page has yet to draw the row: Android doesn't hear the page then. The row is free for a reader that comes
+     * back to it.
      */
     @Test
     fun nobodyIsTakenFromWhatOpensOnTheWay() {
@@ -319,18 +353,40 @@ class RowsInSightTest {
         rule.mainClock.autoAdvance = false
         say("a")
         frames { isThere("toast") }
-        rows = rows - "a"
+        rows = listOf("c")
         rule.mainClock.advanceTimeBy(100)
-        assertTrue("It's on its way", scroll.isScrollInProgress)
         menu = true
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         // The clock stands meanwhile, and with it the page.
         rule.waitUntil("The menu has the window's focus", 5_000) { !window.isWindowFocused }
-        assertTrue("It's on its way still", scroll.isScrollInProgress)
         reader.goTo(node("menu"))
+        rows = listOf("b", "c")
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertTrue("It's on the menu still", reader.isOn(node("menu")))
+        theMenuGoes()
+        reader.goTo(node("b"))
+        waitForTheReaderOn("b")
+    }
+
+    /** The page has it by itself then, and Android was never told. */
+    @Test
+    fun aRowThatComesUnderAMenuIsFreeForWhoeverComesBack() {
+        rows = listOf("a")
+        rule.waitForIdle()
+        reader.goTo(node("a"))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) }
+        rule.mainClock.advanceTimeByFrame()
+        menu = true
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitUntil("The menu has the window's focus", 5_000) { !window.isWindowFocused }
+        reader.goTo(node("menu"))
+        rule.waitUntil("The page has let go", 5_000) { !reader.isByComposeOn(node("a")) }
+        rows = listOf("b", "c")
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(300)
+        assertFalse("The page has b for itself", reader.isByComposeOn(node("b")))
         theMenuGoes()
         reader.goTo(node("b"))
         waitForTheReaderOn("b")
@@ -414,19 +470,17 @@ class RowsInSightTest {
         assertEquals("Only the next is said", 1, times)
     }
 
-    /** The row it's being brought back to is deleted too. The one after that is in sight already, and has it at once. */
+    /** The row it's being brought back to is deleted too, before it's drawn. The one after that is in sight already, and has it at once. */
     @Test
     fun theNextDeleteEndsTheWayOfTheLast() {
         goOnFromA()
         rule.mainClock.autoAdvance = false
         say("a")
         frames { isThere("toast") }
-        rows = rows - "a"
-        val row = node("b").fetchSemanticsNode().size.height
-        rule.runOnUiThread { val _ = scroll.dispatchRawDelta((row - scroll.value).toFloat()) }
+        rows = listOf("c")
         rule.mainClock.advanceTimeBy(80)
-        assertTrue("It's on its way", scroll.isScrollInProgress)
         rule.runOnUiThread { focus.leave("b", listOf("b", "c")) }
+        rows = listOf("b", "c")
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         waitForTheReaderOn("c")
@@ -434,18 +488,17 @@ class RowsInSightTest {
         assertTrue("It's on c still", reader.isOn(node("c")))
     }
 
-    /** So it does while there's no message yet, and the page still scrolls to the first one's next. */
+    /** So it does while there's no message yet, and the page has yet to draw the first one's next. */
     @Test
     fun theNextDeleteEndsAWayWithNoMessageYet() {
-        reader.goTo(node("c"))
-        val over = node("c").fetchSemanticsNode().positionInRoot.y
-        rule.runOnUiThread { val _ = scroll.dispatchRawDelta(over) }
+        rows = listOf("a", "c")
         rule.waitForIdle()
+        reader.goTo(node("c"))
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { focus.leave("c", rows) }
+        rule.runOnUiThread { focus.leave("c", listOf("a", "b", "c")) }
         rule.mainClock.advanceTimeBy(80)
-        assertTrue("It's on its way", scroll.isScrollInProgress)
-        rule.runOnUiThread { focus.leave("b", rows) }
+        rule.runOnUiThread { focus.leave("b", listOf("a", "b", "c")) }
+        rows = listOf("a", "b", "c")
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)

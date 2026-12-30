@@ -170,6 +170,8 @@ class ReadersLogTest {
         waitUntil("It's gone") { foods().none { it.id == first.id } }
         waitForTheReaderOn(second)
         assertEquals("Undo deleting ${first.fullName}", row(second).actions().last().label)
+        // Later than Compose holds a change back from the phone, as a person is.
+        rule.mainClock.advanceTimeBy(1_000)
         row(second).act("Undo deleting ${first.fullName}")
         waitUntil("It's back") { foods().any { it.id == first.id } }
         waitForNo("toast.undo")

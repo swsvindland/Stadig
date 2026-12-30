@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a place is called that a screen reader's focus can be sent to. Nothing is said of it. */
@@ -213,8 +215,7 @@ class ReadersFocus internal constructor(
             val isLost = !isOnThePage()
             // Out of sight it can't have the focus. Half under a message it can, and would lose it again on the way out from there, for
             // whatever TalkBack finds first on the page. A row that isn't drawn yet comes where it comes, and that can be under one.
-            // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window. To stop here for
-            // that would leave Compose with the row for the one that has it, and a reader that comes back would be told no.
+            // Nobody is taken by this from what opens meanwhile: Android doesn't hear a page that's under another window.
             while (true) {
                 find(place)?.let { bringInSight(it) }
                 if (isPut(place, isLost)) break
@@ -222,6 +223,8 @@ class ReadersFocus internal constructor(
             }
             find(place)?.let { bringInSight(it) }
         }
+        // Under what has opened on the way it has the focus by Compose alone, which would say no to a reader that comes back to it.
+        if (!window.isWindowFocused) find(place)?.let(::letGoOf)
     }
 
     private fun isOn(there: SemanticsNode): Boolean =
@@ -241,15 +244,27 @@ class ReadersFocus internal constructor(
         val provider = view.accessibilityNodeProvider ?: return false
         if (isOn(there)) {
             if (!isLost) return true
-            val _ = provider.performAction(there.id, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+            letGoOf(there)
         }
         return provider.performAction(there.id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    private fun letGoOf(there: SemanticsNode) {
+        val _ =
+            view.accessibilityNodeProvider?.performAction(
+                there.id,
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS,
+                null,
+            )
     }
 
     /**
      * Scrolls it in sight, and up from where the message comes. What that covers is off the page for a reader, whose focus would go
      * elsewhere again. Of what's taller than the room there is, the top is cut and stays so: brought in sight, it would have the foot back
      * under the message.
+     *
+     * It's there with the next frame, and doesn't glide. What had the focus is out of sight on the way, and with every scroll that TalkBack
+     * hears of while nothing has it, it takes one of what's in sight and scrolls to that.
      */
     private suspend fun bringInSight(there: SemanticsNode) {
         val around = generateSequence(there.parent) { it.parent }
@@ -260,11 +275,17 @@ class ReadersFocus internal constructor(
         val over = there.positionInRoot.y - page.positionInRoot.y
         val by = if (under > 0) under else minOf(maxOf(over, under), 0f)
         if (by == 0f) return
-        val _ = page.config.getOrNull(SemanticsActions.ScrollByOffset)?.invoke(Offset(0f, by))
+        val scroll = page.config.getOrNull(SemanticsActions.ScrollByOffset) ?: return
+        val _ = withContext(AtOnce) { scroll(Offset(0f, by)) }
     }
 
     private fun SemanticsNode.first(isIt: (SemanticsNode) -> Boolean): SemanticsNode? =
         if (isIt(this)) this else children.firstNotNullOfOrNull { it.first(isIt) }
+
+    /** As with the phone's animations turned off. */
+    private object AtOnce : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
 
     private companion object {
         /** For what's next to be drawn, in milliseconds. */
