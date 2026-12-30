@@ -145,8 +145,8 @@ extension MacroApp {
         LogTime.date(picked: nil, day: day, today: moment.today, now: moment.now, calendar: moment.calendar)
     }
 
-    fileprivate static func recordID(_ id: String) throws(MacroCoreError) -> UUID {
-        guard let uuid = UUID(uuidString: id) else { throw .invalidRequest("A supplement, a dose and a log are named by a UUID") }
+    static func recordID(_ id: String) throws(MacroCoreError) -> UUID {
+        guard let uuid = UUID(uuidString: id) else { throw .invalidRequest("A supplement, a dose, a log and a fast are named by a UUID") }
         return uuid
     }
 
@@ -278,7 +278,7 @@ extension MacroApp {
     }
 
     /// A receipt for what isn't food.
-    private func tracked(
+    func tracked(
         _ kind: MacroReceiptKind, name: String? = nil, news: MacroTrackerNews? = nil, undo: Int? = nil, _ moment: Moment
     ) -> MacroReceipt {
         MacroReceipt(

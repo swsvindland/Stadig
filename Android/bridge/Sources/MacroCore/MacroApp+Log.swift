@@ -128,17 +128,24 @@ extension MacroApp {
     /// Logs new entries as they are, which are kept from one try to the next when the first fails.
     func log(ready entries: [FoodEntry], as what: Logged, _ moment: Moment) throws(MacroCoreError) -> MacroReceipt {
         guard !entries.isEmpty else { return nothing(moment) }
+        let fasting = try records(at: moment).runningFast(at: moment.now)
         let stored = try store(entries, moment)
         guard !stored.isEmpty else { return notSaved(entries.map(\.name), moment) }
+        var receipt = logged(stored, of: entries.count, as: what, moment)
+        receipt.fast = change(since: fasting, moment)
+        return receipt
+    }
+
+    private func logged(_ stored: [FoodEntry], of all: Int, as what: Logged, _ moment: Moment) -> MacroReceipt {
         let undo = actions.undoable(.added(stored.map(\.id)))
         let one = stored.count == 1 ? FoodLabel.short(stored[0].name) : nil
-        let unsaved = entries.count - stored.count
+        let unsaved = all - stored.count
         switch what {
-        case .again where entries.count > 1: return receipt(.loggedAgain, stored, unsaved: unsaved, undo: undo, moment)
+        case .again where all > 1: return receipt(.loggedAgain, stored, unsaved: unsaved, undo: undo, moment)
         case .foods, .again: return receipt(.logged, stored, unsaved: unsaved, name: one, undo: undo, moment)
         case .meal(let name, let of):
             return receipt(
-                .loggedMeal, stored, of: of.flatMap { $0 > entries.count ? $0 : nil }, unsaved: unsaved, name: name, undo: undo, moment)
+                .loggedMeal, stored, of: of.flatMap { $0 > all ? $0 : nil }, unsaved: unsaved, name: name, undo: undo, moment)
         case .meals(let count): return receipt(.loggedMeals, stored, unsaved: unsaved, meals: count, undo: undo, moment)
         }
     }
@@ -207,6 +214,8 @@ extension MacroApp {
             return receipt(.undone, meal.foods, name: meal.name, moment)
         case .water(let id): return try takeBack(water: id, records, moment)
         case .doses(let marks): return try takeBack(doses: marks, records, moment)
+        case .fastStarted(let id): return try takeBack(startOf: id, moment)
+        case .fastEnded(let id): return try takeBack(endOf: id, records, moment)
         }
     }
 

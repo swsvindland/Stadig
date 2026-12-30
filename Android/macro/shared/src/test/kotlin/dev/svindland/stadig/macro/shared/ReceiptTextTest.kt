@@ -29,6 +29,7 @@ class ReceiptTextTest {
         ReceiptMoments(
             day = { day -> LogText.relative(day, strings) { "Sat, Dec 12" } },
             time = { millis -> if (millis == 1_797_256_800_000) "9:00" else "?" },
+            moment = { at -> if (at.onToday) "8:05 PM" else "Sun 8:05 PM" },
         )
 
     /** What's said of a tap Swift couldn't answer, or answered with a [refusal]. */
@@ -161,7 +162,7 @@ class ReceiptTextTest {
     /** iOS's words, with the numbers as the phone writes them. */
     @Test
     fun whatWasDrunkAndTaken() {
-        val nothing = MacroTrackerNews(volume = null, doses = null, time = null, serving = null)
+        val nothing = LogFixtures.NO_NEWS
 
         fun water(
             value: Double,
@@ -191,6 +192,62 @@ class ReceiptTextTest {
         val refused = receipt(MacroReceipts.NOT_SAVED, "Fish oil")
         assertEquals("Couldn't save Fish oil", failed(MacroDoing.SAVE, "Fish oil", refused))
         assertEquals("Couldn't save that", failed(MacroDoing.SAVE, null, receipt(MacroReceipts.NOT_SAVED, foods = 0)))
+    }
+
+    /** By hand. The start is on the phone's clock, with its weekday when it isn't today's. */
+    @Test
+    fun aFastStartedOrEnded() {
+        fun started(
+            onToday: Boolean,
+            goal: MacroGoal,
+        ): String? {
+            val news = LogFixtures.NO_NEWS.copy(from = MacroMoment(1_797_210_300_000, onToday), goal = goal)
+            return line(receipt(MacroReceipts.FAST_STARTED, foods = 0).copy(tracker = news))
+        }
+        assertEquals("Fasting from 8:05 PM · goal 16 h", started(onToday = true, MacroGoal(16, days = null)))
+        assertEquals("Fasting from Sun 8:05 PM · goal 3 days", started(onToday = false, MacroGoal(72, days = 3)))
+
+        fun ended(lasted: MacroDuration): String? {
+            val news = LogFixtures.NO_NEWS.copy(lasted = lasted)
+            return line(receipt(MacroReceipts.FAST_ENDED, foods = 0).copy(tracker = news))
+        }
+        assertEquals("Fast ended · 14 h 20 m", ended(MacroDuration(days = null, hours = 14, minutes = 20)))
+        assertEquals("Fast ended · 0 m", ended(MacroDuration(days = null, hours = null, minutes = 0)))
+        assertEquals("Fast ended · 2 d 4 h", ended(MacroDuration(days = 2, hours = 4, minutes = null)))
+        assertEquals("Fast ended · 3 d", ended(MacroDuration(days = 3, hours = null, minutes = null)))
+    }
+
+    /** Said in place of the calories, however it was logged, as iOS says it. */
+    @Test
+    fun foodThatEndedAFast() {
+        assertEquals("Logged Oatmeal · ended your 14 h 20 m fast", line(LogFixtures.ENDED_A_FAST))
+        val ended = LogFixtures.ENDED_A_FAST.fast
+        val latte = receipt(MacroReceipts.LOGGED, "Latte", kcal = 3).copy(caffeine = 63, fast = ended)
+        assertEquals("Logged Latte · ended your 14 h 20 m fast", line(latte))
+        val lunch = receipt(MacroReceipts.LOGGED_MEAL, "Lunch", foods = 2, kcal = 650).copy(of = 3, unsaved = 1)
+        assertEquals(
+            "Logged Lunch, 2 of 3 · ended your 14 h 20 m fast. Couldn't save 1 food",
+            line(lunch.copy(fast = ended)),
+        )
+        val today = MacroRelativeDay("2026-12-14", MacroPlacedDays.TODAY)
+        val copied = receipt(MacroReceipts.COPIED, foods = 2, kcal = 410).copy(toDay = today, fast = ended)
+        assertEquals("Copied 2 foods to today · ended your 14 h 20 m fast", line(copied))
+    }
+
+    /** A move has no calories to say it in place of. */
+    @Test
+    fun foodMovedThatEndedAFastOrSetItRunning() {
+        val moved = receipt(MacroReceipts.MOVED, "Eggs", kcal = 210).copy(toNow = true)
+        val ended = LogFixtures.ENDED_A_FAST.fast
+        assertEquals("Moved 1 food to now · ended your 14 h 20 m fast", line(moved.copy(fast = ended)))
+        val runs = MacroFastChange(MacroFastChanges.RUNNING, lasted = null)
+        val yesterday = MacroRelativeDay("2026-12-13", MacroPlacedDays.YESTERDAY)
+        val away = moved.copy(toNow = false, toDay = yesterday, fast = runs)
+        assertEquals("Moved 1 food to yesterday · your fast is running again", line(away))
+        assertEquals(
+            "Moved 1 food to yesterday · your fast is running again. Couldn't save 1 food",
+            line(away.copy(unsaved = 1)),
+        )
     }
 
     @Test

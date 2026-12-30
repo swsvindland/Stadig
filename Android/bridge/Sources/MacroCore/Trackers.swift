@@ -49,14 +49,14 @@ extension MacroTrackers {
             )?.overnight.map { MacroOvernight($0, calendar: moment.calendar) }
         }
         if isToday {
-            asksAgainMillis = Self.asksAgain(records, clock, drinks: drinks != nil, doses: doses != nil, moment)?.wholeMilliseconds
+            asksAgainMillis = Self.asksAgain(records, clock, drinks: drinks != nil, doses: doses != nil, moment)
         }
     }
 
-    /// The soonest that any of what's shown reads differently: never under a second from now, so that nothing asks again and again.
+    /// The soonest that any of what's shown reads differently.
     private static func asksAgain(
         _ records: MacroRecords, _ clock: MealClock?, drinks: Bool, doses: Bool, _ moment: MacroApp.Moment
-    ) -> Date? {
+    ) -> Int64? {
         guard drinks || doses || clock != nil else { return nil }
         // Tomorrow has its own.
         var changes = [moment.today.adding(days: 1).date(calendar: moment.calendar)]
@@ -65,14 +65,11 @@ extension MacroTrackers {
         if drinks || clock != nil, let next = records.foodLog.nextChange { changes.append(next) }
         switch clock {
         case .fasting(let status):
-            let goal = status.fast.goalEnd
-            changes += [
-                DurationParts.change(since: status.fast.start, after: moment.now), goal, goal.addingTimeInterval(Fasting.forgottenAfterGoal),
-            ]
+            changes += [DurationParts.change(since: status.fast.start, after: moment.now), status.fast.goalEnd] + status.fast.overUnwritten
         case .since(let meal): changes.append(DurationParts.change(since: meal.end, after: moment.now))
         case .some(.none), nil: break
         }
-        return changes.filter { $0 > moment.now }.min().map { max($0, moment.now.addingTimeInterval(1)) }
+        return moment.asksAgain(at: changes)
     }
 }
 
@@ -216,8 +213,7 @@ private enum MealClock {
 
     /// `eaten` has the last week.
     init(_ records: MacroRecords, eaten: [FoodEntry], _ moment: MacroApp.Moment) {
-        // A fast ends at the first meal logged after it began, however long ago that was, so all of the log is asked.
-        if let run = Fasting.active(Fasting.runs(records.fasts, entries: records.foodLog.eaten, now: moment.now)) {
+        if let run = records.runningFast(at: moment.now) {
             self = .fasting(Fasting.status(run.fast, now: moment.now))
         } else if let meal = MealTiming.lastMeal(before: moment.now, entries: eaten.filter { $0.day >= moment.today.adding(days: -7) }) {
             self = .since(meal)
@@ -274,4 +270,4 @@ extension MacroOvernight {
 }
 
 /// A share as far as a ruler goes, and none for one that isn't a number.
-private func onRuler(_ share: Double) -> Double { share > 0 ? min(1, share) : 0 }
+func onRuler(_ share: Double) -> Double { share > 0 ? min(1, share) : 0 }

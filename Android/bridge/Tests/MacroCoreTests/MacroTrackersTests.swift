@@ -509,7 +509,16 @@ extension MacroCoreSuites {
             #expect(try after(HandLog.at(9), fasts: [fast], meals) == 15_000)
             let odd = Hand.fast(from: HandLog.at(9, daysAgo: 2), hours: 48.25)
             #expect(try after(HandLog.at(9, 5), fasts: [odd], meals) == 10 * minute, "the goal, before the hour")
-            #expect(try after(HandLog.at(21, 5), fasts: [odd], meals) == 10 * minute, "forgotten")
+            #expect(try after(HandLog.at(21, 5), fasts: [odd], meals) == 10 * minute + 1, "just past when it's forgotten")
+            // Asked at that very moment it still runs, and it isn't left on the page for the hour until its next.
+            #expect(try after(HandLog.at(21, 15), fasts: [odd], meals) == 1_000)
+            let gone = try Hand.app(fasts: [odd], meals)
+            #expect(try Hand.page(gone, at: HandLog.at(21, 15)).lastMeal?.kind == "fasting")
+            #expect(try Hand.page(gone, at: HandLog.at(21, 15) + 1_000).lastMeal?.kind == "none")
+            // One that was ended by a clock that has been set back since is over at its end.
+            var ended = odd
+            ended.end = MacroAppTests.date(HandLog.at(9, 12))
+            #expect(try after(HandLog.at(9, 5), fasts: [ended], meals) == 7 * minute)
         }
 
         /// New York's clocks went back on 1 November 2026 and forward on 8 March: a day of 25 hours, and one of 23.

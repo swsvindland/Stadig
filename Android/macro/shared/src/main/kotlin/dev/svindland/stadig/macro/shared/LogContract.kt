@@ -117,7 +117,29 @@ data class MacroMealCard(
     val foods: List<MacroFoodRow>,
     /** What its foods are to the saved meals, for its menu. */
     val save: MacroMealSave,
+    /** How long it was after the meal before it that day: only while meal timing is on, on a day whose log can be trusted. */
+    val gap: MacroGap?,
 )
+
+@Serializable
+data class MacroGap(
+    val lasted: MacroDuration,
+    /** One of [MacroGapBands], for its colour. */
+    val band: String,
+    /** "3–5 h". */
+    val label: String,
+)
+
+/** How far apart two meals were. */
+object MacroGapBands {
+    /** Under two hours. */
+    const val CLOSE = "close"
+    const val SHORT = "short"
+
+    /** Three to five hours, which is what's aimed at. */
+    const val SPACED = "spaced"
+    const val LONG = "long"
+}
 
 /** A food logged. */
 @Serializable
@@ -304,6 +326,8 @@ data class MacroReceipt(
     val weight: MacroWeight?,
     /** What was drunk or taken, for what's tracked beside the food. */
     val tracker: MacroTrackerNews?,
+    /** What logging or moving food did to a fast. */
+    val fast: MacroFastChange?,
     /** What [MacroLogBridge.undo] takes to take it back; null when there's nothing to. */
     val undo: Int?,
     /** For what was refused, whether trying the same again may do it. Null for what was done, and when there was nothing to do. */
@@ -312,6 +336,22 @@ data class MacroReceipt(
     val repeated: Boolean,
     val status: MacroAppStatus,
 ) : MacroRefusal
+
+@Serializable
+data class MacroFastChange(
+    /** One of [MacroFastChanges]. */
+    val kind: String,
+    /** How long the fast ran: [MacroFastChanges.ENDED]. */
+    val lasted: MacroDuration?,
+)
+
+/** What food did to a fast. */
+object MacroFastChanges {
+    const val ENDED = "ended"
+
+    /** It runs again: the meal that had ended it was moved away. */
+    const val RUNNING = "running"
+}
 
 /** What a [MacroReceipt] says was done. */
 object MacroReceipts {
@@ -333,10 +373,14 @@ object MacroReceipts {
 
     /** A dose outside the plan. */
     const val EXTRA_TAKEN = "extraTaken"
+    const val FAST_STARTED = "fastStarted"
+
+    /** By hand. A fast that food ended is said with the food ([MacroReceipt.fast]). */
+    const val FAST_ENDED = "fastEnded"
 
     /**
-     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped): it has
-     * no line of its own and no Undo.
+     * What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped, a
+     * fast's goal or start): it has no line of its own and no Undo.
      */
     const val SAVED = "saved"
     const val UNDONE = "undone"

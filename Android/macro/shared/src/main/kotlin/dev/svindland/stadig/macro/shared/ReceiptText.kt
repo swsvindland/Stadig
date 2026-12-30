@@ -3,10 +3,14 @@ package dev.svindland.stadig.macro.shared
 import dev.svindland.stadig.design.Strings
 import java.util.Locale
 
-/** How the page writes a day within a sentence, "tomorrow" or "Sat, Dec 12", and a time, "12:30" or "12:30 PM", as the phone has it. */
+/**
+ * How the page writes a day within a sentence, "tomorrow" or "Sat, Dec 12", a time, "12:30" or "12:30 PM", and a time that may be on
+ * another day, "Mon 12:30 PM", as the phone has them.
+ */
 class ReceiptMoments(
     val day: (MacroRelativeDay) -> String,
     val time: (Long) -> String,
+    val moment: (MacroMoment) -> String,
 )
 
 /**
@@ -145,7 +149,9 @@ object ReceiptText {
 
             // Counted, and not named, as iOS has it. What was copied is new to its day, so its calories are said too.
             MacroReceipts.MOVED -> {
-                strings.plural(R.plurals.receipt_moved, receipt.foods, receipt.foods, place(receipt, strings, moments))
+                val place = place(receipt, strings, moments)
+                val moved = strings.plural(R.plurals.receipt_moved, receipt.foods, receipt.foods, place)
+                fast(receipt, strings)?.let { strings.get(R.string.receipt_and_fast, moved, it) } ?: moved
             }
 
             MacroReceipts.COPIED -> {
@@ -198,6 +204,22 @@ object ReceiptText {
                 receipt.tracker?.serving?.let {
                     val serving = counted(it.count, it.unit, strings, locale)
                     strings.get(R.string.receipt_extra_taken, receipt.name.orEmpty(), serving)
+                }
+            }
+
+            MacroReceipts.FAST_STARTED -> {
+                val from = receipt.tracker?.from
+                val goal = receipt.tracker?.goal
+                if (from == null || goal == null) {
+                    null
+                } else {
+                    strings.get(R.string.receipt_fast_started, moments.moment(from), FastText.goal(goal, strings))
+                }
+            }
+
+            MacroReceipts.FAST_ENDED -> {
+                receipt.tracker?.lasted?.let {
+                    strings.get(R.string.receipt_fast_ended, FastText.duration(it, strings))
                 }
             }
 
@@ -261,17 +283,30 @@ object ReceiptText {
         }
     }
 
-    /** "165 kcal", or "63 mg caffeine" for a drink with next to none. */
+    /** "165 kcal", or "63 mg caffeine" for a drink with next to none. "Ended your 14 h fast" goes before either. */
     private fun amount(
         receipt: MacroReceipt,
         strings: Strings,
         locale: Locale,
     ): String {
         val caffeine = receipt.caffeine
-        return if (caffeine == null) {
-            strings.get(R.string.receipt_kcal, MacroNumbers.whole(receipt.kcal, locale))
-        } else {
-            strings.get(R.string.receipt_caffeine, MacroNumbers.whole(caffeine, locale))
+        return fast(receipt, strings)
+            ?: if (caffeine == null) {
+                strings.get(R.string.receipt_kcal, MacroNumbers.whole(receipt.kcal, locale))
+            } else {
+                strings.get(R.string.receipt_caffeine, MacroNumbers.whole(caffeine, locale))
+            }
+    }
+
+    /** What the food did to a fast: "ended your 14 h fast". */
+    private fun fast(
+        receipt: MacroReceipt,
+        strings: Strings,
+    ): String? {
+        val change = receipt.fast ?: return null
+        return when (change.kind) {
+            MacroFastChanges.RUNNING -> strings.get(R.string.receipt_fast_runs)
+            else -> change.lasted?.let { strings.get(R.string.receipt_ended_fast, FastText.duration(it, strings)) }
         }
     }
 

@@ -337,4 +337,9 @@ data class MacroTrackerNews(
     val time: String?,
     /** [MacroReceipts.EXTRA_TAKEN]: how much of what the receipt names. */
     val serving: MacroServing?,
+    /** [MacroReceipts.FAST_STARTED]: when it began, and toward what. */
+    val from: MacroMoment?,
+    val goal: MacroGoal?,
+    /** [MacroReceipts.FAST_ENDED]: how long it ran. */
+    val lasted: MacroDuration?,
 )

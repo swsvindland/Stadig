@@ -20,6 +20,14 @@ import dev.svindland.stadig.macro.shared.MacroDoseStates
 import dev.svindland.stadig.macro.shared.MacroDosesRequest
 import dev.svindland.stadig.macro.shared.MacroDrinkRequest
 import dev.svindland.stadig.macro.shared.MacroExtraRequest
+import dev.svindland.stadig.macro.shared.MacroFastChanges
+import dev.svindland.stadig.macro.shared.MacroFastDelete
+import dev.svindland.stadig.macro.shared.MacroFastDraft
+import dev.svindland.stadig.macro.shared.MacroFastEdit
+import dev.svindland.stadig.macro.shared.MacroFastEdits
+import dev.svindland.stadig.macro.shared.MacroFastEnd
+import dev.svindland.stadig.macro.shared.MacroFastRequest
+import dev.svindland.stadig.macro.shared.MacroFastStart
 import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
@@ -316,6 +324,50 @@ class MacroAppDeviceTest {
                 val logged = bridge.logDrink(drink, NOW, OSLO).ok()
                 assertEquals(MacroReceipts.LOGGED to shake.name, logged.kind to logged.name)
                 assertTrue(page().drinks!!.fraction > full.fraction)
+            }
+        }
+
+    /** A fast from its start to its end, by a meal and by hand, each in the page that's read after it. None is started for over a day. */
+    @Test
+    fun aFastEndToEnd() =
+        runBlocking {
+            bridge(inMemory = false) { assertTrue(it.debugSeed(YEAR_OF_LOG, NOW, OSLO).ok().onboarded) }
+            trackEverything()
+            bridge(inMemory = false) { bridge ->
+                suspend fun page(draft: MacroFastDraft? = null) = bridge.fast(MacroFastRequest(draft), NOW, OSLO).ok()
+                val new = page().new!!
+                assertEquals(16, new.draft.goalHours)
+                val long = page(new.draft.copy(goalHours = 48, read = true)).new!!
+                assertEquals(24 to null, long.goal.hours to long.more)
+
+                val asked = MacroFastStart(newAction(), new.draft.copy(goalHours = 48, read = true), NOW)
+                val started = bridge.startFast(asked, NOW, OSLO).ok()
+                assertEquals(MacroReceipts.FAST_STARTED, started.kind)
+                assertEquals(new.start to long.goal, started.tracker!!.from to started.tracker!!.goal)
+                val id = page().running!!.id
+                assertEquals(asked.action.uppercase(), id)
+
+                val goal = MacroFastEdit(newAction(), id, MacroFastEdits.GOAL, goalHours = 18, startMillis = null)
+                assertEquals(MacroReceipts.SAVED, bridge.changeFast(goal, NOW, OSLO).ok().kind)
+                assertEquals(18, page().running!!.goal.hours)
+
+                // Four hours on, a meal ends it, and its Undo sets it running again.
+                val noon = NOW + 4 * 3_600_000L
+                val eaten = bridge.logDay(MacroLogRequest("2026-12-11", visit = 0), NOW, OSLO).ok().foods()
+                val meal = listOf(eaten.maxBy { it.kcal }.id)
+                val again = MacroAgainRequest(newAction(), null, 0, MacroAgain.FOOD, meal, toMillis = null)
+                val logged = bridge.logAgain(again, noon, OSLO).ok()
+                assertEquals(MacroFastChanges.ENDED, logged.fast!!.kind)
+                assertEquals(MacroReceipts.UNDONE, bridge.undo(logged.undo!!, noon, OSLO).ok().kind)
+
+                val ended = bridge.endFast(MacroFastEnd(newAction(), id, NOW), NOW, OSLO).ok()
+                assertEquals(MacroReceipts.FAST_ENDED, ended.kind)
+                val after = page()
+                assertEquals(null, after.running)
+                assertEquals(id to ended.tracker!!.lasted, after.past.first().id to after.past.first().lasted)
+                val delete = MacroFastDelete(newAction(), id)
+                assertEquals(MacroReceipts.SAVED, bridge.deleteFast(delete, NOW, OSLO).ok().kind)
+                assertTrue(page().past.none { it.id == id })
             }
         }
 

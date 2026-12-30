@@ -104,6 +104,9 @@ public final class MacroApp {
     /// works from what was there before the write that did land.
     var stale = false
 
+    /// Whether a fast can have a goal of over a day (`MacroApp.offersLongFasts`). Only tests set it, to hold both ways to the rules.
+    var offersLongFasts = MacroApp.offersLongFasts
+
     /// Tests: called at the start of every read of the store; an error it returns fails that read.
     var beforeRead: (() -> MacroCoreError?)?
 

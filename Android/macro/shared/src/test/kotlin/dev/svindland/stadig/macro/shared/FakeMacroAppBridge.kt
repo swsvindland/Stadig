@@ -126,6 +126,10 @@ class FakeMacroAppBridge : MacroAppBridge {
     val trackersAnswers = ArrayDeque<BridgeResult<MacroTrackers>>()
     val trackersCalls = mutableListOf<Pair<MacroTrackersRequest, CallMoment>>()
 
+    /** The answers of [fast], and what it was called with. */
+    val fastAnswers = ArrayDeque<BridgeResult<MacroFastScreen>>()
+    val fastCalls = mutableListOf<Pair<MacroFastRequest, CallMoment>>()
+
     /** The answers of [makeBackup], [restoreBackup], [makeCsv] and [debugErase], in the order they're called. */
     val backupAnswers = ArrayDeque<BridgeResult<MacroBackupMade>>()
     val restoreAnswers = ArrayDeque<BridgeResult<MacroRestoreAnswer>>()
@@ -575,6 +579,39 @@ class FakeMacroAppBridge : MacroAppBridge {
 
     override suspend fun logDrink(
         request: MacroDrinkRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(request, CallMoment(nowMillis, zoneId))
+
+    override suspend fun fast(
+        request: MacroFastRequest,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<MacroFastScreen> {
+        fastCalls += request to CallMoment(nowMillis, zoneId)
+        return checkNotNull(fastAnswers.removeFirstOrNull()) { "No fast queued" }
+    }
+
+    override suspend fun startFast(
+        start: MacroFastStart,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(start, CallMoment(nowMillis, zoneId))
+
+    override suspend fun endFast(
+        end: MacroFastEnd,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(end, CallMoment(nowMillis, zoneId))
+
+    override suspend fun changeFast(
+        edit: MacroFastEdit,
+        nowMillis: Long,
+        zoneId: String,
+    ) = write(edit, CallMoment(nowMillis, zoneId))
+
+    override suspend fun deleteFast(
+        request: MacroFastDelete,
         nowMillis: Long,
         zoneId: String,
     ) = write(request, CallMoment(nowMillis, zoneId))

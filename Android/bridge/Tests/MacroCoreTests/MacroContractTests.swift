@@ -148,6 +148,7 @@ extension MacroCoreSuites {
             try check(MacroReceipt.contractDeleted, against: "macro-receipt-deleted.json")
             #expect(try keys("macro-receipt-deleted.json")["toDay"] == nil, "left out, not null")
             try check(MacroReceipt.contractWater, against: "macro-receipt-water.json")
+            try check(MacroReceipt.contractFast, against: "macro-receipt-fast.json")
         }
 
         @Test func todaysRestMatchesTheContract() throws {
@@ -538,6 +539,31 @@ extension MacroCoreSuites {
                 against: "macro-drink-request.json")
         }
 
+        /// Between the three, every optional of a fast's page is present, and a goal of over a day has its notes to read in place of the
+        /// caution.
+        @Test func aFastsPageMatchesTheContract() throws {
+            try check(MacroFastScreen.contractNew, against: "macro-fast-new.json")
+            try check(MacroFastScreen.contractLong, against: "macro-fast-long.json")
+            try check(MacroFastScreen.contractRunning, against: "macro-fast-running.json")
+            var (pages, parts): (Set<String>, [String: Set<String>]) = ([], [:])
+            for name in ["new", "long", "running"] {
+                let page = try keys("macro-fast-\(name).json")
+                pages.formUnion(page.keys)
+                for part in ["new", "running"] {
+                    if let object = page[part] as? [String: Any] { parts[part, default: []].formUnion(object.keys) }
+                }
+            }
+            func fields(_ value: Any) -> Set<String> { Set(Mirror(reflecting: value).children.compactMap(\.label)) }
+            #expect(pages == fields(MacroFastScreen.contractNew))
+            #expect(parts["new"] == fields(try #require(MacroFastScreen.contractNew.new)))
+            #expect(parts["running"] == fields(try #require(MacroFastScreen.contractRunning.running)))
+            #expect(try keys("macro-fast-long.json")["running"] == nil, "left out, not null")
+        }
+
+        @Test func theTapsOnAFastMatchTheContract() throws {
+            try check(MacroFastRequests.contractEach, against: "macro-fast-requests.json")
+        }
+
         @Test func theShapeMatchesTheContract() throws {
             try check(MacroShapeScreen.contractFood, against: "macro-shape.json")
             try check(MacroShapeScreen.contractFirstDay, against: "macro-shape-first-day.json")
@@ -731,6 +757,10 @@ extension MacroCoreSuites {
             try check(DoseTime.allCases.map(\.rawValue), against: "macro-dose-times.json")
             try check(MacroDoseState.allCases.map(\.rawValue), against: "macro-dose-states.json")
             try check(MacroMealClock.allCases.map(\.rawValue), against: "macro-meal-clocks.json")
+            try check(MacroPhaseState.allCases.map(\.rawValue), against: "macro-fast-phases.json")
+            try check(MacroFastEditKind.allCases.map(\.rawValue), against: "macro-fast-edits.json")
+            try check(MacroFastChangeKind.allCases.map(\.rawValue), against: "macro-fast-changes.json")
+            try check(GapBand.allCases.map(\.rawValue), against: "macro-gap-bands.json")
             try check(QuickDrink.standard.map(\.id), against: "macro-quick-drinks.json")
         }
 
@@ -872,13 +902,19 @@ extension MacroReceipt {
     static let contractEveryField = MacroReceipt(
         kind: "copied", name: "Greek yogurt", foods: 2, of: 3, unsaved: 1, meals: 1, kcal: 165, caffeine: 63,
         toDay: MacroRelativeDay(day: "2026-12-15", said: "tomorrow"), toMillis: HandLog.at(13, daysAgo: -1), toNow: false, toDays: 2,
-        left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), tracker: .contractEveryField, undo: 7, canRetry: false,
+        left: [contractID(2).uuidString], weight: MacroWeight(text: "81.4", unit: "kg"), tracker: .contractEveryField,
+        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14)), undo: 7, canRetry: false,
         repeated: true, status: .contractOnboarded)
 
     /// A glass of water: `macro-receipt-water.json`, and Kotlin's fixture too.
     static let contractWater = MacroReceipt(
         kind: "water", foods: 0, kcal: 0, toNow: false, tracker: MacroTrackerNews(volume: MacroQuantity(value: 250, unit: "ml")), undo: 9,
         status: .contractOnboarded)
+
+    /// Oatmeal, which ended a fast of fourteen hours: `macro-receipt-fast.json`, and Kotlin's fixture too.
+    static let contractFast = MacroReceipt(
+        kind: "logged", name: "Oatmeal", foods: 1, kcal: 320, toNow: false,
+        fast: MacroFastChange(kind: "ended", lasted: MacroDuration(hours: 14, minutes: 20)), undo: 10, status: .contractOnboarded)
 
     /// One food deleted: `macro-receipt-deleted.json`, and Kotlin's fixture too.
     static let contractDeleted = MacroReceipt(
@@ -1216,7 +1252,11 @@ extension MacroLogDay {
         var own = OwnTargets.record(MacroTargets.grams(protein: 180, carbs: 210, fat: 60), analysis, today: moment.today)
         own.updatedAt = moment.now
         try app.put([own], moment)
-        return try HandLog.day(app)
+        var day = try HandLog.day(app)
+        // Breakfast has none before it. This one does, so that the file names it.
+        let breakfast = try #require(day.items.firstIndex { $0.meal != nil })
+        day.items[breakfast].meal?.gap = MacroGap(lasted: MacroDuration(hours: 3, minutes: 20), band: "spaced", label: "3–5 h")
+        return day
     }
 
     /// The Sunday before, with its usual breakfast and lunch still to catch up: `macro-log-day-past.json`, and Kotlin's fixture too.
@@ -1623,9 +1663,80 @@ extension SourcesView {
 }
 
 extension MacroTrackerNews {
-    /// In `macro-receipt.json`. A receipt says one of the three; this has them all, so that the file names every field.
+    /// In `macro-receipt.json`. A receipt says one thing of what's tracked; this has them all, so that the file names every field.
     static let contractEveryField = MacroTrackerNews(
-        volume: MacroQuantity(value: 8, unit: "fl oz"), doses: 2, time: "morning", serving: MacroServing(count: 0.5, unit: "tsp"))
+        volume: MacroQuantity(value: 8, unit: "fl oz"), doses: 2, time: "morning", serving: MacroServing(count: 0.5, unit: "tsp"),
+        from: MacroMoment(millis: HandLog.at(20, 5, daysAgo: 1), onToday: false), goal: MacroGoal(hours: 16),
+        lasted: MacroDuration(hours: 14, minutes: 20))
+}
+
+/// One of each tap on a fast's page: `macro-fast-requests.json`, and Kotlin's fixture too.
+private struct MacroFastRequests: Codable, Equatable {
+    var page: MacroFastRequest
+    var start: MacroFastStart
+    var end: MacroFastEnd
+    var goal: MacroFastEdit
+    var begin: MacroFastEdit
+    var read: MacroFastEdit
+    var delete: MacroFastDelete
+
+    static let contractEach: MacroFastRequests = {
+        let fast = contractID(30).uuidString
+        let long = MacroFastDraft(goalHours: 36, fromLastMeal: false, startMillis: HandLog.at(23, 15, daysAgo: 1), read: true)
+        return MacroFastRequests(
+            page: MacroFastRequest(draft: MacroFastDraft(goalHours: 18, fromLastMeal: true, read: false)),
+            start: MacroFastStart(action: contractAction, draft: long, atMillis: HandLog.now),
+            end: MacroFastEnd(action: contractAction, id: fast, atMillis: HandLog.now),
+            goal: MacroFastEdit(action: contractAction, id: fast, kind: "goal", goalHours: 18),
+            begin: MacroFastEdit(action: contractAction, id: fast, kind: "start", startMillis: HandLog.at(20, 30, daysAgo: 1)),
+            read: MacroFastEdit(action: contractAction, kind: "read"), delete: MacroFastDelete(action: contractAction, id: fast))
+    }()
+}
+
+extension MacroFastScreen {
+    private static func phases(_ present: Int?) -> [MacroFastPhase] {
+        FastPhase.allCases.map { MacroFastPhase($0, in: present.flatMap(FastPhase.init)) }
+    }
+
+    private static let past = [
+        MacroPastFast(
+            id: contractID(31).uuidString, lasted: MacroDuration(hours: 16, minutes: 5), goal: MacroGoal(hours: 16),
+            start: MacroMoment(millis: HandLog.at(19, 30, daysAgo: 3), onToday: false), day: "2026-12-11", reached: true),
+        MacroPastFast(
+            id: contractID(32).uuidString, lasted: MacroDuration(hours: 11), goal: MacroGoal(hours: 16),
+            start: MacroMoment(millis: HandLog.at(20, daysAgo: 5), onToday: false), day: "2026-12-09", reached: false),
+    ]
+
+    /// Monday at 09:00, as it opens after a dinner at eight for somebody who weighs too little to be offered more than a day:
+    /// `macro-fast-new.json`, and Kotlin's fixture too. The sentences are the engine's own, in all three.
+    static let contractNew = MacroFastScreen(
+        today: "2026-12-14", revision: 3, analysis: 2, asksAgainMillis: HandLog.at(20) + 1,
+        new: MacroNewFast(
+            draft: MacroFastDraft(goalHours: 16, fromLastMeal: true, startMillis: HandLog.now, read: false), goal: MacroGoal(hours: 16),
+            chips: [13, 16, 18, 24].map { MacroGoal(hours: $0) }, less: 15, more: 17, hasMeal: true,
+            start: MacroMoment(millis: HandLog.at(20, daysAgo: 1), onToday: false), earliestMillis: HandLog.at(20, daysAgo: 1), notes: [],
+            caution: FastSafety.caution, canStart: true),
+        block: FastSafety.Block.underweight(bmi: 17.9).reason(locale: MacroApp.plain), phases: phases(nil), caveat: FastPhase.caveat, past: past)
+
+    /// One of four days in a lean bulk, from a start picked by hand, before the notes are read: `macro-fast-long.json`, and Kotlin's fixture
+    /// too.
+    static let contractLong = MacroFastScreen(
+        today: "2026-12-14", revision: 3, analysis: 2, asksAgainMillis: HandLog.at(20) + 1,
+        new: MacroNewFast(
+            draft: MacroFastDraft(goalHours: 96, fromLastMeal: false, startMillis: HandLog.at(23, 15, daysAgo: 1), read: false),
+            goal: MacroGoal(hours: 96, days: 4), chips: Fasting.presets.map { MacroGoal(hours: $0) }, less: 84, more: 108, hasMeal: true,
+            start: MacroMoment(millis: HandLog.at(23, 15, daysAgo: 1), onToday: false), earliestMillis: HandLog.at(20, daysAgo: 1),
+            notes: FastSafety.notes(goalHours: 96, phase: .leanBulk), salt: FastSafety.electrolytes(hours: 96), canStart: false),
+        safety: .notes, phases: phases(nil), caveat: FastPhase.caveat, past: [])
+
+    /// Forty hours into one of two days: `macro-fast-running.json`, and Kotlin's fixture too.
+    static let contractRunning = MacroFastScreen(
+        today: "2026-12-14", revision: 3, analysis: 2, asksAgainMillis: HandLog.at(9, 1),
+        running: MacroRunningFast(
+            id: contractID(30).uuidString, lasted: MacroDuration(hours: 40), fraction: 0.8333333333333334, goal: MacroGoal(hours: 48, days: 2),
+            toGo: MacroDuration(hours: 8), less: 36, more: 60, start: MacroMoment(millis: HandLog.at(17, daysAgo: 2), onToday: false),
+            earliestMillis: HandLog.at(17, daysAgo: 2), breaking: FastSafety.refeed(hours: 48), salt: FastSafety.electrolytes(hours: 40)),
+        phases: phases(3), caveat: FastPhase.caveat, past: past)
 }
 
 extension MacroTrackers {

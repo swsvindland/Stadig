@@ -13,6 +13,8 @@
   "water",
   "dosesTaken",
   "extraTaken",
+  "fastStarted",
+  "fastEnded",
   "saved",
   "undone",
   "nothing",

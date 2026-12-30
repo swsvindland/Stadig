@@ -200,7 +200,7 @@ private fun said(
             news.receipt,
             format.strings,
             format.numbers,
-            ReceiptMoments(format::relative, format::time),
+            ReceiptMoments(format::relative, format::time, format::onItsDay),
         )
     if (words == null) {
         LaunchedEffect(news) { model.shown(news) }

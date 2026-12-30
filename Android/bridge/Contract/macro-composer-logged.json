@@ -4,6 +4,12 @@
   "receipt" : {
     "caffeine" : 63,
     "canRetry" : false,
+    "fast" : {
+      "kind" : "ended",
+      "lasted" : {
+        "hours" : 14
+      }
+    },
     "foods" : 2,
     "kcal" : 165,
     "kind" : "copied",
@@ -29,6 +35,17 @@
     "toNow" : false,
     "tracker" : {
       "doses" : 2,
+      "from" : {
+        "millis" : 1797210300000,
+        "onToday" : false
+      },
+      "goal" : {
+        "hours" : 16
+      },
+      "lasted" : {
+        "hours" : 14,
+        "minutes" : 20
+      },
       "serving" : {
         "count" : 0.5,
         "unit" : "tsp"

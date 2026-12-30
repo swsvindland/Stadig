@@ -293,4 +293,9 @@ struct MacroTrackerNews: Codable, Equatable {
     var time: String?
     /// "extraTaken": how much of what the receipt names.
     var serving: MacroServing?
+    /// "fastStarted": when it began, and toward what.
+    var from: MacroMoment?
+    var goal: MacroGoal?
+    /// "fastEnded": how long it ran.
+    var lasted: MacroDuration?
 }

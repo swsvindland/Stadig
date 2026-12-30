@@ -17,6 +17,9 @@ import dev.svindland.stadig.macro.shared.MacroComposerRequest
 import dev.svindland.stadig.macro.shared.MacroDebugSeed
 import dev.svindland.stadig.macro.shared.MacroDoseMark
 import dev.svindland.stadig.macro.shared.MacroDoseStates
+import dev.svindland.stadig.macro.shared.MacroFastEnd
+import dev.svindland.stadig.macro.shared.MacroFastRequest
+import dev.svindland.stadig.macro.shared.MacroFastStart
 import dev.svindland.stadig.macro.shared.MacroFavoriteChange
 import dev.svindland.stadig.macro.shared.MacroFoodEditorRequest
 import dev.svindland.stadig.macro.shared.MacroFoodRow
@@ -121,6 +124,7 @@ class LogTimingTest {
             measureTheOtherWrites(store)
             trackEverything(store)
             bridge(store) { measureWhatsTracked(it) }
+            bridge(store) { measureAFast(it) }
         }
         val optimized = runBlocking { optimized(store) }
         Log.i(TAG, "$who · Swift is ${if (optimized) "optimized" else "NOT optimized: these times mean nothing"}")
@@ -366,6 +370,21 @@ class LogTimingTest {
         }
     }
 
+    /** A fast started, its page, and the fast ended, forty times over: by then there are as many past ones as somebody has in a month or two. */
+    private suspend fun measureAFast(bridge: RealMacroAppBridge) {
+        val now = NOW + 6_000 * 60_000L
+        val _ = bridge.status(now, OSLO).ok()
+        for (run in 0 until RUNS) {
+            val at = now + (run + 1) * 60_000L
+            val draft = checkNotNull(bridge.fast(MacroFastRequest(null), at, OSLO).ok().new).draft
+            val start = MacroFastStart(newAction(), draft, at)
+            check(time(FAST_START) { bridge.startFast(start, at, OSLO) }.kind == MacroReceipts.FAST_STARTED)
+            val page = time(FAST) { bridge.fast(MacroFastRequest(null), at, OSLO) }
+            val end = MacroFastEnd(newAction(), checkNotNull(page.running).id, at)
+            check(time(FAST_END) { bridge.endFast(end, at, OSLO) }.kind == MacroReceipts.FAST_ENDED)
+        }
+    }
+
     /** Today's water, caffeine, doses and meal times, and a tap on a dose until its answer: taken, and the next time skipped. */
     private suspend fun measureWhatsTracked(bridge: RealMacroAppBridge) {
         val now = NOW + 5_000 * 60_000L
@@ -545,6 +564,9 @@ class LogTimingTest {
         const val TODAY_AFTER_LATELY = "Today after it"
         const val TRACKERS = "what's tracked"
         const val DOSE = "a dose marked"
+        const val FAST = "a fast that runs"
+        const val FAST_START = "a fast started"
+        const val FAST_END = "a fast ended"
 
         /** What people type: words of the catalog's and of the sample's log, short, long, several at once, and one that isn't food. */
         val TYPED =
@@ -614,7 +636,7 @@ class LogTimingTest {
                 listOf(LOGGER_FIRST, LOGGER_KEY, LOGGER_SEARCH, LOGGER_TIME, LOGGER_LIST, LOGGER_ADD) +
                 listOf(STAR, SEARCH_AFTER_STAR, NUMBERS, NUMBERS_KEY, CORRECT, SEARCH_AFTER_CORRECTION) +
                 listOf(SETTINGS, SWITCH, LAST_HOUR, LATELY, TODAY_AFTER_LATELY) +
-                listOf(TRACKERS, DOSE) +
+                listOf(TRACKERS, DOSE, FAST, FAST_START, FAST_END) +
                 listOf(WEIGH_IN, MARK).flatMap { listOf(it.save, it.after, it.settle) }
 
         val SEED = NO_SEED

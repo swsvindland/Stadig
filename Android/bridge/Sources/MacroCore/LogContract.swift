@@ -98,6 +98,16 @@ struct MacroMealCard: Codable, Equatable {
     var foods: [MacroFoodRow]
     /// What its foods are to the saved meals, for its menu.
     var save: MacroMealSave
+    /// How long it was after the meal before it that day: only while meal timing is on, on a day whose log can be trusted.
+    var gap: MacroGap?
+}
+
+struct MacroGap: Codable, Equatable {
+    var lasted: MacroDuration
+    /// A `GapBand` raw value, for its colour.
+    var band: String
+    /// "3–5 h".
+    var label: String
 }
 
 /// A food logged.
@@ -241,6 +251,8 @@ struct MacroReceipt: Codable, Equatable {
     var weight: MacroWeight?
     /// What a glass of water or a dose came to.
     var tracker: MacroTrackerNews?
+    /// What logging or moving food did to a fast.
+    var fast: MacroFastChange?
     /// What `undo` takes to take it back; nil when there's nothing to.
     var undo: Int?
     /// For what was refused, whether trying the same again may do it. Nil for what was done, and when there was nothing to do.
@@ -250,6 +262,19 @@ struct MacroReceipt: Codable, Equatable {
     var status: MacroAppStatus
 }
 
+struct MacroFastChange: Codable, Equatable {
+    /// A `MacroFastChangeKind` raw value.
+    var kind: String
+    /// How long the fast ran: "ended".
+    var lasted: MacroDuration?
+}
+
+enum MacroFastChangeKind: String, CaseIterable {
+    case ended
+    /// It runs again: the meal that had ended it was moved away.
+    case running
+}
+
 /// What an action did. Kotlin's names for them are `MacroReceipts`, and `macro-receipt-kinds.json` holds the two to one list.
 enum MacroReceiptKind: String, CaseIterable {
     case logged, loggedAgain, loggedMeal, loggedMeals, moved, copied, deleted, mealSaved, mealUpdated, mealDeleted, weighedIn, water
@@ -257,8 +282,11 @@ enum MacroReceiptKind: String, CaseIterable {
     case dosesTaken
     /// One outside the plan.
     case extraTaken
-    /// What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped): it
-    /// has no line of its own and no Undo.
+    case fastStarted
+    /// By hand. A fast that food ended is said with the food (`MacroReceipt.fast`).
+    case fastEnded
+    /// What its own row or button shows (an amount or a time, a weigh-in ignored, used again or deleted, a day marked, a dose tapped, a
+    /// fast's goal or start): it has no line of its own and no Undo.
     case saved
     case undone
     /// There was nothing to do: it's in, gone or taken back already.

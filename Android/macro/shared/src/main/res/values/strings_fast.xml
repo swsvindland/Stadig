@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A fast's words (FastText), and what starting and ending one say (ReceiptText), in iOS's words. -->
+<resources>
+    <!-- How long something lasted: "45 m", "3 h 10 m", "2 d 4 h". -->
+    <string name="duration_days">%1$d d</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_minutes">%1$d m</string>
+    <!-- Its parts, from the largest: "3 h" and "10 m". -->
+    <string name="duration_parts">%1$s %2$s</string>
+    <!-- A fast's goal from two days on. A shorter one is in hours: "16 h". -->
+    <plurals name="fast_goal_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- %1$s is when it began, "8:05 PM" or "Mon 8:05 PM", and %2$s its goal, "16 h". -->
+    <string name="receipt_fast_started">Fasting from %1$s · goal %2$s</string>
+    <!-- %1$s is how long it was, "14 h 20 m". -->
+    <string name="receipt_fast_ended">Fast ended · %1$s</string>
+    <!-- Food that ended a fast, in place of its calories: "Logged Oatmeal · ended your 14 h fast". -->
+    <string name="receipt_ended_fast">ended your %1$s fast</string>
+    <string name="receipt_fast_runs">your fast is running again</string>
+    <!-- What was moved, and what that did to a fast: "Moved 2 foods to yesterday · your fast is running again". -->
+    <string name="receipt_and_fast">%1$s · %2$s</string>
+</resources>

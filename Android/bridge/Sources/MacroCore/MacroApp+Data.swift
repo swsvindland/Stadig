@@ -131,7 +131,7 @@ extension MacroApp {
     enum Held: String, CaseIterable {
         case database, catalog, revision, analyses, records, analysed, due, scores, actions, nowChips, usualOffers, search, suggestedLog
         case tileOffers, matchOffers, loggerOffers, loggerSuggestions, failedTaps, openedFoods, sheetSaves, fitsOffers, fixes, drinkOffers, offers
-        case unfinished, finishedUnsaid, settingUp, stale, beforeRead, beforeReadOf, beforeSave, beforeDelete
+        case unfinished, finishedUnsaid, settingUp, stale, offersLongFasts, beforeRead, beforeReadOf, beforeSave, beforeDelete
     }
 
     /// Lets go of what's `held` when other records have taken the place of those it's of. After a restore the handle is as one that has been
@@ -160,6 +160,8 @@ extension MacroApp {
         case .finishedUnsaid: finishedUnsaid = []
         // Somebody who came in with a backup is set up by what's in the store, and after an erase the next setup is a new one.
         case .settingUp: settingUp = SettingUp()
+        // What this version of the app offers.
+        case .offersLongFasts: break
         case .beforeRead, .beforeReadOf, .beforeSave, .beforeDelete: break
         }
     }

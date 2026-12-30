@@ -1,0 +1,109 @@
+{
+  "analysis" : 2,
+  "asksAgainMillis" : 1797296400001,
+  "caveat" : "The hours are typical, not exact: a big or carb-heavy last meal pushes them later, and training, a low-carb diet or being lean brings them earlier. Autophagy timed to the hour comes from mice; nobody can say at which hour it rises in people.",
+  "new" : {
+    "canStart" : false,
+    "chips" : [
+      {
+        "hours" : 13
+      },
+      {
+        "hours" : 16
+      },
+      {
+        "hours" : 18
+      },
+      {
+        "hours" : 24
+      },
+      {
+        "hours" : 36
+      },
+      {
+        "days" : 2,
+        "hours" : 48
+      },
+      {
+        "days" : 3,
+        "hours" : 72
+      }
+    ],
+    "draft" : {
+      "fromLastMeal" : false,
+      "goalHours" : 96,
+      "read" : false,
+      "startMillis" : 1797221700000
+    },
+    "earliestMillis" : 1797210000000,
+    "goal" : {
+      "days" : 4,
+      "hours" : 96
+    },
+    "hasMeal" : true,
+    "less" : 84,
+    "more" : 108,
+    "notes" : [
+      "Fasts over 3 days are best done with a doctor who knows: they can check your minerals and medicines.",
+      "A fast this long works against the lean bulk: a day without protein is a day without building."
+    ],
+    "salt" : "Past a day, sodium, potassium and magnesium matter: water with a pinch of salt helps, and dizziness on standing is the sign you need more.",
+    "start" : {
+      "millis" : 1797221700000,
+      "onToday" : false
+    }
+  },
+  "past" : [
+
+  ],
+  "phases" : [
+    {
+      "detail" : "Blood sugar and insulin rise with the meal and settle over 2–4 hours; a big or fatty meal takes longer.",
+      "hours" : "0–4 h",
+      "phase" : 0,
+      "state" : "ahead",
+      "title" : "Digesting"
+    },
+    {
+      "detail" : "Insulin is low and the liver's glycogen keeps blood sugar steady. Fat burning picks up as the hours pass. Most overnight fasts end here.",
+      "hours" : "4–12 h",
+      "phase" : 1,
+      "state" : "ahead",
+      "title" : "Insulin low"
+    },
+    {
+      "detail" : "Fat is now the main fuel. The liver's glycogen runs low by about a day in, and ketones start to rise: sooner after training or a low-carb meal.",
+      "hours" : "12–24 h",
+      "phase" : 2,
+      "state" : "ahead",
+      "title" : "Fat burning"
+    },
+    {
+      "detail" : "The liver makes ketones and new glucose. Growth hormone rises several-fold, metabolic rate holds or rises slightly, and hunger usually peaks on day 2, then eases. Sodium, potassium and magnesium matter now.",
+      "hours" : "1–3 days",
+      "phase" : 3,
+      "state" : "ahead",
+      "title" : "Ketosis"
+    },
+    {
+      "detail" : "Ketones keep climbing and the brain runs more on them, so protein breakdown slows. Past 5 days, breaking the fast needs care, best with a doctor.",
+      "hours" : "3 days +",
+      "phase" : 4,
+      "state" : "ahead",
+      "title" : "Deep ketosis"
+    }
+  ],
+  "revision" : 3,
+  "safety" : {
+    "stop" : "Stop and eat if you're dizzy or faint on standing, heart racing or skipping, confused, or unusually weak, vomiting, or unable to keep water down.",
+    "whoShouldnt" : [
+      "Diabetes treated with insulin or a sulfonylurea (gliclazide, glipizide): blood sugar can fall dangerously.",
+      "An SGLT2 inhibitor (empagliflozin, dapagliflozin): fasting can bring on ketoacidosis.",
+      "Pregnancy or breastfeeding.",
+      "An eating disorder, now or in the past.",
+      "Under 18, or underweight.",
+      "Gout, or medicines for blood pressure or the heart: ask your doctor first."
+    ]
+  },
+  "today" : "2026-12-14"
+}

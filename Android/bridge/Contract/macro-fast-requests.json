@@ -1,0 +1,44 @@
+{
+  "begin" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "id" : "00000000-0000-0000-0000-00000000001E",
+    "kind" : "start",
+    "startMillis" : 1797211800000
+  },
+  "delete" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "id" : "00000000-0000-0000-0000-00000000001E"
+  },
+  "end" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "atMillis" : 1797256800000,
+    "id" : "00000000-0000-0000-0000-00000000001E"
+  },
+  "goal" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "goalHours" : 18,
+    "id" : "00000000-0000-0000-0000-00000000001E",
+    "kind" : "goal"
+  },
+  "page" : {
+    "draft" : {
+      "fromLastMeal" : true,
+      "goalHours" : 18,
+      "read" : false
+    }
+  },
+  "read" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "kind" : "read"
+  },
+  "start" : {
+    "action" : "0C1F6A92-7B1E-4E0B-8E57-3D3B1C6E9A21",
+    "atMillis" : 1797256800000,
+    "draft" : {
+      "fromLastMeal" : false,
+      "goalHours" : 36,
+      "read" : true,
+      "startMillis" : 1797221700000
+    }
+  }
+}

@@ -8,6 +8,18 @@ object LogFixtures {
     // First, since the days below are made with it.
     private val NONE = emptyList<Long>()
 
+    /** Nothing tracked yet, for a receipt that says one thing of it. */
+    val NO_NEWS =
+        MacroTrackerNews(
+            volume = null,
+            doses = null,
+            time = null,
+            serving = null,
+            from = null,
+            goal = null,
+            lasted = null,
+        )
+
     /** A person who has set up, three writes in. */
     val STATUS = MacroAppStatus(onboarded = true, revision = 3, analysis = 2, today = "2026-12-14")
 
@@ -49,6 +61,14 @@ object LogFixtures {
                     doses = 2,
                     time = "morning",
                     serving = MacroServing(0.5, "tsp"),
+                    from = MacroMoment(1_797_210_300_000, onToday = false),
+                    goal = MacroGoal(16, days = null),
+                    lasted = MacroDuration(days = null, hours = 14, minutes = 20),
+                ),
+            fast =
+                MacroFastChange(
+                    kind = MacroFastChanges.ENDED,
+                    lasted = MacroDuration(days = null, hours = 14, minutes = null),
                 ),
             undo = 7,
             canRetry = false,
@@ -74,6 +94,7 @@ object LogFixtures {
             left = null,
             weight = null,
             tracker = null,
+            fast = null,
             undo = 8,
             canRetry = null,
             repeated = false,
@@ -87,8 +108,22 @@ object LogFixtures {
             name = null,
             foods = 0,
             kcal = 0,
-            tracker = MacroTrackerNews(MacroQuantity(250.0, "ml"), doses = null, time = null, serving = null),
+            tracker = NO_NEWS.copy(volume = MacroQuantity(250.0, "ml")),
             undo = 9,
+        )
+
+    /** Oatmeal, which ended a fast of fourteen hours. */
+    val ENDED_A_FAST =
+        DELETED.copy(
+            kind = MacroReceipts.LOGGED,
+            name = "Oatmeal",
+            kcal = 320,
+            fast =
+                MacroFastChange(
+                    kind = MacroFastChanges.ENDED,
+                    lasted = MacroDuration(days = null, hours = 14, minutes = 20),
+                ),
+            undo = 10,
         )
 
     /** Monday at 09:00 under a coach's targets: breakfast eaten, dinner logged for later, and a chip of each kind. */
@@ -154,6 +189,13 @@ object LogFixtures {
                                     ),
                                 ),
                             save = MacroMealSave(MacroMealStates.NEW, null, null, "Yogurt and blueberries"),
+                            // The day's first has none before it. This one does, so that the file names it.
+                            gap =
+                                MacroGap(
+                                    lasted = MacroDuration(days = null, hours = 3, minutes = 20),
+                                    band = MacroGapBands.SPACED,
+                                    label = "3–5 h",
+                                ),
                         ),
                     ),
                     open(1_797_253_200_000, hours(1_797_253_200_000, 1), NONE, hours(1_797_253_200_000, 1), NONE),
@@ -260,6 +302,7 @@ object LogFixtures {
                                     ),
                                 ),
                             save = MacroMealSave(MacroMealStates.ALONE, null, null, "Salmon and rice"),
+                            gap = null,
                         ),
                     ),
                     open(
@@ -358,6 +401,7 @@ object LogFixtures {
                                     ),
                                 ),
                             save = MacroMealSave(MacroMealStates.ALONE, null, null, "Apples"),
+                            gap = null,
                         ),
                     ),
                     open(
