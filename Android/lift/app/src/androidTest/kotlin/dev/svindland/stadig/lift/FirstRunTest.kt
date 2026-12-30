@@ -242,6 +242,25 @@ class FirstRunTest {
         rule.waitUntil(timeoutMillis = 10_000) { !scenario!!.state.isAtLeast(Lifecycle.State.STARTED) }
     }
 
+    /** What Android logs as fully drawn, which `android-start-times` reads. It's also told of a start that ends in a problem, below. */
+    @Test
+    fun androidIsToldWhenThereIsAPageToRead() {
+        launch("-inMemoryStore")
+        waitFor("onboarding.next")
+        assertTrue("On setup", isToldDrawn())
+        scenario!!.close()
+        launch("-inMemoryStore", "-skipOnboarding")
+        waitFor("today.hero")
+        assertTrue("On Today", isToldDrawn())
+    }
+
+    private fun isToldDrawn(): Boolean {
+        rule.waitForIdle()
+        var told = false
+        scenario!!.onActivity { told = it.fullyDrawnReporter.isFullyDrawnReported }
+        return told
+    }
+
     @Test
     fun startSessionOpensTheSessionAndARecreateKeepsIt() {
         launch("-uiTesting", "-skipOnboarding", "-startSession")
@@ -316,6 +335,7 @@ class FirstRunTest {
             waitFor("root.retry")
             rule.onNodeWithText("newer Stadig Lift", substring = true).assertExists()
             assertTrue("Onboarding shows over a store that won't open", !exists("onboarding.next"))
+            assertTrue("Android isn't told the start has ended", isToldDrawn())
         } finally {
             scenario?.close()
             scenario = null

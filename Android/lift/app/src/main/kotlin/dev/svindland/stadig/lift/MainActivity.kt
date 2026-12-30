@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
         val fresh = savedInstanceState == null
         val app = (application as LiftApplication).model(store, freshLaunch = fresh, uiTesting = arguments.uiTesting)
         model = app
+        // `ReportDrawnWhen` on the first page has said that there's something to read. The model reads Stadig Macro after it.
+        fullyDrawnReporter.addOnReportDrawnListener { app.firstScreenIsDrawn() }
         // Midnight with the app open moves Today on within a minute; onResume reads for a night in the background.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { app.followTheClock() } }
         // `-skipOnboarding` finishes onboarding, and `-seedSampleData`, `-startSession` and the rest of DebugSession move the app

@@ -91,11 +91,12 @@ class SharedReadingTest {
         revision: Long = 0,
     ) = AppStatus(onboarded, revision, summary = null, today = "2026-12-26")
 
-    /** The app opened, with Stadig Macro on the phone unless it isn't [there]. */
+    /** The app opened, with Stadig Macro on the phone unless it isn't [there], and its first screen [drawn] at once. */
     private fun opened(
         onboarded: Boolean,
         there: Boolean = true,
         reads: Boolean = true,
+        drawn: Boolean = true,
     ) {
         fake.statusAnswers += BridgeResult.Ok(status(onboarded))
         model =
@@ -110,6 +111,7 @@ class SharedReadingTest {
                 front,
                 if (reads) { take -> Link(take).also { link = it.apply { this.there = there } } } else null,
             )
+        if (drawn) model.firstScreenIsDrawn()
     }
 
     private val shown get() = (model.state.value as? AppState.Ready)?.status
@@ -131,6 +133,78 @@ class SharedReadingTest {
             fake.sharedAnswers += BridgeResult.Ok(status(onboarded = true, revision = 1))
             link.ends("core/profile.json" to "{}")
             assertEquals(1, shown?.revision)
+        }
+
+    /** A closed Stadig Macro is a process to start, and on the same cores the first screen took longer for it. */
+    @Test
+    fun macroWaitsForTheFirstScreen() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            assertEquals(status(onboarded = true), shown)
+            // Neither does the activity coming to the front bring it on, nor a change Stadig Macro tells of.
+            comesToFront()
+            link.changes.tryEmit(Unit)
+            advanceTimeBy(1_999)
+            assertEquals(0, link.asked)
+            model.firstScreenIsDrawn()
+            runCurrent()
+            assertEquals(1, link.asked)
+            // Once: a rotation has a first screen of its own.
+            model.firstScreenIsDrawn()
+            advanceUntilIdle()
+            assertEquals(1, link.asked)
+            comesToFront()
+            assertEquals(2, link.asked)
+        }
+
+    /** A start the system restored onto another tab than Today never says it's drawn. */
+    @Test
+    fun butNotForOneThatNeverComes() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            advanceTimeBy(1_999)
+            assertEquals(0, link.asked)
+            advanceTimeBy(2)
+            assertEquals(1, link.asked)
+        }
+
+    @Test
+    fun noReadingBeginsInAClosedApp() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            model.close()
+            advanceUntilIdle()
+            assertEquals(0, link.asked)
+        }
+
+    /** The first reading hands over all there is, which is what a restore asks for. */
+    @Test
+    fun aRestoreBeforeTheFirstScreenIsReadWithIt() =
+        runTest(dispatcher) {
+            opened(onboarded = true, drawn = false)
+            runCurrent()
+            fake.restoreAnswers +=
+                BridgeResult.Ok(
+                    RestoreAnswer(refused = null, records = 3, status = status(onboarded = true, revision = 1)),
+                )
+            model.restoreBackup("backup")
+            runCurrent()
+            assertEquals(0, link.asked + link.afresh)
+            model.firstScreenIsDrawn()
+            runCurrent()
+            assertEquals(1, link.asked)
+        }
+
+    /** Setup's first page is what's waited for there, so nothing waits for it. */
+    @Test
+    fun setupReadsBeforeItsFirstPage() =
+        runTest(dispatcher) {
+            opened(onboarded = false, drawn = false)
+            runCurrent()
+            assertIs<AppState.Opening>(model.state.value)
+            assertEquals(1, link.asked)
         }
 
     @Test

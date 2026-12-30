@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift
 
+import androidx.activity.compose.ReportDrawn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -129,6 +130,8 @@ private fun Page(
         }
 
         is AppState.Failed -> {
+            // As on Today: a start that ends here has ended.
+            ReportDrawn()
             Problem(state.problem, onRetry = model::refresh)
         }
 

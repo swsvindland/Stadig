@@ -31,6 +31,8 @@
 #                  install first with android-gradle :lift:app:installDebug or :macro:app:installDebug)
 #   android-family  both apps' debug builds together on the phone emulator, which has neither afterwards: whether each reads
 #                  the other's shared files, and nobody else does
+#   android-start-times  how fast Stadig Lift's release build starts on the phone emulator, with and without Stadig Macro, how
+#                  long it reads Stadig Macro for, and its memory (STARTS=<n> cold starts each, 10; both apps are gone afterwards)
 #   android-size   build Stadig Lift's release bundles and print, per ABI, the phone and Wear download sizes and
 #                  the Swift's share (bundletool; slow the first time, not in CI)
 #   android-bridge-test [args]  the Swift tests of the bridge the Android apps call (Android/bridge), on this Mac: a run

@@ -1,5 +1,6 @@
 package dev.svindland.stadig.lift.today
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,6 +147,8 @@ fun TodayPage(
     }
     // As Plan's column, it has the place it was left at back with its first answer.
     val answered = state.screen != null || state.problem != null
+    // Android counts the app as open then, not at the empty page before it: it's what `android-start-times` reads.
+    ReportDrawnWhen { answered }
     val scrolls = if (answered) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Box(
         modifier

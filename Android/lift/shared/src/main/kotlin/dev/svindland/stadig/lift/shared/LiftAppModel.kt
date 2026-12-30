@@ -6,6 +6,7 @@ import dev.svindland.stadig.swift.BridgeResult
 import dev.svindland.stadig.swift.OwnProblems
 import dev.svindland.stadig.swift.ProblemPlace
 import dev.svindland.stadig.swift.SwiftThread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,8 +68,9 @@ val AppStatus.mark: StatusMark
  * ([inFront] at the answer), and when the session ends; one left to ring after a rest ran out in the background stays until
  * it rings, which an inexact alarm may do late.
  *
- * What Stadig Macro shares is read through [macro]: after the first status that works, each time the app comes to the front, and when Stadig
- * Macro says something changed while it's there. A reading that fails is nobody's problem: what's held stands, and the next may do better.
+ * What Stadig Macro shares is read through [macro]: after the first screen ([firstScreenIsDrawn]), each time the app comes to the front,
+ * and when Stadig Macro says something changed while it's there. A reading that fails is nobody's problem: what's held stands, and the next
+ * may do better.
  */
 class LiftAppModel(
     private val bridge: LiftAppBridge,
@@ -184,8 +187,15 @@ class LiftAppModel(
 
     private val macro = linkToMacro?.invoke(::takeFromMacro)
 
-    /** Whether a status has worked, which is when Stadig Macro is first read. */
+    /** Whether a status has worked, which the first reading of Stadig Macro comes after. */
+    private var hasStatus = false
+
+    /** Whether Stadig Macro has been read, or is being: before its first reading nothing else asks for one. */
     private var readsMacro = false
+
+    /** That the first screen is on the phone, or won't be waited for any longer. */
+    private val firstScreen = CompletableDeferred<Unit>()
+    private var firstReading: Job? = null
     private val watchingTheFront: Job?
 
     /** Hears what Stadig Macro says has changed, while the app is in front. */
@@ -230,19 +240,31 @@ class LiftAppModel(
         return done
     }
 
+    /** The first screen with something to read is on the phone. Told by the activity, each time one is opened. */
+    fun firstScreenIsDrawn() {
+        val _ = firstScreen.complete(Unit)
+    }
+
     /**
-     * The first status that works has Stadig Macro read. Nobody who has set up waits for that. Setup does, for a moment: a profile that's
-     * there already is its first page's to say, and leaves out most of its questions.
+     * The first status that works has Stadig Macro read. Nobody who has set up waits for that, and it waits for their first screen: a closed
+     * Stadig Macro is another process to start, on the cores that draw it. Setup does wait, for a moment: a profile that's there already is
+     * its first page's to say, and leaves out most of its questions.
      */
     private suspend fun isRead(status: AppStatus) {
         val link = macro
-        if (link == null || readsMacro) return ready(status)
-        readsMacro = true
+        if (link == null || hasStatus) return ready(status)
+        hasStatus = true
         if (status.onboarded || !link.isThere()) {
             ready(status)
-            link.ask()
+            firstReading =
+                scope.launch {
+                    val _ = withTimeoutOrNull(FIRST_SCREENS_WAIT) { firstScreen.await() }
+                    readsMacro = true
+                    link.ask()
+                }
             return
         }
+        readsMacro = true
         link.askAndWait(SETUPS_WAIT)
         // What the reading brought has a status of its own, which is newer.
         if (current.value is AppState.Opening) ready(status)
@@ -970,6 +992,7 @@ class LiftAppModel(
         closed = true
         watchingTheZone.cancel()
         watchingTheFront?.cancel()
+        firstReading?.cancel()
         hearing?.cancel()
         macro?.close()
         turns.close()
@@ -983,6 +1006,9 @@ private const val MINUTE_MILLIS = 60_000L
 
 /** How long setup's first page waits for what Stadig Macro shares. */
 private val SETUPS_WAIT = 1.seconds
+
+/** How long the first reading of Stadig Macro waits for the first screen: a start onto another tab than Today never says it's drawn. */
+private val FIRST_SCREENS_WAIT = 2.seconds
 
 /** Where the app's data lives: the person's file, or memory alone (a debug launch's `-inMemoryStore`). */
 enum class LiftStoreChoice { File, InMemory }

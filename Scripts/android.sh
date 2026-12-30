@@ -27,6 +27,8 @@
 #                         to show its page
 #   android_family [gradle-arg...]  both apps' debug builds together on that emulator: whether they read each other's shared files,
 #                         and nobody else does. Both are removed from it before and after
+#   android_start_times [gradle-arg...]  Stadig Lift's release build on that emulator: how long a cold start takes, with and without
+#                         Stadig Macro, how long it reads Stadig Macro for, and its memory. Both are removed from it before and after
 #   android_size          build Stadig Lift's release bundles (phone and Wear) and print, per ABI, what one device
 #                         downloads and the Swift's share of it (bundletool, from Google's GitHub release, pinned)
 #   android_bridge_test [args]  the bridge's Swift tests (Android/bridge) on this machine, a run for each app's core;
@@ -1281,6 +1283,243 @@ bundletool_jar() {
   print -r -- $jar
 }
 
+# android_start_times [gradle-arg...]: how Stadig Lift's release build starts on this checkout's phone emulator, as medians of STARTS cold
+# starts (10; the first of each isn't one of them): nobody set up, the sample lifter and two years of training, each without Stadig Macro and
+# with it installed and closed. "first frame" is `am start -W`'s time, "first screen" Android's "Fully drawn", when there's a page to read.
+# The two are taken in turn, and the third row is what Stadig Macro adds, start by start: a busy moment of the machine meets both, where one
+# row after the other would only compare two moments. Then how long Lift takes to read Stadig Macro closed and open, and Lift's memory before
+# and after a walk through its pages. A release build takes no launch arguments, so the debug build is filled first and the release, signed
+# with the same debug key, installed over it. The Mac's load stands beside each. Both apps on that emulator are removed before and after.
+# Arguments: Gradle's.
+android_start_times() {
+  local serial adb=$ANDROID_HOME/platform-tools/adb tools kind app
+  local lift=dev.svindland.stadig.lift macro=dev.svindland.stadig.macro acts=dev.svindland.stadig.macro.test
+  local starts=${STARTS:-10} host_swift=/usr/bin/swift
+  local -A debug=(lift Android/lift/app/build/outputs/apk/debug/app-debug.apk macro Android/macro/app/build/outputs/apk/debug/app-debug.apk)
+  local -A release=()
+  [[ $starts == <1-> ]] || { print -u2 "STARTS is how many starts to take the median of, not '$starts'"; return 2 }
+  [[ $OS == Linux ]] && host_swift=swift
+  gradle_run :lift:app:assembleDebug :macro:app:assembleDebug :lift:app:assembleRelease :macro:app:assembleRelease "$@" || return 1
+  tools=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+  local tmp failed=0 pid=0 again=0 installing=0 cleaned=0
+  zmodload zsh/datetime && tmp=$(mktemp -d) || return 1
+  for app in lift macro; do
+    release[$app]=$tmp/$app.apk
+    $tools/apksigner sign --ks ${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore --ks-pass pass:android --key-pass pass:android \
+      --ks-key-alias androiddebugkey --out $release[$app] Android/$app/app/build/outputs/apk/release/app-release-unsigned.apk || { rm -rf $tmp; return 1 }
+  done
+  # As the store of a phone they were restored to.
+  print "== two years of training, on this machine"
+  BIG_BACKUP_DIR=$tmp/years $host_swift test --package-path Packages/LiftEngine --filter writesTwoYearsToMeasureWith >$tmp/said 2>&1 \
+    && [[ -f $tmp/years/two-years.sqlite ]] || { tail -40 $tmp/said; rm -rf $tmp; return 1 }
+  serial=$(android_serial phone) && android_unboxed $serial || { rm -rf $tmp; return 1 }
+  local -a a=($adb -s $serial)
+  local api=$($a shell getprop ro.build.version.sdk | tr -d '\r')
+  # As android_family's, which has why.
+  setopt localoptions localtraps trapsasync posixtraps
+  trap 'family_stopped 130' INT
+  trap 'family_stopped 143' TERM
+  trap 'family_stopped 129' HUP
+  trap '' PIPE
+  {
+    print "== Stadig Lift's release build, API $api: medians of $starts cold starts, in milliseconds (least to most)"
+    printf '%-46s %-22s %-22s %s\n' "" "first frame" "first screen" load
+    for kind in new sample years; do
+      start_filled $kind && start_macro && start_pairs "$(start_named $kind)" || (( failed++ ))
+    done
+    start_filled sample && start_macro && start_readings || (( failed++ ))
+    start_memory || (( failed++ ))
+  } always {
+    $a shell 'setprop log.tag.SharedFiles ""' >/dev/null 2>&1
+    (( cleaned )) || family_clean || (( failed++ ))
+  }
+  (( failed == 0 )) || print -u2 "== $failed of them couldn't be measured"
+  return $(( failed > 0 ))
+}
+
+start_named() { case $1 in new) print "nobody set up" ;; sample) print "the sample lifter" ;; years) print "two years" ;; esac }
+
+# Lift alone on the phone, released, over what the debug build was given: nothing, the sample lifter's three weeks or two years.
+start_filled() { # new|sample|years
+  family_fresh
+  family_install $debug[lift] || return 1
+  case $1 in
+    new) ;;
+    sample)
+      $a shell am start -W -n $lift/.MainActivity --esa args -seedSampleData >/dev/null 2>&1
+      family_within 30 family_holds $lift apps/liftTrack/scores.json || return 1 ;;
+    years)
+      # Opened first, for the folder.
+      $a shell am start -W -n $lift/.MainActivity >/dev/null 2>&1
+      family_within 30 eval '$a shell "run-as $lift ls no_backup/lift.sqlite" >/dev/null 2>&1' || return 1
+      $a shell am force-stop $lift
+      $a push $tmp/years/two-years.sqlite /data/local/tmp/stadig-family.json >/dev/null 2>&1 \
+        && $a shell "run-as $lift sh -c 'rm -f no_backup/lift.sqlite-wal no_backup/lift.sqlite-shm && cat /data/local/tmp/stadig-family.json > no_backup/lift.sqlite'" \
+        || return 1 ;;
+  esac
+  family_home
+  $a shell am force-stop $lift
+  family_install $release[lift] || return 1
+  [[ $1 == years ]] || return 0
+  # The one question they haven't been asked yet, whether their gym has a sauna, is over Today until it's answered.
+  $a shell am start -W -n $lift/.MainActivity >/dev/null 2>&1
+  start_tap Neither || return 1
+  sleep 2
+  $a shell am force-stop $lift
+}
+
+# Stadig Macro beside it, released, closed, and with files to read.
+start_macro() {
+  local at
+  family_install $debug[macro] || return 1
+  for at in core/profile core/life-modes apps/macroTrack/{nutrition,summary,scores}; do
+    family_make ${at:t} $at.json && family_put $macro $at.json ${at:t} || return 1
+  done
+  family_install $release[macro] && $a shell am force-stop $macro
+}
+
+# One cold start: the time to the first frame and to the first screen, or nothing when Android didn't say.
+start_once() {
+  local since frame screen n
+  $a shell am force-stop $lift; $a shell am force-stop $macro
+  # Nobody is set up at the very first start alone: from the second, what Stadig Macro shared is in the folder already.
+  [[ $kind == new ]] && $a shell pm clear $lift >/dev/null
+  sleep 1
+  since=$($a shell date +%s.%N | tr -d '\r')
+  frame=$($a shell am start -W -n $lift/.MainActivity | tr -d '\r' | sed -n 's/^TotalTime: //p')
+  for n in {1..40}; do
+    # "+1s52ms", or "+947ms".
+    screen=$($a shell "logcat -d -T $since -s ActivityTaskManager:I" | tr -d '\r' \
+      | sed -n "s/.*Fully drawn $lift\/.*: +\(.*\)ms.*/\1/p" | tail -1)
+    [[ -n $screen ]] && break
+    sleep 0.25
+  done
+  [[ -n $frame && -n $screen ]] || return 1
+  [[ $screen == *s* ]] && screen=$(( ${screen%s*} * 1000 + ${screen#*s} ))
+  print $frame $screen
+}
+
+# Without Stadig Macro and with it, one start of each in turn, whichever went last going first. Switched off for the person of the phone, no
+# app finds its provider, which is all Lift goes by: as if it weren't installed.
+start_pairs() { # <what>
+  local n one which want=tab.today load=$(start_load)
+  local -A frames=() screens=() last=()
+  local -a more=()
+  # So that no other page's time is taken for this one's.
+  [[ $kind == new ]] && want=onboarding.next
+  for (( n = 0; n <= starts; n++ )); do
+    for which in $( (( n % 2 )) && print with without || print without with ); do
+      if [[ $which == with ]]; then $a shell pm enable --user 0 $macro; else $a shell pm disable-user --user 0 $macro; fi >/dev/null 2>&1
+      one=($(start_once)) || { print "$1: Android didn't say when it was drawn"; return 1 }
+      if (( n == 0 )); then
+        [[ -n $(start_at $want) ]] || { print "$1, $which Stadig Macro: it opened without $want"; return 1 }
+        continue
+      fi
+      frames[$which]+=" $one[1]" screens[$which]+=" $one[2]" last[$which]=$one[2]
+    done
+    (( n )) && more+=($(( last[with] - last[without] )))
+  done
+  $a shell pm enable --user 0 $macro >/dev/null 2>&1
+  printf '%-46s %-22s %s\n' "$1" "$(start_median ${=frames[without]})" "$(start_median ${=screens[without]})"
+  printf '%-46s %-22s %-22s %s\n' "$1, with Stadig Macro" "$(start_median ${=frames[with]})" "$(start_median ${=screens[with]})" \
+    "$load to $(start_load)"
+  printf '%-46s %-22s %s\n' "  which is more, start by start" "" "$(start_median $more)"
+}
+
+# The middle one of the numbers, and the least and the most.
+start_median() {
+  local -a all=($(print -l -- $@ | sort -n))
+  local middle=$(( ($#all + 1) / 2 )) half=$(( $#all / 2 + 1 ))
+  print "$(( (all[middle] + all[half]) / 2 )) ($all[1] to $all[-1])"
+}
+
+start_load() { uptime | sed 's/.*averages*: *//; s/[ ,].*//' }
+
+# How long Lift takes to read Stadig Macro, from asking to Swift's answer, by its own word: closed, and then open with nothing changed.
+start_readings() {
+  local n one said since load=$(start_load)
+  local -a closed=() open=() news=()
+  $a shell setprop log.tag.SharedFiles DEBUG
+  for (( n = 0; n <= starts; n++ )); do
+    $a shell am force-stop $lift; $a shell am force-stop $macro
+    sleep 1
+    one=($(start_read)) || { print "a closed Stadig Macro wasn't read"; return 1 }
+    (( n )) && closed+=($one[1]) news+=($one[2])
+  done
+  printf '%-46s %-22s %s files new, load %s\n' "Stadig Macro read, closed" "$(start_median $closed)" "${(j:, :)${(@u)news}}" "$load to $(start_load)"
+  load=$(start_load) news=()
+  for (( n = 0; n <= starts; n++ )); do
+    $a shell am start -W -n $macro/.MainActivity >/dev/null 2>&1
+    sleep 2
+    one=($(start_read)) || { print "an open Stadig Macro wasn't read"; return 1 }
+    (( n )) && open+=($one[1]) news+=($one[2])
+  done
+  printf '%-46s %-22s %s files new, load %s\n' "Stadig Macro read, open, nothing changed" "$(start_median $open)" "${(j:, :)${(@u)news}}" "$load to $(start_load)"
+  $a shell 'setprop log.tag.SharedFiles ""'
+}
+
+# Lift comes to the front and reads: how many milliseconds, and how many files were new to it.
+start_read() {
+  local since n said
+  since=$($a shell date +%s.%N | tr -d '\r')
+  $a shell am start -W -n $lift/.MainActivity >/dev/null 2>&1
+  for n in {1..40}; do
+    said=$($a shell "logcat -d -T $since -s SharedFiles:D" | tr -d '\r' | sed -n 's/.*Read in \([0-9]*\) ms, \([0-9]*\) of .*/\1 \2/p' | tail -1)
+    [[ -n $said ]] && { print $said; return 0 }
+    sleep 0.25
+  done
+  return 1
+}
+
+# Lift's memory with the sample lifter: opened, after its four tabs, Settings, a day and a session, and back at Today.
+start_memory() {
+  local id
+  $a shell am force-stop $lift
+  # Or the first Start asks, over the page.
+  $a shell pm grant $lift android.permission.POST_NOTIFICATIONS 2>/dev/null
+  $a shell am start -W -n $lift/.MainActivity >/dev/null 2>&1
+  sleep 5
+  start_kept "Memory on Today, just opened"
+  for id in today.settings BACK tab.plan plan.day BACK tab.progress progress.shape BACK tab.body tab.today today.startSession session.minimize \
+    tab.plan tab.progress tab.body tab.today; do
+    if [[ $id == BACK ]]; then $a shell input keyevent KEYCODE_BACK; else start_tap $id || { print "$id isn't on the screen"; return 1 }; fi
+    sleep 2
+  done
+  start_kept "Memory on Today, after the walk"
+}
+
+start_kept() {
+  $a shell dumpsys meminfo $lift | tr -d '\r' | awk -v what="$1" '
+    /^ *Native Heap: /{native=$3} /^ *Java Heap: /{java=$3} /^ *Code: /{code=$2} /^ *TOTAL PSS: /{total=$3}
+    END{printf "%-46s %.0f MB in all (Java %.0f, native %.0f, code %.0f)\n", what, total/1000, java/1000, native/1000, code/1000}'
+}
+
+# Where on the screen what has the id is, which is its test tag, or in a sheet, whose ids Android isn't told, what has the words; nothing
+# when it isn't there.
+start_at() { # <id or words>
+  local screen=/sdcard/stadig-family.xml
+  $a shell "rm -f $screen; uiautomator dump $screen >/dev/null 2>&1; cat $screen 2>/dev/null" | python3 -c '
+import re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    if any(f"{what}=\"{sys.argv[1]}\"" in node for what in ("resource-id", "text", "content-desc")):
+        left, top, right, bottom = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node).groups())
+        if right > left and bottom > top + 8:
+            print((left + right) // 2, (top + bottom) // 2)
+            break' $1
+}
+
+# Taps it, moving the page up to it if need be.
+start_tap() { # <id or words>
+  local n at
+  for n in {1..8}; do
+    at=$(start_at $1)
+    [[ -n $at ]] && { $a shell input tap ${=at}; return 0 }
+    (( n > 2 )) && $a shell input swipe 160 420 160 220 300
+    sleep 1
+  done
+  return 1
+}
+
 # Prints, for Stadig Lift's phone and Wear apps, what Play would send one device of each ABI, and how much of that
 # is the Swift. It builds the release app bundles, has bundletool make the APKs Play would make from them (signed
 # with the debug key: the release build has no signing of its own yet) and asks it for each ABI's download size,
@@ -1667,6 +1906,6 @@ JAVA_HOME=$(java_home) && export JAVA_HOME
 
 (( $# )) || { print -u2 "Usage: Scripts/android.sh <function> [args] (see the top of the file)"; exit 2 }
 case $1 in
-  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
+  android_doctor|android_packages|android_setup|android_swift|android_triple|android_serial|android_probe_zone|android_test|android_build|android_lint|android_gradle|gradle_run|android_connected|android_connected_counts|android_shot|android_family|android_start_times|android_size|size_check_splits|android_bridge_test|android_bridge_build|android_swiftkit_sources|android_prune|android_sqlite_update|android_sqlite_check) "$@" ;;
   *) print -u2 "Unknown function '$1' (see the top of Scripts/android.sh)"; exit 2 ;;
 esac

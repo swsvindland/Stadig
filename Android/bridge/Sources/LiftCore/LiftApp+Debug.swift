@@ -151,7 +151,7 @@ extension LiftApp {
         case learning
         /// Thirty hours into a fast of forty-eight.
         case fast
-        /// Its scores, with six weeks behind them.
+        /// Its scores, with six weeks behind them, and `cut`.
         case scores
         /// `cut`, last touched twenty-nine days ago.
         case old
@@ -184,7 +184,9 @@ extension LiftApp {
                 try publish(phase(.cut, from: upTo.adding(weeks: -8), weeks: 8), then: [phase(.maintenance, from: upTo, weeks: 6)])
             case .learning: try publish(nil)
             case .fast: try publish(nil, fast: PublishedFast(start: moment.now.addingTimeInterval(-30 * 3600), goalHours: 48))
-            case .scores: try seedMacrosScores(moment)
+            case .scores:
+                try publish(cut)
+                try seedMacrosScores(moment)
             case .old: try publish(cut, daysAgo: StatsBoard.staleDays + 1)
             case .damaged, .newer:
                 try publish(cut)

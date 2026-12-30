@@ -1,6 +1,7 @@
 package dev.svindland.stadig.lift.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,8 @@ fun OnboardingFlow(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val screen = state.screen
     BackHandler(enabled = screen != null && screen.step != WELCOME) { viewModel.back() }
+    // As on Today.
+    ReportDrawnWhen { screen != null || state.problem != null }
     Column(modifier.fillMaxSize().background(Ink.ground.resolve()).safeDrawingPadding()) {
         if (screen == null) {
             // The first call failed: there is no step to draw, so the problem and its retry are the page.

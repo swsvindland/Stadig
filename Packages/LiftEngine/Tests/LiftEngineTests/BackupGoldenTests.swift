@@ -347,7 +347,7 @@ struct BackupGoldenTests {
     }
 
     /// Two years of training as backups to time a phone with, the second with 100 photos of 500 KB: `BIG_BACKUP_DIR` says where.
-    /// Never committed.
+    /// The first is there as a store it was restored to as well, which is what `android-start-times` puts on a phone. Never committed.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["BIG_BACKUP_DIR"] != nil, "set BIG_BACKUP_DIR"))
     func writesTwoYearsToMeasureWith() throws {
         let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["BIG_BACKUP_DIR"]), directoryHint: .isDirectory)
@@ -360,7 +360,12 @@ struct BackupGoldenTests {
         try database.save(state.mesocycles)
         try database.save(state.sessions)
         try database.save(state.activities.map { ActivityRecord(log: $0, updatedAt: $0.start) })
-        let plain = try database.exportBackup(app: .liftTrack, created: created, to: folder.appending(path: "two-years.liftbackup"))
+        let years = folder.appending(path: "two-years.liftbackup")
+        let plain = try database.exportBackup(app: .liftTrack, created: created, to: years)
+        let store = folder.appending(path: "two-years.sqlite")
+        try RecordDatabase(url: store).importBackup(Data(contentsOf: years), app: .liftTrack)
+        // Apple's SQLite leaves its log beside a store that's closed. With anything in it, the one file would be half a store.
+        #expect((try? Data(contentsOf: URL(filePath: store.path + "-wal")))?.isEmpty != false)
         var random = SeededBytes(state: 20_261_224)
         for n in 0..<100 {
             let day = LongTraining.today.adding(days: -7 * n)

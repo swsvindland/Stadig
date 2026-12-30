@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Reads the other app, one reading at a time, and hands [take] only what differs from what it had last.
@@ -90,12 +91,18 @@ class SharedLink(
 
     private suspend fun readOnce() =
         coroutineScope {
+            val began = TimeSource.Monotonic.markNow()
             // Beside the wait, not in it: a call stuck in the other app can't be cancelled, and the wait has to end all the same.
             val reading = async { read() }
             try {
                 when (val answer = withTimeoutOrNull(limit) { reading.await() }) {
                     is PeerReading.Files -> {
-                        takeWhatDiffers(answer.byPath)
+                        val news = takeWhatDiffers(answer.byPath)
+                        // For `android-start-times`, which asks for it with `setprop log.tag.SharedFiles DEBUG`.
+                        if (Log.isLoggable(TAG, Log.DEBUG)) {
+                            val took = began.elapsedNow().inWholeMilliseconds
+                            Log.d(TAG, "Read in $took ms, $news of ${answer.byPath.size} files new")
+                        }
                     }
 
                     PeerReading.NotThere, PeerReading.Failed -> {}
@@ -122,13 +129,14 @@ class SharedLink(
             PeerReading.Failed
         }
 
-    private suspend fun takeWhatDiffers(files: Map<String, ByteArray>) {
+    /** How many of them did. */
+    private suspend fun takeWhatDiffers(files: Map<String, ByteArray>): Int {
         // Looked at before the files are handed over: what's replaced while they are is forgotten by the next reading, these with it.
         val now = replaced.get()
         if (now != heldAsOf) held.clear()
         heldAsOf = now
         val news = files.filter { (path, bytes) -> !bytes.contentEquals(held[path]) }
-        if (news.isEmpty()) return
+        if (news.isEmpty()) return 0
         val done =
             try {
                 take(news)
@@ -138,6 +146,7 @@ class SharedLink(
                 emptySet()
             }
         for ((path, bytes) in news) if (path in done) held[path] = bytes
+        return news.size
     }
 
     private companion object {
