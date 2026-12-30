@@ -32,7 +32,12 @@ class RowsFocus internal constructor(
     /** Where the reader's was to go when a row last went, and which row that was. */
     private var place: String? = null
     private var left: String? = null
-    private var bringing: (row: String) -> Unit = {}
+
+    /**
+     * The page's own, if it doesn't draw all of them: has a row be where it can be drawn, or with null what's in the rows' place. It's asked
+     * for the one that a focus goes to, now and as a message is answered, and not while that stays on something else.
+     */
+    var bring: (row: String?) -> Unit = {}
 
     /** A keyboard's focus has come to the row with [id], or has left it. */
     internal fun moved(
@@ -50,30 +55,40 @@ class RowsFocus internal constructor(
     fun opens(id: String) = reader.comesBackTo(id)
 
     /**
+     * The same as what has [id] opens a sheet that can take it from the page, back to the [place] that it turns out to be by then: a reader's
+     * focus, and a keyboard's if it was on that.
+     */
+    fun opens(
+        id: String,
+        place: () -> String,
+    ) = reader.comesBackTo(withTheKeys = row == id, place)
+
+    /**
      * Called before the row with [id] goes from [rows], which are in their order: takes the focus on to the next, or from the last back.
      * They're under each other, or [across]. A row can be swiped away too, a reader's with two fingers. Neither focus is on it then, and
      * each stays where it is.
      *
      * Of several that go at once [rows] has only the one with [id]. The reader's focus can be on a button that deletes them and goes with them,
-     * and not on a row: that's the place it goes [from]. A page that doesn't draw all of them has to [bring] the one it goes to in sight, now
-     * and when the message about it is answered, and is left where it is if the reader's stays on something else.
+     * and not on a row: that's the place it goes [from].
      */
     fun leave(
         id: String,
         rows: List<String>,
         across: Boolean = false,
         from: String = id,
-        bring: (row: String) -> Unit = {},
     ) {
         val at = rows.indexOf(id)
         val next = rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1) ?: IN_THEIR_PLACE
         place = next
         left = id
-        bringing = bring
         val goesOn = !reader.isApartFrom(from, next)
         if (goesOn) reader.goTo(next, left = from)
         moveOn(id, rows, across)
-        if (goesOn && next != IN_THEIR_PLACE) bringing(next)
+        if (goesOn) bringTo(next)
+    }
+
+    private fun bringTo(place: String) {
+        if (reader.isThere()) bring(place.takeIf { it != IN_THEIR_PLACE })
     }
 
     /** The same for a keyboard's focus. */
@@ -95,22 +110,23 @@ class RowsFocus internal constructor(
     }
 
     /**
-     * A message about [row] has been answered by a button of its own, which had the reader's focus and goes with it. Undo and Dismiss both do
-     * that. The place is only for the row that went last from here: a message can be about something else, deleted in a sheet or on another
-     * page, and has none.
+     * A message has been answered by a button of its own, which had the reader's focus and goes with it. Undo and Dismiss both do that. The
+     * place is only for the row that went last from here: a message can be about something else, deleted in a sheet or on another page. One
+     * that's about no row sends the focus back by itself, to where that was, which can be a row here.
      */
-    internal fun answered(row: String?) {
+    internal fun answered(press: UndoPress) {
+        press.from?.let(bring)
         val gone = left ?: return
         val next = place
-        if (row != gone || next == null) return
+        if (press.row != gone || next == null) return
         reader.goTo(next, gone)
-        if (next != IN_THEIR_PLACE) bringing(next)
+        bringTo(next)
     }
 
     /** A message has come up, by now as high as it is: what the reader's went to stays clear of it. */
     internal fun staysInSight() {
         val next = place ?: return
-        reader.staysInSightOn(next, left) { if (next != IN_THEIR_PLACE) bringing(next) }
+        reader.staysInSightOn(next, left) { bringTo(next) }
     }
 
     /** What was in the rows' place has gone from the page, as the last of them has come back: it wasn't deleted, or not for good. */
@@ -153,7 +169,7 @@ fun rememberRowsFocus(): RowsFocus {
     val focus = remember(page, reader) { RowsFocus(page, reader) }
     if (places != null) {
         LaunchedEffect(focus, places) {
-            snapshotFlow { places.press }.drop(1).filterNotNull().collect { focus.answered(it.row) }
+            snapshotFlow { places.press }.drop(1).filterNotNull().collect(focus::answered)
         }
         LaunchedEffect(focus, places) {
             // One that takes another's place can be as high, and say the same.

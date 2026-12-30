@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Eyebrow
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.RowsFocus
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
@@ -58,13 +60,14 @@ internal fun HourSlots(
     hours: MacroHours,
     selection: MacroSelection,
     format: LogFormat,
+    focus: RowsFocus,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val large = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     if (unfolded || large || hours.offered.isEmpty()) {
-        Grid(hours, if (large) ACROSS_LARGE else ACROSS, selection, format, onAdd, modifier)
+        Grid(hours, if (large) ACROSS_LARGE else ACROSS, selection, format, focus, onAdd, modifier)
         return
     }
     Row(
@@ -74,10 +77,11 @@ internal fun HourSlots(
     ) {
         // Each hour says "Log at" for itself.
         Eyebrow(stringResource(R.string.log_add_at), Modifier.clearAndSetSemantics {})
-        for (hour in hours.offered) Slot(hour, selection, format, onAdd, Modifier.weight(1f))
+        for (hour in hours.offered) Slot(hour, selection, format, focus, onAdd, Modifier.weight(1f))
+        // As wide as its word, so that "10 AM" has a line on the narrowest phone.
         if (hours.more) {
             val more = stringResource(R.string.log_more_hours)
-            Words(stringResource(R.string.log_more), "log.moreHours", { unfolded = true }, Modifier.weight(1f), more)
+            Words(stringResource(R.string.log_more), "log.moreHours", { unfolded = true }, spoken = more)
         }
     }
 }
@@ -89,12 +93,13 @@ private fun Grid(
     across: Int,
     selection: MacroSelection,
     format: LogFormat,
+    focus: RowsFocus,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var early by rememberSaveable { mutableStateOf(false) }
     var late by rememberSaveable { mutableStateOf(false) }
-    val slot: (Long) -> @Composable (Modifier) -> Unit = { hour -> { Slot(hour, selection, format, onAdd, it) } }
+    val slot: (Long) -> @Composable (Modifier) -> Unit = { hour -> { Slot(hour, selection, format, focus, onAdd, it) } }
     val cells =
         buildList<@Composable (Modifier) -> Unit> {
             if (early) {
@@ -125,6 +130,7 @@ private fun Slot(
     hour: Long,
     selection: MacroSelection,
     format: LogFormat,
+    focus: RowsFocus,
     onAdd: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -133,6 +139,7 @@ private fun Slot(
         modifier
             .heightIn(min = 48.dp)
             .testTag("log.add.${format.hourOfDay(hour)}")
+            .followedBy(focus, timePlace(hour))
             .clickable(role = Role.Button) { onAdd(hour) }
             .spokenAs(at),
         contentAlignment = Alignment.Center,
@@ -142,7 +149,7 @@ private fun Slot(
                 .fillMaxWidth()
                 .heightIn(min = 40.dp)
                 .background(Ink.surface.resolve(), CircleShape)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
         ) {

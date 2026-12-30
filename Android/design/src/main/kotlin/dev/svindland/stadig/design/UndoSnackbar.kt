@@ -101,10 +101,18 @@ internal fun UndoSnackbarHost(
     val state = remember { SnackbarHostState() }
     val reader = rememberReadersFocus()
     val inSight by rememberUpdatedState(seen)
+    // Where the reader's focus was as the message came.
+    var before by remember { mutableStateOf<String?>(null) }
     if (message != null) {
         val context = LocalContext.current
         val settings = LocalAccessibilityManager.current
         key(message.about) {
+            LaunchedEffect(Unit) {
+                // One that takes another's place can come with the focus on that one's buttons, and has it go back to the same.
+                if (reader.isIn(THE_MESSAGE)) return@LaunchedEffect
+                before = null
+                before = reader.whereItIs()
+            }
             val latest = rememberUpdatedState(message)
             LaunchedEffect(Unit) {
                 snapshotFlow { inSight }.first { it }
@@ -167,7 +175,10 @@ internal fun UndoSnackbarHost(
             fun press(act: (UndoMessage) -> Unit) {
                 // Asked before the button goes, and the focus with it. A keyboard can press it with the reader's on something else.
                 val goesWithIt = !reader.isOffThe(THE_MESSAGE)
-                if (answer(data, act) && goesWithIt) places.press = UndoPress(up.row)
+                if (!answer(data, act) || !goesWithIt) return
+                val from = before.takeIf { up.row == null }
+                from?.let { reader.goBackTo(it, left = THE_MESSAGE) }
+                places.press = UndoPress(up.row, from)
             }
             val dismiss = MessageButton(up.dismiss, "toast.dismiss") { press {} }
             val undo = up.undo?.let { label -> MessageButton(label, "toast.undo") { press { it.onUndo() } } }

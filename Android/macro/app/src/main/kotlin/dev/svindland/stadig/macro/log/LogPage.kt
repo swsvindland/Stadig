@@ -39,7 +39,6 @@ import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.InkButton
 import dev.svindland.stadig.design.STACKED_FONT_SCALE
 import dev.svindland.stadig.design.ignoringSecondTap
-import dev.svindland.stadig.design.isReaderOn
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.macro.MAX_CONTENT_WIDTH
 import dev.svindland.stadig.macro.R
@@ -61,6 +60,9 @@ import dev.svindland.stadig.macro.shared.R as SharedR
 private val ROOM_FOR_THE_WEEK = 480.dp
 
 private val SIDE = 16.dp
+
+/** What stands over the day and goes with it, as the list knows it. */
+private const val OVER = "over"
 
 /**
  * The Log tab: a day as its meals, with what's waiting at a time between them, under the days of the week and what's left of it.
@@ -235,18 +237,15 @@ private fun DayList(
             model.opened(screen.day)
         }
     }
-    val reader = isReaderOn()
     SideEffect {
-        focus.bring = { food ->
-            val at =
-                items.indexOfFirst { item ->
-                    item.meal
-                        ?.foods
-                        .orEmpty()
-                        .any { it.id == food }
-                }
-            val isDrawn = at >= 0 && list.layoutInfo.visibleItemsInfo.any { it.key == state.key(items[at]) }
-            if (reader && at >= 0 && !isDrawn) list.requestScrollToItem(at + if (over == null) 0 else 1)
+        focus.sees(screen)
+        // There can be a day's hours between a food and the one that goes, and over them all the day's line, where that isn't pinned.
+        focus.rows.bring = { place ->
+            val item = place?.let { items.find { item -> item.meal?.has(it) == true } }
+            val key = if (place == null) OVER.takeIf { over != null } else item?.let(state::key)
+            val at = if (place == null) 0 else items.indexOf(item) + if (over == null) 0 else 1
+            val isDrawn = list.layoutInfo.visibleItemsInfo.any { it.key == key }
+            if (key != null && !isDrawn) list.requestScrollToItem(at)
         }
     }
     // What a tap can take from under the finger, or put there. Before the first day there's nothing for one to have been on.
@@ -277,7 +276,7 @@ private fun DayList(
                 ) + foot.fade,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (over != null) item("over") { over(Modifier) }
+            if (over != null) item(OVER) { over(Modifier) }
             items(items, key = state::key, contentType = { it.kind }) { item ->
                 Piece(item, state, model, focus, format, onOpen, onAdd, onElse, onName)
             }
@@ -316,11 +315,21 @@ private fun Piece(
     }
     if (item.usual.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (usual in item.usual) UsualMealCard(usual, format, onLog = { model.log(usual) }, onElse)
+            for (usual in item.usual) {
+                UsualMealCard(usual, format, focus.rows, onLog = { model.log(usual) }, onElse = {
+                    focus.logsAt(it)
+                    onElse(it)
+                })
+            }
         }
     }
     if (item.kind == MacroDayItems.NOW) NowRow(item, state.selection, format, onChip = model::log, onAdd = onAdd)
-    item.hours?.let { HourSlots(it, state.selection, format, onAdd) }
+    item.hours?.let {
+        HourSlots(it, state.selection, format, focus.rows, onAdd = { hour ->
+            if (state.selection.isEmpty) focus.logsAt(hour)
+            onAdd(hour)
+        })
+    }
 }
 
 private fun MacroDayItem.pieces(): List<String> =

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalAccent
+import dev.svindland.stadig.design.RowsFocus
+import dev.svindland.stadig.design.followedBy
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.spokenAs
 import dev.svindland.stadig.macro.R
@@ -57,6 +59,7 @@ private val DASH_WIDTH = 1.5.dp
 internal fun UsualMealCard(
     usual: MacroUsualMeal,
     format: LogFormat,
+    focus: RowsFocus,
     onLog: () -> Unit,
     onElse: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -72,6 +75,7 @@ internal fun UsualMealCard(
             Modifier
                 .weight(1f)
                 .testTag("catchUp.time")
+                .followedBy(focus, timePlace(usual.timeMillis))
                 .clickable(role = Role.Button) { onElse(usual.timeMillis) }
                 .spokenAs(other)
                 .padding(start = 14.dp, top = 10.dp, bottom = 10.dp),

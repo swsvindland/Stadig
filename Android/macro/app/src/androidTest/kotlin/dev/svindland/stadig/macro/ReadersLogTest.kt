@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -29,6 +30,7 @@ import dev.svindland.stadig.macro.shared.MacroFoodRow
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogDay
 import dev.svindland.stadig.macro.shared.MacroLogRequest
+import dev.svindland.stadig.macro.shared.MacroMealCard
 import dev.svindland.stadig.macro.shared.MacroReceipt
 import dev.svindland.stadig.macro.shared.logDay
 import dev.svindland.stadig.swift.BridgeResult
@@ -38,6 +40,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** The app's own bridge, whose deletes a test can hold. */
 private class HeldDeletes(
@@ -215,6 +220,24 @@ class ReadersLogTest {
         }
     }
 
+    /** What was logged again is a row of another day's, and the message is about none here. */
+    @Test
+    fun afterWhatWasLoggedAgainItsBackOnTheFood() {
+        open()
+        val food = foods().first()
+        for (button in listOf("toast.dismiss", "toast.undo")) {
+            reader.goTo(scrollTo(food.isIt()))
+            row(food).act("Again")
+            waitFor(button)
+            rule.waitForIdle()
+            scrollTo(hasText("Complete days teach", substring = true))
+            waitUntil("It's far up") { rule.onAllNodes(food.isIt()).fetchSemanticsNodes().isEmpty() }
+            press(button)
+            waitForNo(button)
+            waitForTheReaderOn(food)
+        }
+    }
+
     /** The message comes after all of the page. By there the food is far up, and no longer drawn. */
     @Test
     fun fromThePagesEndItsBackOnTheFood() {
@@ -340,13 +363,33 @@ class ReadersLogTest {
 
     /** A day with nothing left in it has no row to go to. Its line is over it, and says what there is to eat again. */
     @Test
-    fun withTheLastOfTheDayGoneItsOnTheDaysLine() {
-        open()
+    fun withTheLastOfTheDayGoneItsOnTheDaysLine() = theLastOfTheDayGoes()
+
+    /**
+     * The line goes with the day then, and is out of sight over the hours before the last food. What's said of a long name has all of the
+     * list, so nothing in it can be come to before that's answered.
+     */
+    @Test
+    @TwiceTheText
+    fun soItIsAtTwiceTheText() = theLastOfTheDayGoes(hasRoom = false)
+
+    /** On its side it does so too. */
+    @Test
+    @OnItsSide(731, 411)
+    fun soItIsOnItsSide() = theLastOfTheDayGoes()
+
+    private fun theLastOfTheDayGoes(hasRoom: Boolean = true) {
+        open(waitFor = "log.left")
         val foods = foods()
-        for (food in foods.dropLast(1)) scrollTo(food.isIt()).act("Delete")
-        waitUntil("There's one left") { foods().size == 1 }
-        scrollTo(foods.last().isIt()).act("Delete")
-        waitForTheReaderOn("log.left")
+        for (food in foods.dropLast(1)) {
+            scrollTo(food.isIt()).act("Delete")
+            press("toast.dismiss")
+            waitForNo("toast")
+            waitUntil("It has gone") { foods().none { it.id == food.id } }
+        }
+        waitForTheReaderOn(foods.last())
+        row(foods.last()).act("Delete")
+        if (hasRoom) waitForTheReaderOn("log.left") else press("toast.dismiss")
         waitUntil("It's empty") { foods().isEmpty() }
         waitForTheReaderOn("log.left")
     }
@@ -472,6 +515,102 @@ class ReadersLogTest {
             rule.waitForIdle()
         }
         return rule.onAllNodesWithTag(tag)[nodes(tag).indexOfFirst(reader::comesTo)]
+    }
+
+    private fun hourOf(millis: Long) = "log.add.${Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour}"
+
+    private fun openTheLoggerAt(hour: String) {
+        scrollTo(hasTestTag(hour)).press()
+        waitFor("logger.savedMeal")
+    }
+
+    private fun closeTheLogger() {
+        press("logger.done")
+        waitForNo("logger")
+    }
+
+    /** Logged to Tuesday from the logger that's open. */
+    private fun log(words: String) {
+        type(words)
+        rule.onNodeWithTag("logger.search").performImeAction()
+        waitUntil("It says so") {
+            val said = hasTestTag("toast.message") and hasText(words, substring = true, ignoreCase = true)
+            rule.onAllNodes(said).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** The meal of Tuesday's with a food that isn't one of these. */
+    private fun mealWithMoreThan(before: List<MacroFoodRow>): MacroMealCard {
+        val known = before.map { it.id }
+        return day(TUESDAY).items.firstNotNullOf { item ->
+            item.meal?.takeIf { meal -> meal.foods.any { it.id !in known } }
+        }
+    }
+
+    /** How far down the day's list is. */
+    private fun down() =
+        rule
+            .onNodeWithTag("log.list")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+
+    private fun waitForTheReaderOnTheHeadOf(meal: MacroMealCard) {
+        // By its time too: a day has more than one snack.
+        val time = Instant.ofEpochMilli(meal.startMillis).atZone(ZoneId.systemDefault())
+        val words = "${meal.title}, ${DateTimeFormatter.ofPattern("h:mm").format(time)}"
+        val head = hasTestTag("log.meal") and hasText(words, substring = true)
+        waitUntil("It's on $words") {
+            rule.onAllNodes(head).fetchSemanticsNodes().isNotEmpty() && reader.isOn(rule.onNode(head))
+        }
+    }
+
+    /** An hour goes once there's a meal at it, and is there again when that's taken back. */
+    @Test
+    fun fromTheLoggerItsBackOnTheHourOrOnTheMealThatsThereNow() {
+        open()
+        val time = day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }
+        val hour = hourOf(time)
+        openTheLoggerAt(hour)
+        closeTheLogger()
+        waitForTheReaderOn(hour)
+        openTheLoggerAt(hour)
+        val (before, down) = foods() to down()
+        log("banana")
+        closeTheLogger()
+        val meal = mealWithMoreThan(before)
+        assertEquals("It's at the hour", time, meal.startMillis)
+        waitForNo(hour)
+        waitForTheReaderOnTheHeadOf(meal)
+        // What the message covers of the logger, over its keyboard, it doesn't cover here.
+        assertEquals("The page hasn't moved", down, down(), 0f)
+        press("toast.undo")
+        waitForTheReaderOn(hour)
+    }
+
+    /** The time can be another by then, with the hour there still and the food in a meal further down than what's drawn. */
+    @Test
+    fun fromTheLoggerItsOnTheMealThatHasTheFoodWheneverThatIs() {
+        open()
+        val time = day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }
+        val hour = hourOf(time)
+        openTheLoggerAt(hour)
+        press("logger.pickTime")
+        waitFor("timePicker.usual")
+        rule.letADoubleTapPass()
+        rule.onAllNodesWithTag("timePicker.usual").onLast().press()
+        waitFor("logger.search")
+        val before = foods()
+        log("banana")
+        // Taken back before the logger is closed, so the one before it is the last.
+        log("chicken")
+        press("toast.undo")
+        waitUntil("It's taken back") { foods().size == before.size + 1 }
+        closeTheLogger()
+        val meal = mealWithMoreThan(before)
+        assertTrue("It isn't at the hour", meal.startMillis > time)
+        waitForTheReaderOnTheHeadOf(meal)
+        scrollTo(hasTestTag(hour)).assertIsDisplayed()
     }
 
     /** Two foods logged now, and the page of what they are together. */

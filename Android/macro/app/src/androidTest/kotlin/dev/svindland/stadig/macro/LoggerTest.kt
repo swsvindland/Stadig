@@ -27,6 +27,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -256,11 +257,14 @@ class LoggerTest {
     private fun nodes(tag: String): List<SemanticsNode> =
         rule.onAllNodes(hasTestTag(tag) and isPlaced).fetchSemanticsNodes()
 
-    private fun waitUntil(condition: () -> Boolean) = rule.waitUntil(timeoutMillis = READY_MILLIS, condition)
+    private fun waitUntil(
+        what: String = "It's as it should be",
+        condition: () -> Boolean,
+    ) = rule.waitUntil(what, READY_MILLIS, condition)
 
-    private fun waitFor(tag: String) = waitUntil { nodes(tag).isNotEmpty() }
+    private fun waitFor(tag: String) = waitUntil("$tag is there") { nodes(tag).isNotEmpty() }
 
-    private fun waitForNo(tag: String) = waitUntil { nodes(tag).isEmpty() }
+    private fun waitForNo(tag: String) = waitUntil("$tag has gone") { nodes(tag).isEmpty() }
 
     /** All there is to list for what's in the field is listed, and a tap on it counts. */
     private fun waitForRows() {
@@ -760,6 +764,59 @@ class LoggerTest {
             InstrumentationRegistry.getInstrumentation().sendKeySync(key)
         }
         rule.waitForIdle()
+    }
+
+    /** From an hour with its Enter, and back by Done's: the hour goes once there's a meal at it, and the first thing on the page is for another day. */
+    @Test
+    fun aKeyboardIsBackOnTheHourOrOnTheMealThatsThereNow() {
+        show("-tab", "log", "-daysAgo", "1")
+        waitFor("log.left")
+        val hour = "log.add.${at(day(TUESDAY).items.firstNotNullOf { it.hours?.offered?.firstOrNull() }).hour}"
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+
+        // The window can hear a moment later that no finger is in use, and nothing but a field takes the focus until then.
+        fun enter(tag: String) {
+            val node = rule.onNodeWithTag(tag)
+            waitUntil("$tag has the focus") {
+                node.performSemanticsAction(SemanticsActions.RequestFocus)
+                node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+            }
+            rule.letADoubleTapPass()
+            node.performKeyInput { pressKey(Key.Enter) }
+        }
+
+        fun openTheLogger() {
+            rule.onNodeWithTag("log.list").performScrollToNode(hasTestTag(hour))
+            enter(hour)
+            waitFor("logger.search")
+            waitForRows()
+        }
+
+        fun close() {
+            enter("logger.done")
+            waitForNo("logger.search")
+            rule.waitForIdle()
+        }
+        openTheLogger()
+        close()
+        rule.onNodeWithTag(hour).assertIsFocused()
+        openTheLogger()
+        val before = foods(TUESDAY)
+        type("banana")
+        rule.onNodeWithTag("logger.search").performKeyInput { pressKey(Key.Enter) }
+        waitUntil { foods(TUESDAY).size == before.size + 1 }
+        close()
+        assertEquals("The hour has gone", emptyList<SemanticsNode>(), nodes(hour))
+        val logged = (foods(TUESDAY) - before.toSet()).single().id
+        val meal =
+            day(TUESDAY).items.firstNotNullOf { item ->
+                item.meal?.takeIf {
+                    logged in
+                        it.foods.map(MacroFoodRow::id)
+                }
+            }
+        val words = "${meal.title}, ${DateTimeFormatter.ofPattern("h:mm").format(at(meal.startMillis))}"
+        rule.onNode(hasTestTag("log.meal") and hasText(words, substring = true)).assertIsFocused()
     }
 
     @Test

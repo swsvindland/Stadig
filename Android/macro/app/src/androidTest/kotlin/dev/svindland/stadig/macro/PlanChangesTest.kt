@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -188,6 +190,7 @@ class PlanChangesTest {
         assertInOrder("plan.goalsChanged", "plan.goalsReplan", "plan.currentPhase")
         rule.onNodeWithTag("plan.goalsReplan").performClick()
         waitFor("replan.goals")
+        rule.onNodeWithTag("replan.sheet").assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Replan"))
     }
 
     /** What the data decided, and to cut on all the same. The card stays through the week, to say what was. */

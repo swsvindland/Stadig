@@ -53,6 +53,10 @@ class RowsInSightTest {
 
     private var rows by mutableStateOf(listOf("a", "b", "c"))
     private var said by mutableStateOf<UndoMessage?>(null)
+    private val brought = mutableListOf<String?>()
+
+    /** The page's, for a test to change. */
+    private var bring: (String?) -> Unit = brought::add
     private var menu by mutableStateOf(false)
     private lateinit var scroll: ScrollState
     private lateinit var focus: RowsFocus
@@ -66,7 +70,7 @@ class RowsInSightTest {
         rule.setContent {
             MacroTheme {
                 RootPage(problem = null, said) {
-                    focus = rememberRowsFocus()
+                    focus = rememberRowsFocus().also { it.bring = { row -> bring(row) } }
                     window = LocalWindowInfo.current
                     undo = LocalUndoAction.current
                     Column(Modifier.fillMaxSize().testTag("page").verticalScroll(scroll)) {
@@ -76,6 +80,7 @@ class RowsInSightTest {
                                 BasicText(id, Modifier.followedBy(focus, id).testTag(id).height(height))
                             }
                         }
+                        BasicText("not a row", Modifier.testTag("other").height(60.dp))
                         Box(Modifier.testTag("low").size(100.dp, 20.dp).clickable {})
                         Spacer(Modifier.height(2000.dp))
                     }
@@ -92,12 +97,16 @@ class RowsInSightTest {
 
     private fun isThere(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun waitForTheReaderOn(tag: String) = rule.waitUntil("It's on $tag", 5_000) { reader.isOn(node(tag)) }
+    private fun waitForTheReaderOn(tag: String) =
+        rule.waitUntil("It's on $tag", 5_000) {
+            isThere(tag) &&
+                reader.isOn(node(tag))
+        }
 
     /** Each says the same, whichever row it's about, and so is as high as the others. Its Undo has the row be the first again. */
-    private fun say(row: String) {
+    private fun say(row: String?) {
         val takeBack = {
-            rows = listOf(row) + rows
+            rows = listOfNotNull(row) + rows
             said = null
         }
         said = UndoMessage(Any(), "Deleted", "Undo", "Dismiss", onUndo = takeBack, onGone = {}, row = row)
@@ -238,7 +247,11 @@ class RowsInSightTest {
     @Test
     fun itsClearOfTheMessageBeforeItHasTheFocus() {
         val foot = goOnFromAToTheFoot()
-        frames { reader.isOn(node("b")) }
+        // Looked at between two frames too: the page is there with the next one.
+        rule.waitUntil("It's on b", 5_000) {
+            rule.mainClock.advanceTimeBy(1, ignoreFrameDuration = true)
+            reader.isByComposeOn(node("b"))
+        }
         val end = node("b").fetchSemanticsNode().boundsInRoot.bottom
         val message = with(rule.density) { 72.dp.roundToPx() }
         assertTrue("It ends at $end of $foot", end <= foot - message + 1)
@@ -282,7 +295,10 @@ class RowsInSightTest {
         rule.runOnUiThread { val _ = scroll.dispatchRawDelta(row.positionInRoot.y + row.size.height - foot) }
         rule.waitForIdle()
         reader.goTo(node("a"))
-        rule.runOnUiThread { focus.leave("a", listOf("a", "b")) { rows = listOf("a", "b") } }
+        rule.runOnUiThread {
+            bring = { rows = listOf("a", "b") }
+            focus.leave("a", listOf("a", "b"))
+        }
         waitForTheReaderOn("b")
         rule.waitForIdle()
         val end = node("b").fetchSemanticsNode().boundsInRoot.bottom
@@ -296,7 +312,8 @@ class RowsInSightTest {
         rule.waitForIdle()
         reader.goTo(node("a"))
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) { if ("a" !in rows) rows = listOf(it) + rows } }
+        bring = { if ("a" !in rows) rows = listOfNotNull(it) + rows }
+        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) }
         say("a")
         rule.mainClock.advanceTimeBy(100)
         assertTrue("It's on its way", reader.isOn(node("a")))
@@ -313,7 +330,8 @@ class RowsInSightTest {
         rule.waitForIdle()
         reader.goTo(node("a"))
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) { if ("a" !in rows) rows = listOf(it) + rows } }
+        bring = { if ("a" !in rows) rows = listOfNotNull(it) + rows }
+        rule.runOnUiThread { focus.leave("a", listOf("a", "b", "c")) }
         say("a")
         rule.mainClock.advanceTimeBy(100)
         val times =
@@ -478,7 +496,7 @@ class RowsInSightTest {
         say("a")
         frames { isThere("toast") }
         rows = listOf("c")
-        rule.mainClock.advanceTimeBy(80)
+        rule.mainClock.advanceTimeBy(200)
         rule.runOnUiThread { focus.leave("b", listOf("b", "c")) }
         rows = listOf("b", "c")
         rule.mainClock.autoAdvance = true
@@ -508,12 +526,48 @@ class RowsInSightTest {
     /** Two fingers swipe a row away with the focus on another. */
     @Test
     fun thePageStaysWhereItIsForWhoeverIsElsewhere() {
-        val brought = mutableListOf<String>()
         reader.goTo(node("c"))
-        rule.runOnUiThread { focus.leave("a", rows) { brought += it } }
-        assertEquals(emptyList<String>(), brought)
+        rule.runOnUiThread { focus.leave("a", rows) }
+        assertEquals(emptyList<String?>(), brought)
         reader.goTo(node("a"))
-        rule.runOnUiThread { focus.leave("a", rows) { brought += it } }
+        rule.runOnUiThread { focus.leave("a", rows) }
         assertEquals(listOf("b"), brought)
+    }
+
+    /** What's been logged or moved is no row that has gone from here, and what the focus was on is there still. It needn't have a name. */
+    @Test
+    fun aMessageThatsAboutNoRowSendsItBackToWhereItWas() {
+        for ((at, was) in listOf("c", "other").withIndex()) {
+            reader.goTo(node(was))
+            say(row = null)
+            rule.waitUntil("The message is up", 5_000) { isThere("toast.dismiss") }
+            rule.waitForIdle()
+            rule.letADoubleTapPass()
+            reader.goTo(node("toast.dismiss"))
+            rule.onNodeWithTag("toast.dismiss").performClick()
+            rule.waitUntil("It has gone", 5_000) { !isThere("toast") }
+            waitForTheReaderOn(was)
+            assertEquals("The page has a row to bring, by its name", "c", brought.first())
+            assertEquals(at + 1, brought.size)
+        }
+    }
+
+    /** The next one comes as Undo has the focus: from there it goes back to where it was before the first. */
+    @Test
+    fun soDoesTheOneThatTakesItsPlace() {
+        reader.goTo(node("c"))
+        say(row = null)
+        rule.waitUntil("The message is up", 5_000) { isThere("toast.dismiss") }
+        rule.waitForIdle()
+        reader.goTo(node("toast.dismiss"))
+        val first = said
+        say(row = null)
+        rule.waitUntil("The next is up", 5_000) { said !== first && isThere("toast.dismiss") }
+        rule.waitForIdle()
+        rule.letADoubleTapPass()
+        reader.goTo(node("toast.dismiss"))
+        rule.onNodeWithTag("toast.dismiss").performClick()
+        rule.waitUntil("It has gone", 5_000) { !isThere("toast") }
+        waitForTheReaderOn("c")
     }
 }
