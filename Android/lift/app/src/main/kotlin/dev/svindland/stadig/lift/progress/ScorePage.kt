@@ -51,6 +51,7 @@ import dev.svindland.stadig.lift.shared.ProgressText
 import dev.svindland.stadig.lift.shared.ScoreScreen
 import dev.svindland.stadig.lift.shared.ScoreText
 import dev.svindland.stadig.lift.shared.ScoreViewModel
+import dev.svindland.stadig.lift.shared.formatNumber
 import dev.svindland.stadig.lift.sources.SourcesLink
 import dev.svindland.stadig.lift.shared.R as SharedR
 
@@ -125,8 +126,8 @@ internal fun ScoreCard(
 }
 
 /**
- * Endurance: the score, the cardio in a week, how the heart settles, the latest test and what to do when it lags. iOS's VO₂ max and
- * resting heart rate come from Health, which the app doesn't read here.
+ * Endurance: the score, what Health Connect has of the heart, the cardio in a week, how the heart settles, the latest test and what to do
+ * when it lags.
  */
 @Composable
 private fun EnduranceCard(endurance: EnduranceView) {
@@ -144,6 +145,16 @@ private fun EnduranceCard(endurance: EnduranceView) {
             LevelledRuler(fraction, needsWork = false, Modifier.padding(bottom = 4.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val vo2Max = endurance.vo2Max?.let { formatNumber(it, 1, numberLocale()) }
+            ScoreFact(
+                stringResource(SharedR.string.endurance_vo2_max),
+                vo2Max ?: stringResource(SharedR.string.endurance_from_watch),
+            )
+            val resting = endurance.restingHeartRate?.let { stringResource(SharedR.string.endurance_bpm, it) }
+            ScoreFact(
+                stringResource(SharedR.string.endurance_resting),
+                resting ?: stringResource(SharedR.string.endurance_none),
+            )
             val minutes = stringResource(SharedR.string.endurance_minutes, endurance.cardioMinutes)
             ScoreFact(stringResource(SharedR.string.endurance_cardio), minutes)
             endurance.recoveryImproving?.let { improving ->

@@ -34,6 +34,7 @@ import dev.svindland.stadig.design.Said
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.ignoringSecondTap
 import dev.svindland.stadig.design.strings
+import dev.svindland.stadig.health.rememberHealthDoors
 import dev.svindland.stadig.lift.body.BodyPage
 import dev.svindland.stadig.lift.body.MeasurementSheet
 import dev.svindland.stadig.lift.body.PhotoNotAdded
@@ -85,6 +86,8 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeightStepViewModel
 import dev.svindland.stadig.lift.today.AssessmentPage
+import dev.svindland.stadig.lift.today.OnSteps
+import dev.svindland.stadig.lift.today.StepsPage
 import dev.svindland.stadig.lift.today.TodayPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +100,10 @@ data object TodayKey : NavKey
 /** What the assessment has learned, over Today. */
 @Serializable
 data object AssessmentKey : NavKey
+
+/** The step aim in full, over Today. */
+@Serializable
+data object StepsKey : NavKey
 
 /** The live session's page, over the tabs. Back minimizes it: the session keeps running, and Today and the bar offer Resume. */
 @Serializable
@@ -290,6 +297,7 @@ fun MainScreen(
                             onOpenBody = { if (stacks.top == TodayKey) stacks.select(MainTab.BODY) },
                             onReplan = { planNextBlock(replan = true, today.read) },
                             onSettings = { stacks.open(SettingsKey, from = TodayKey) },
+                            steps = onSteps(health) { stacks.open(StepsKey, from = TodayKey) },
                             arguments = arguments,
                             launchSheet = arguments.todaySheet.takeUnless { sheetLaunched },
                             onLaunched = { sheetLaunched = true },
@@ -307,6 +315,12 @@ fun MainScreen(
                     AssessmentPage(
                         viewModel { TodayViewModel(model, createSavedStateHandle()) },
                         onBack = { stacks.close(AssessmentKey) },
+                    )
+                }
+                entry<StepsKey> {
+                    StepsPage(
+                        viewModel { TodayViewModel(model, createSavedStateHandle()) },
+                        onBack = { stacks.close(StepsKey) },
                     )
                 }
                 // The tabs change places at once, as iOS's do: neither is a page over the other.
@@ -491,6 +505,16 @@ fun MainScreen(
         }
     }
     Said(ranOut, tag = "session.holdRanOut")
+}
+
+/** What Today's steps do with the rounds of [health]; without it there's no Health Connect, and Swift says nothing of steps to wait for. */
+@Composable
+private fun onSteps(
+    health: LiftHealth?,
+    onOpen: () -> Unit,
+): OnSteps {
+    val doors = health?.let { rememberHealthDoors(it.sync) }
+    return OnSteps(onOpen, { doors?.connect() }, { doors?.manage() }, doors?.isShut == true)
 }
 
 /** Time enough for a screen reader to have begun on it. */

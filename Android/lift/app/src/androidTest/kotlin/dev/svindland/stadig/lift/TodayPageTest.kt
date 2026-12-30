@@ -63,6 +63,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeekDayView
 import dev.svindland.stadig.lift.today.AssessmentCard
+import dev.svindland.stadig.lift.today.OnSteps
 import dev.svindland.stadig.lift.today.PageHeading
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeResult
@@ -141,6 +142,7 @@ private val REST_DAY =
         quests = emptyList(),
         steps = null,
         stepsWaiting = null,
+        stepsPending = false,
         declared = emptyList(),
         logged = emptyList(),
         weekQuestions = null,
@@ -313,6 +315,7 @@ class TodayPageTest {
         onOpenBody = {},
         onReplan = {},
         onSettings = {},
+        steps = OnSteps({}, {}, {}, isShut = false),
         arguments = LaunchArguments.NONE.copy(uiTesting = true),
         launchSheet = launchSheet,
         onLaunched = onLaunched,

@@ -68,7 +68,7 @@
     <string name="proportions_target">target %1$s</string>
     <string name="proportions_on_target">on target</string>
     <string name="proportions_body_fat">Body fat</string>
-    <string name="proportions_from_health">from Health</string>
+    <string name="proportions_from_health">from Health Connect</string>
     <string name="proportions_entered">entered</string>
     <string name="proportions_tape_estimate">tape estimate, a soft signal</string>
     <string name="proportions_ffmi">FFMI</string>
@@ -109,7 +109,9 @@
     <string name="measurements_unsided">Before sides were measured</string>
     <string name="measurements_weight">Body weight</string>
     <string name="measurements_body_fat">Body fat</string>
-    <!-- Android's own (P183): nothing else gives the app a weight here yet. -->
+    <!-- iOS's, where Health Connect gives the app a weight. -->
+    <string name="measurements_weight_from_health">Weight usually comes from Health Connect or Stadig Macro.</string>
+    <!-- Android's own (P183), where it doesn't. -->
     <string name="measurements_weight_footer">Stadig Lift works from the last weight you enter here.</string>
     <string name="measurements_refused">Type a number, such as 85.5</string>
 

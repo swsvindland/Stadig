@@ -51,7 +51,7 @@ data class LaunchArguments(
      * (`measurements`), or over any tab (`nextBlock`, `replan`; see [nextBlockReplans]).
      */
     val sheet: String? = null,
-    /** `-todayPage <page>`: open that page over Today (`assessment`), which Today reads. */
+    /** `-todayPage <page>`: open that page over Today (`assessment`, `steps`), which Today reads. */
     val todayPage: String? = null,
     /** `-lifeMode <kind>`: open a new life mode of that kind (`vacation`, `crunch`, `injury`, `illness`) over Plan; see [planSheet]. */
     val lifeMode: String? = null,

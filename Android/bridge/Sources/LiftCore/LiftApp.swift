@@ -189,7 +189,8 @@ public final class LiftApp {
         let state = try current(moment)
         return BridgeJSON.string(
             TodayScreen(
-                state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live, stepsWaiting: stepsWaiting(state, moment)))
+                state, moment: moment, minutes: minutes == 0 ? nil : Int(minutes), live: live, stepsWaiting: stepsWaiting(state, moment),
+                stepsPending: stepsPending(state, moment)))
     }
 
     /// Onboarding's screen for a request (an `OnboardingRequest`), as `BridgeJSON` of an `OnboardingScreen`. Nothing
@@ -580,6 +581,7 @@ public final class LiftApp {
         publishing.scores = nil
         publishing.summary = nil
         publishing.calendar = nil
+        publishing.weights = OwnWeights()
         unsavedScores = [:]
         unsavedScoresLogged = false
         setup = nil

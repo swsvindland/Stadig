@@ -1116,6 +1116,7 @@ class ContractTest {
                     ),
                 steps = null,
                 stepsWaiting = null,
+                stepsPending = false,
                 declared = listOf(DeclaredView(TODAY_CLASS, "BJJ", "Evening", logged = true)),
                 logged =
                     listOf(
@@ -1230,6 +1231,7 @@ class ContractTest {
                 quests = emptyList(),
                 steps = null,
                 stepsWaiting = null,
+                stepsPending = false,
                 declared = emptyList(),
                 logged = emptyList(),
                 weekQuestions = null,

@@ -186,21 +186,39 @@ extension LiftApp {
         }
     }
 
+    /// Whether the steps, or why there are none, are still to come. A look that couldn't tell and a reading that failed are over all the same.
+    func stepsPending(_ state: ReadState, _ moment: Moment) -> Bool {
+        guard state.analysis?.steps == nil, stepsWaiting(state, moment) == nil else { return false }
+        guard health.standing != nil else { return !health.knowsChoice }
+        return readsFromHealth(.steps) && (health.isAwaited || health.lastRead == nil)
+    }
+
+    /// Whether the kind comes from Health Connect as things stand.
+    func readsFromHealth(_ kind: HealthKind) -> Bool {
+        switch health.standing?.state {
+        case .connected, .savingOff: health.allowed.contains(kind)
+        case nil, .unavailable, .missing, .disconnected, .notAsked, .refused: false
+        }
+    }
+
     /// What a screen shows by Health Connect.
     private struct HealthShown {
         var values: HealthValues
         var waiting: StepsWaiting?
+        var pending: Bool
     }
 
     private func healthShown(_ moment: Moment) throws(LiftCoreError) -> HealthShown {
-        HealthShown(values: health.values, waiting: stepsWaiting(try current(moment), moment))
+        let state = try current(moment)
+        return HealthShown(values: health.values, waiting: stepsWaiting(state, moment), pending: stepsPending(state, moment))
     }
 
     /// The analysis again if there's news in the values, and the revision on if a screen shows something else for it.
     private func settle(since before: HealthShown, _ moment: Moment) throws(LiftCoreError) {
         let hasNews = health.values != before.values
         if hasNews { try analyseAgain(moment) }
-        if try healthShown(moment).waiting != before.waiting || hasNews { revision += 1 }
+        let shown = try healthShown(moment)
+        if hasNews || shown.waiting != before.waiting || shown.pending != before.pending { revision += 1 }
     }
 
     private static func kinds(_ names: some Sequence<String>) throws(LiftCoreError) -> Set<HealthKind> {

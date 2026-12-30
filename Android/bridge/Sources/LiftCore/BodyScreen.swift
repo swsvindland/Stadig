@@ -196,6 +196,8 @@ struct MeasurementScreen: Codable, Equatable {
     var weightUnit: String
     /// The last day there is to pick: today.
     var latestDay: String
+    /// Whether Health Connect gives the app a weight, or would.
+    var weightFromHealth: Bool
     /// There's something in it.
     var canSave: Bool
     /// The status after a save: the sheet closes.
@@ -350,7 +352,7 @@ extension MeasurementDraftView {
 extension MeasurementScreen {
     init(
         _ measurements: BodyMeasurements, opened: MeasurementOpenedView?, stored: BodyMeasurements?, refusals: LiftApp.Refusals,
-        units: UnitPreference, today: Day, done: AppStatus?
+        units: UnitPreference, today: Day, weightFromHealth: Bool, done: AppStatus?
     ) {
         self.init(
             draft: MeasurementDraftView(measurements, opened: opened), isNew: stored == nil,
@@ -359,6 +361,6 @@ extension MeasurementScreen {
                     field: field.rawValue, value: field.shown(in: measurements, units), refused: refusals.numbers.contains(RefusedNumber(field)))
             },
             refusedNews: refusals.news, lengthUnit: units.length.rawValue, weightUnit: units.weight.rawValue, latestDay: today.iso,
-            canSave: !measurements.isEmpty, done: done)
+            weightFromHealth: weightFromHealth, canSave: !measurements.isEmpty, done: done)
     }
 }

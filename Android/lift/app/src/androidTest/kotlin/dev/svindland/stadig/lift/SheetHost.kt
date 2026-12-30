@@ -67,6 +67,7 @@ import dev.svindland.stadig.lift.shared.TodaySheetsViewModel
 import dev.svindland.stadig.lift.shared.TodayViewModel
 import dev.svindland.stadig.lift.shared.WeightStepRequest
 import dev.svindland.stadig.lift.shared.WeightStepScreen
+import dev.svindland.stadig.lift.today.OnSteps
 import dev.svindland.stadig.lift.today.TodayPage
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -294,6 +295,7 @@ internal class SheetHost(
                     onOpenBody = {},
                     onReplan = {},
                     onSettings = {},
+                    steps = OnSteps({}, {}, {}, isShut = false),
                     arguments = LaunchArguments.NONE.copy(uiTesting = true),
                     asksRecovery = true,
                     onRecoveryAsked = {},
@@ -394,6 +396,12 @@ internal class SheetHost(
 
     /** The app looks again how things stand with Health Connect, with nobody away from it: for [tabs] that were given one. */
     fun looks() = rule.runOnUiThread { checkNotNull(rounds).sync.look() }
+
+    /** How things stand with the Health Connect that [tabs] was given, by Swift's word for it; null until it has said. */
+    fun healthStands(): String? =
+        checkNotNull(rounds)
+            .sync.link.value
+            ?.state
 
     /** Does [act] with the activity that's open. */
     fun onActivity(act: (ComponentActivity) -> Unit) {

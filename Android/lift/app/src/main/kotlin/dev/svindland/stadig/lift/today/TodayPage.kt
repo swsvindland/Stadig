@@ -106,7 +106,7 @@ private const val PERCENT = 100f
  * [sheets] has the sheets over it, and [tape] the one that opens over the check-in; [launchSheet] is one a debug launch opens, and
  * [onLaunched] says it has. [onOpenSession] opens the session's page: when Start has begun one, and on Resume. [onOpenAssessment] opens
  * the assessment's, [onOpenProgress] Progress, which has the scores in full, [onOpenBody] Body, for the tape, [onReplan] the sheet that
- * rebuilds the plan, and [onSettings] Settings.
+ * rebuilds the plan, [onSettings] Settings, and [steps] the steps' page or Health Connect.
  *
  * Start asks for notifications the first time ([arguments] says when not to). While [asksRecovery], the gym's sauna question pops up
  * too; [onRecoveryAsked] is it being answered or put away.
@@ -126,6 +126,7 @@ fun TodayPage(
     onOpenBody: () -> Unit,
     onReplan: () -> Unit,
     onSettings: () -> Unit,
+    steps: OnSteps,
     arguments: LaunchArguments,
     asksRecovery: Boolean,
     onRecoveryAsked: () -> Unit,
@@ -186,6 +187,7 @@ fun TodayPage(
                     onOpenBody = onOpenBody,
                     onReplan = onReplan,
                     onSettings = onSettings,
+                    steps = steps,
                 )
             }
         }
@@ -256,7 +258,9 @@ private fun TodayColumn(
     onOpenBody: () -> Unit,
     onReplan: () -> Unit,
     onSettings: () -> Unit,
+    steps: OnSteps,
 ) {
+    val below = Modifier.ignoringSecondTap(screen.placesBelow(), fromTheFirst = false)
     // An answer takes its row away, and what's under it comes up under the finger: a double tap on Didn't would put the week away. So
     // does a sheet that's saved, at once on a phone whose animations are off.
     Column(
@@ -290,7 +294,9 @@ private fun TodayColumn(
             },
             onReplan = onReplan,
             onRooms = model::answerRecovery,
+            steps = steps,
             onLog = { onOpen(TodaySheet.LogActivity(declaredID = it.recurringID, week = null)) },
+            modifier = below,
         )
         screen.weekQuestions?.let { questions ->
             val week = questions.week
@@ -303,6 +309,7 @@ private fun TodayColumn(
                     logOther = { onOpen(TodaySheet.LogActivity(declaredID = null, week = week)) },
                     done = { model.putWeekAway(week) },
                 ),
+                below,
             )
         }
     }
@@ -317,14 +324,24 @@ private fun TodayScreen.places(): List<Any?> =
         banners.map { it.id },
         reentry,
         assessment != null,
-        actions.map { it.id },
         replan != null,
         recovery != null,
-        quests.map { it.id },
-        declared.map { it.recurringID },
-        logged.map { it.id },
         weekQuestions?.week,
         weekQuestions?.classes,
+    )
+
+/**
+ * What a reading of Health Connect brings as well, in the card of things to do and under it. It lands a moment after each launch, just as
+ * somebody taps Start, and nothing above that card moves for it: so the card and what's under it hold a tap back, and not the page.
+ */
+private fun TodayScreen.placesBelow(): List<Any?> =
+    listOf(
+        actions.map { it.id },
+        quests.map { it.id },
+        steps != null,
+        stepsWaiting,
+        declared.map { it.recurringID },
+        logged.map { it.id },
     )
 
 /** Today couldn't be read: what's here is from before, if anything is. */

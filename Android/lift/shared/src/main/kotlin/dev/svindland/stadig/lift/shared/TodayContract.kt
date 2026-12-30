@@ -54,6 +54,8 @@ data class TodayScreen(
      * Connect isn't connected) or "notAllowed".
      */
     val stepsWaiting: String?,
+    /** Whether they may still come: Health Connect hasn't been looked at since the app was opened, or what was asked for isn't in. */
+    val stepsPending: Boolean,
     /** Outside the gym: the classes declared for today. */
     val declared: List<DeclaredView>,
     /** What else is logged today. */

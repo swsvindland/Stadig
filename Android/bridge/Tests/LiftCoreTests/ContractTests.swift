@@ -831,6 +831,7 @@ extension TodayScreen {
             QuestView(id: "lift-2026-10-21-walk", title: "30-minute walk", detail: "Steps are behind the aim.", minutes: 30, moved: false),
             QuestView(id: "lift-2026-10-21-core", title: "Core this evening", detail: "It didn't fit.", minutes: nil, moved: true),
         ],
+        stepsPending: false,
         declared: [DeclaredView(recurringID: contractClass, activity: "BJJ", timeOfDay: "Evening", logged: true)],
         logged: [LoggedView(id: "9D2C7F10-4B1E-4E0B-8A35-6C1D9F2E7B44", activity: "Running", minutes: 35, intensity: 7)],
         weekQuestions: WeekQuestionsView(
@@ -866,7 +867,8 @@ extension TodayScreen {
         today: "2026-12-12",
         week: (7...13).map { WeekDayView(day: "2026-12-\(String(format: "%02d", $0))", trained: false, planned: false, isToday: $0 == 12) },
         banners: [], reentry: false, session: nil, note: nil, hasBlock: false, live: nil, shortOnTime: [], minutes: nil, scores: [],
-        assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], declared: [], logged: [], weekQuestions: nil)
+        assessment: nil, actions: [], replan: nil, recovery: nil, quests: [], stepsPending: false, declared: [],
+        logged: [], weekQuestions: nil)
 }
 
 extension TodayScreen {
@@ -1868,7 +1870,8 @@ extension MeasurementScreen {
             MeasurementFieldView(field: "neckCm", value: nil, refused: false), MeasurementFieldView(field: "waistCm", value: 85.6, refused: true),
             MeasurementFieldView(field: "armCm", value: 36.5, refused: false), MeasurementFieldView(field: "weightKg", value: 80.3, refused: false),
         ],
-        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", canSave: true, done: .contractOnboarded)
+        refusedNews: 2, lengthUnit: "cm", weightUnit: "kg", latestDay: "2026-12-16", weightFromHealth: true, canSave: true,
+        done: .contractOnboarded)
 }
 
 extension SettingsScreen {

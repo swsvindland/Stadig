@@ -461,6 +461,31 @@ extension LiftCoreSuites {
             }
         }
 
+        /// A page of the steps that has neither them nor a reason waits only while there may be either.
+        @Test func whetherTheStepsMayStillCome() throws {
+            let phone = try Self.setUp()
+            func pending() throws -> Bool { try phone.today().stepsPending }
+            #expect(try pending(), "nobody has looked")
+            try phone.ask()
+            #expect(try pending(), "they're being read")
+            let before = try phone.ask().status.revision
+            // It couldn't be read, and that's news too: the page has to hear that nothing comes.
+            #expect(try phone.read { $0.failed = ["steps"] }.revision > before)
+            #expect(try !pending() && phone.today().stepsWaiting == nil)
+            try phone.read { $0.steps = Self.steps(5_000, days: 30) }
+            #expect(try !pending() && phone.today().steps != nil)
+            for (availability, granted) in [("missing", nil), ("unavailable", [Kind]?.none)] {
+                try phone.ask(availability: availability, granted: granted)
+                #expect(try !pending() && phone.today().steps == nil && phone.today().stepsWaiting == nil, "\(availability)")
+            }
+            // Where there's a reason nothing is waited for, whether it's read again or not.
+            try phone.ask("asked", granted: [.weight])
+            #expect(try !pending())
+            let other = try Self.setUp()
+            try other.ask(availability: nil, granted: nil)
+            #expect(try !other.today().stepsPending, "Health Connect didn't answer")
+        }
+
         /// Nothing has been read, and what Today says of the steps is another thing all the same: it has to be asked for again.
         @Test func anotherWaitMovesTheRevision() throws {
             let phone = try Self.setUp()
@@ -865,6 +890,22 @@ extension LiftCoreSuites {
             #expect(answer.link?.state == "connected" && answer.read != nil)
         }
 
+        @Test func anEraseForgetsWhatWasRead() throws {
+            let phone = try Self.setUp()
+            try phone.read { reading in
+                reading.weight = HealthSample(atMillis: Self.now, value: 81)
+                reading.workouts = [try Self.run()]
+            }
+            #expect(try phone.values.weight?.value == 81 && !Self.workouts(phone.app).isEmpty)
+            let plan = try #require(try phone.ask(force: true).read)
+            _ = try phone.app.debugErase(nowMillis: Self.now, zoneID: Today.oslo)
+            #expect(try phone.values == HealthValues() && Self.workouts(phone.app).isEmpty)
+            var reading = Self.nothing(plan.ticket)
+            reading.weight = HealthSample(atMillis: Self.now, value: 81)
+            try phone.take(reading)
+            #expect(phone.values == HealthValues(), "asked for before the erase")
+        }
+
         @Test func sampleStepsStandInUntilThereAreSome() throws {
             let phone = Phone(try PlanScreenTests.seeded())
             #expect(try phone.today().steps != nil)
@@ -874,15 +915,18 @@ extension LiftCoreSuites {
 
         // MARK: What Stadig Macro gets
 
-        /// A phone that shares with Stadig Macro, with two sessions done, and what's in its files at the time.
-        static func sharing(_ body: (Phone, _ files: () -> [String: Data]) throws -> Void) throws {
+        /// A phone that shares with Stadig Macro, with two sessions done or those in `sessions`, and what's in its files at the time.
+        static func sharing(
+            _ answers: OnboardingAnswers = Today.answers, sessions done: [SessionRecord]? = nil,
+            _ body: (Phone, _ files: () -> [String: Data]) throws -> Void
+        ) throws {
             let folder = try LiftAppSharedTests.Phone()
             defer { folder.remove() }
-            let phone = Phone(try folder.setUp())
+            let phone = Phone(try folder.setUp(answers))
             var sessions = [try Today.session(14, "Upper A"), try Today.session(15, "Lower A")]
             // With a sore knee as well, short nights are enough to be strained by.
             sessions[1].feedback = SessionFeedback(jointPain: [.knee])
-            try phone.app.save(sessions)
+            try phone.app.save(done ?? sessions)
             _ = try phone.today()
             try body(phone) { LiftAppSharedTests.bytes(folder) }
         }
@@ -981,7 +1025,7 @@ extension LiftCoreSuites {
                 let state = try phone.app.current(moment)
                 let input = phone.app.liftState(state, profile: try #require(state.profile), moment)
                 var whole = Analyst.summary(input, try #require(state.analysis))
-                let own = LiftApp.withoutHealth(whole, of: input)
+                let own = LiftApp.withoutHealth(whole, of: input, sessions: input.sessions)
                 whole.stats = own.stats
                 #expect(whole != own, "there's nothing to leave out")
                 let after = try Self.places(files())
@@ -1007,6 +1051,175 @@ extension LiftCoreSuites {
                 #expect(own.steps?.onTrack == false && own.fatigue != plain.fatigue && phone.app.read?.activities.count == 1)
                 #expect(files() == before)
             }
+        }
+
+        /// The scores do cross, and people are told which of them have something of Health Connect's in them: on the app's page of reasons
+        /// (`health_shares`) and in what Google Play is told. These are the ones that move, and no other does for any kind.
+        @Test(arguments: [
+            (Kind.weight, [StatKind.strength]), (.vo2Max, [.endurance]), (.restingHeartRate, [.endurance]), (.workouts, [.endurance, .discipline]),
+            (.bodyFat, []), (.sleep, []), (.hrv, []), (.steps, []),
+        ]) func theScoresWithSomethingOfItInThem(_ kind: Kind, _ scores: [StatKind]) throws {
+            var answers = Today.answers
+            // A class on Tuesday evenings, which the other app's run was; and fewer sessions than there should be by now.
+            answers.recurring = [
+                RecurringAnswer(id: Today.bjjID, activity: "running", weekdays: [2], minutes: 40, intensity: 7, timeOfDay: "evening")
+            ]
+            try Self.sharing(answers, sessions: [try Today.session(14, "Upper A")]) { phone, files in
+                var settings = try #require(phone.app.database.all(LiftSettings.self).first)
+                settings.assessmentStart = Today.december(7)
+                settings.updatedAt = Date(millis: Self.now)
+                try phone.app.save([settings])
+                try phone.app.save([
+                    MeasurementRecord(BodyMeasurements(day: Today.december(14), shouldersCm: 120, waistCm: 84), updatedAt: Date(millis: Self.now))
+                ])
+                _ = try phone.today()
+                func published() throws -> [StatKind: Double] {
+                    let file = try #require(files()["apps/liftTrack/summary.json"])
+                    let payload = try JSONSerialization.jsonObject(with: file) as? [String: Any]
+                    let stats = try #require((payload?["payload"] as? [String: Any])?["stats"] as? [[String: Any]])
+                    return Dictionary(
+                        uniqueKeysWithValues: stats.compactMap { one in
+                            StatKind(rawValue: one["stat"] as? String ?? "").flatMap { stat in (one["score"] as? Double).map { (stat, $0) } }
+                        })
+                }
+                let before = try published()
+                #expect(before.keys.contains(.physique) && Set(before.keys).isSuperset(of: scores), "\(before.keys)")
+                try phone.read(granted: [kind]) { reading in
+                    try Self.everything(&reading)
+                    reading.hrv = (1...16).map { HealthSample(atMillis: Self.now - Int64($0) * Self.day, value: $0 < 5 ? 20 : 60) }
+                    reading.workouts = [try Self.run(15)]
+                }
+                let after = try published()
+                #expect(Set(before.keys.filter { before[$0] != after[$0] }) == Set(scores) && before.count == after.count, "\(before) \(after)")
+            }
+        }
+
+        // MARK: The body weight a set was logged with
+
+        /// Pull-ups with ten kilograms, at the body weight there was then.
+        static func pullUps(_ day: Int, at bodyweight: Double) throws -> SessionRecord {
+            var session = try Today.session(day, "Upper A")
+            session.exercises[0].exerciseID = "pull-up"
+            session.exercises[0].sets[0].exerciseID = "pull-up"
+            (session.exercises[0].sets[0].loadKg, session.exercises[0].sets[0].bodyweightKg) = (10, bodyweight)
+            return session
+        }
+
+        static func weighed(_ day: Int, _ kg: Double) -> MeasurementRecord {
+            MeasurementRecord(BodyMeasurements(day: Today.december(day), weightKg: kg), updatedAt: Date(millis: now))
+        }
+
+        /// What the summary has that a body weight can be in, but for the scores.
+        static func lifts(_ files: [String: Data]) throws -> [String: String] {
+            try places(files).filter { ["strength", "stalls", "fatigue", "physique"].contains($0.key.split(separator: " ").last) }
+                .mapValues { String(decoding: $0, as: UTF8.self) }
+        }
+
+        /// It's in the load of a pull-up, so in the strength beside the scores: a weight that was read isn't handed on by way of a set. Nor
+        /// is it once Health Connect is disconnected, which leaves the sets as they are, or after a backup of theirs has been restored.
+        @Test(arguments: ["connected", "disconnected", "restored"]) func aReadWeightInASetIsntPublished(_ then: String) throws {
+            func published(at bodyweight: Double) throws -> [String: String] {
+                var lifts: [String: String] = [:]
+                // What they typed is from after the sets, so there's only the guess for those.
+                var answers = Today.answers
+                answers.bodyweightKg = 90
+                try Self.sharing(answers, sessions: []) { phone, files in
+                    try phone.read(granted: [.weight]) { $0.weight = HealthSample(atMillis: Self.now, value: 95.4) }
+                    #expect(phone.app.read?.snapshot?.bodyweightKg == 95.4, "what a set is logged with")
+                    try phone.app.save([Self.pullUps(14, at: bodyweight), Self.pullUps(15, at: bodyweight)])
+                    _ = try phone.today()
+                    if then != "connected" { try phone.ask("disconnect") }
+                    if then == "restored" {
+                        try DataTests.inAFolder { folder in
+                            let backup = folder.appending(path: "backup.liftbackup")
+                            try DataTests.contents(phone.app).write(to: backup)
+                            _ = try DataTests.restore(phone.app, backup, at: Self.now + Self.minute)
+                        }
+                    }
+                    _ = try phone.today(at: Self.now + 2 * Self.minute)
+                    #expect(try phone.app.database.all(SessionRecord.self).allSatisfy { $0.sets.allSatisfy { $0.bodyweightKg == bodyweight } })
+                    lifts = try Self.lifts(files())
+                }
+                return lifts
+            }
+            let guessed = try published(at: 80)
+            #expect(try #require(guessed["apps/liftTrack/summary.json strength"]).contains("pull-up"))
+            #expect(try published(at: 95.4) == guessed)
+        }
+
+        /// What the person typed is theirs to hand on: a set that was logged with it stays as it is, though they typed another for a day
+        /// between since.
+        @Test func aTypedWeightInASetIsPublished() throws {
+            try Self.sharing(sessions: []) { phone, files in
+                try phone.app.save([Self.weighed(10, 82), Self.weighed(12, 78)])
+                try phone.app.save([Self.pullUps(14, at: 82)])
+                _ = try phone.today()
+                let strength = try #require(phone.app.read?.analysis?.strength)
+                #expect(strength.categories.first?.exerciseID == "pull-up" && strength.categories.first.map { $0.oneRepMaxKg > 92 } == true)
+                let file = try #require(Self.lifts(files())["apps/liftTrack/summary.json strength"])
+                let first = ((try JSONSerialization.jsonObject(with: Data(file.utf8)) as? [String: Any])?["categories"] as? [[String: Any]])?.first
+                #expect(first?["oneRepMaxKg"] as? Double == strength.categories.first?.oneRepMaxKg)
+            }
+        }
+
+        /// The one they had typed by then takes its place. It's kept for the next write, so each thing it's made of changes here in turn, on a
+        /// phone that goes on, and is compared with one that has it all from the start.
+        @Test func aReadWeightGivesWayToTheOneTypedByThen() throws {
+            var typed = [Self.weighed(10, 82)]
+            // Typed as they were set up, on the 16th: after the sets.
+            var answers = Today.answers
+            answers.bodyweightKg = 78
+            func fresh(_ sessions: [SessionRecord]) throws -> [String: String] {
+                var lifts: [String: String] = [:]
+                try Self.sharing(answers, sessions: []) { phone, files in
+                    try phone.app.save(typed)
+                    try phone.app.save(sessions)
+                    _ = try phone.today()
+                    lifts = try Self.lifts(files())
+                }
+                return lifts
+            }
+            try Self.sharing(answers, sessions: []) { phone, files in
+                func goesOn(_ save: () throws -> Void) throws -> [String: String] {
+                    try save()
+                    _ = try phone.today()
+                    return try Self.lifts(files())
+                }
+                let read = try Self.pullUps(14, at: 95.4)
+                var now = try goesOn {
+                    try phone.app.save(typed)
+                    try phone.app.save([read])
+                }
+                let then1 = try fresh([Self.pullUps(14, at: 82)])
+                #expect(now == then1, "\(now) \(then1)")
+                // Another set, and then another weight for that day.
+                let more = try Self.pullUps(15, at: 96)
+                now = try goesOn { try phone.app.save([more]) }
+                let then2 = try fresh([Self.pullUps(14, at: 82), Self.pullUps(15, at: 82)])
+                #expect(now == then2, "\(now) \(then2)")
+                typed[0].measurements.weightKg = 85
+                typed[0].updatedAt = Date(millis: Self.now + Self.minute)
+                now = try goesOn { try phone.app.save([typed[0]]) }
+                let then3 = try fresh([Self.pullUps(14, at: 85), Self.pullUps(15, at: 85)])
+                #expect(now == then3, "\(now) \(then3)")
+            }
+        }
+
+        /// The tape's sheet says where a weight comes from, by whether Health Connect may give one.
+        @Test func theTapeKnowsWhereAWeightComesFrom() throws {
+            let phone = try Self.setUp()
+            func comes() throws -> Bool { try MeasurementTests.open(phone.app).weightFromHealth }
+            #expect(try !comes(), "nobody knows yet")
+            try phone.ask(granted: [])
+            #expect(try !comes())
+            try phone.ask(granted: [.sleep, .weight])
+            #expect(try comes(), "before there is one")
+            #expect(try MeasurementTests.typed(phone.app, "80", "weightKg", MeasurementTests.open(phone.app).draft).weightFromHealth)
+            try phone.ask(granted: Kind.allCases.filter { $0 != .weight })
+            #expect(try !comes())
+            try phone.ask()
+            try phone.ask("disconnect")
+            #expect(try !comes())
         }
 
         /// And here it's all there.

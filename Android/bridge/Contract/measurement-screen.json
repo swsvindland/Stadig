@@ -47,5 +47,6 @@
   "latestDay" : "2026-12-16",
   "lengthUnit" : "cm",
   "refusedNews" : 2,
+  "weightFromHealth" : true,
   "weightUnit" : "kg"
 }

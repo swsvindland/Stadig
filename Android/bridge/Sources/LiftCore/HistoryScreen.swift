@@ -48,7 +48,7 @@ struct HistoryRowView: Codable, Equatable {
     var device: String?
     /// An activity's effort, 1 to 10.
     var effort: Int?
-    /// The app an activity came from by way of a health store. Nil for one logged here.
+    /// The app an activity came from by way of a health store, empty for one without a name there. Nil for one logged here.
     var source: String?
     /// `ActivityType`'s raw value, for its mark.
     var activity: String?
