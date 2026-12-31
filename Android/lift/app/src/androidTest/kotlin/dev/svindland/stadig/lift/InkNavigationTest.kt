@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -94,6 +96,12 @@ class InkNavigationTest {
     /** What the system has at the edges, in pixels: a camera at the sides, and the keyboard. */
     private var camera = Insets.NONE
     private var keyboard = 0
+
+    /** What this page has been told there is of the two, and nothing yet. */
+    private var told: Pair<Insets, Int>? = null
+
+    /** How sharp it is. The rule's own is what the phone had before the first window of a test. */
+    private var sharpness = Density(1f)
     private val taps = mutableListOf<String>()
     private var pagesMade = 0
     private var pane = 0.dp
@@ -108,14 +116,16 @@ class InkNavigationTest {
         tabs: List<InkDestination> = SEVEN,
     ) = host(size.across, size.down, tabs)
 
-    /** In the app's own activity, which takes another size without being made again. */
+    /** In the app's own activity, which takes another size without being made again: up to twice the phone's, or any if it's [isWide]. */
     private fun host(
         across: Int,
         down: Int,
         tabs: List<InkDestination> = SEVEN,
+        isWide: Boolean = across > 640,
     ) {
         scenario?.close()
-        sizes.resize(across, down)
+        told = null
+        sizes.resize(across, down, dpi = if (isWide) WindowSizes.HALF_AS_SHARP else sizes.own)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = Intent(context, MainActivity::class.java).putExtra("args", arrayOf("-inMemoryStore"))
         val launched = ActivityScenario.launch<MainActivity>(intent).also { scenario = it }
@@ -129,13 +139,34 @@ class InkNavigationTest {
                     .build()
             }
             activity.setContent { App(tabs) }
-            ViewCompat.requestApplyInsets(content)
         }
+        untilItsTold()
+    }
+
+    /** Compose can be idle before it is: at Android 12 the page still had the system's own edges by then. */
+    private fun untilItsTold() {
+        checkNotNull(scenario).onActivity { ViewCompat.requestApplyInsets(it.findViewById(android.R.id.content)) }
         rule.waitForIdle()
+        val end = System.nanoTime() + 15_000_000_000
+        while (told != camera to keyboard) {
+            assertTrue("Told of $told, not of $camera and $keyboard, within 15 seconds", System.nanoTime() < end)
+            Thread.sleep(50)
+            rule.waitForIdle()
+        }
     }
 
     @Composable
     private fun App(tabs: List<InkDestination>) {
+        val density = LocalDensity.current
+        val edges = WindowInsets.displayCutout
+        val left = edges.getLeft(density, LayoutDirection.Ltr)
+        val right = edges.getRight(density, LayoutDirection.Ltr)
+        val atTheSides = Insets.of(left, edges.getTop(density), right, edges.getBottom(density))
+        val foot = WindowInsets.ime.getBottom(density)
+        SideEffect {
+            told = atTheSides to foot
+            sharpness = density
+        }
         CompositionLocalProvider(
             LocalDensity provides Density(LocalDensity.current.density, fontScale),
             LocalLayoutDirection provides direction,
@@ -206,7 +237,7 @@ class InkNavigationTest {
 
     private fun bounds(tag: String): Rect = unclipped(rule.onNodeWithTag(tag).fetchSemanticsNode())
 
-    private fun px(dp: Dp) = with(rule.density) { dp.toPx() }
+    private fun px(dp: Dp) = with(sharpness) { dp.toPx() }
 
     private val whole get() = bounds("window")
 
@@ -373,10 +404,10 @@ class InkNavigationTest {
     @Test
     fun theRailScrollsToTheTabShown() {
         fontScale = 2f
-        host(600, 480)
-        assertFalse("The last isn't in sight", isInSight("tab.body"))
-        say { selected = SEVEN.lastIndex }
-        assertTrue("It's brought there", isInSight("tab.body"))
+        host(600, 480, NINE)
+        assertFalse("The last isn't in sight", isInSight("tab.ninth"))
+        say { selected = NINE.lastIndex }
+        assertTrue("It's brought there", isInSight("tab.ninth"))
         say { selected = 0 }
         assertTrue("And the first", isInSight("tab.today"))
         rule.onNodeWithTag("nav.settings").performScrollTo().performClick()
@@ -442,13 +473,13 @@ class InkNavigationTest {
     /** From a phone's bar to a rail and a sidebar and back, with what's on the page as it was: it's never made again. */
     @Test
     fun thePageIsComposedOnceAcrossAFold() {
-        host(320, 640)
-        for (size in listOf(WindowSize.FoldSmall, WindowSize.Tablet, WindowSize.SideSmall)) {
-            sizes.resize(size)
+        host(412, 824, isWide = true)
+        for ((across, down) in listOf(640 to 640, 1280 to 800, 640 to 400)) {
+            sizes.resize(across, down)
             rule.waitForIdle()
-            assertTrue("$size has them at the side", bounds("first").left >= px(80.dp) - 1)
+            assertTrue("$across by $down has them at the side", bounds("first").left >= px(80.dp) - 1)
         }
-        sizes.resize(320, 640)
+        sizes.resize(412, 824)
         rule.waitForIdle()
         assertEquals("The page is the one it was", 1, pagesMade)
         assertEquals(whole.left, bounds("first").left, 1f)
@@ -465,11 +496,12 @@ class InkNavigationTest {
         )) {
             host(size)
             assertEquals("$size: the page begins at the left", whole.left, bounds("first").left, 1f)
-            assertEquals("and ends where the tabs begin", whole.right - px(side), bounds("first").right, 1f)
+            val ends = whole.right - px(side) - checkNotNull(scenario).bars().right
+            assertEquals("and ends where the tabs begin", ends, bounds("first").right, 1f)
             assertTrue("They're on the right", bounds("tab.today").left >= bounds("first").right)
             say { covered = true }
             assertEquals("What covers the window has all of it", whole, bounds("cover"))
-            assertEquals("The page is where it was", whole.right - px(side), bounds("first").right, 1f)
+            assertEquals("The page is where it was", ends, bounds("first").right, 1f)
             say { covered = false }
         }
     }
@@ -482,13 +514,15 @@ class InkNavigationTest {
             for ((size, side) in listOf(WindowSize.SideSmall to 80.dp, WindowSize.Tablet to 240.dp)) {
                 camera = Insets.of(left, 0, right, 0)
                 host(size)
+                // A phone with three buttons has those at its right as it's on its side.
+                val clear = maxOf(right, checkNotNull(scenario).bars().right)
                 val tabs = bounds("tab.today")
                 assertTrue("$size: $tabs is clear of $left", tabs.left >= whole.left + left)
                 assertEquals("The page is beside them", px(side) + left, bounds("first").left - whole.left, 1f)
                 assertEquals("With nothing left to clear there", bounds("first").left, bounds("first.words").left, 1f)
-                assertEquals("But at its end", whole.right - right, bounds("first.words").right, 1f)
+                assertEquals("But at its end", whole.right - clear, bounds("first.words").right, 1f)
                 val isInTheSidebar = size == WindowSize.Tablet
-                val end = if (isInTheSidebar) bounds("first").left else whole.right - right
+                val end = if (isInTheSidebar) bounds("first").left else whole.right - clear
                 assertEquals("The row's words have all of its width", end, bounds("row.words").right, 1f)
                 val start = if (isInTheSidebar) whole.left + left else bounds("first").left
                 assertEquals("From where it begins", start, bounds("row.words").left, 1f)
@@ -521,8 +555,7 @@ class InkNavigationTest {
             val before = SEVEN.map { bounds(it.tag) }
             val hadTheRowAtItsFoot = bounds("row").left >= bounds("first").left
             keyboard = 240
-            checkNotNull(scenario).onActivity { ViewCompat.requestApplyInsets(it.findViewById(android.R.id.content)) }
-            rule.waitForIdle()
+            untilItsTold()
             assertEquals("$size", before, SEVEN.map { bounds(it.tag) })
             assertEquals("The page ends on it", whole.bottom - keyboard, bounds("first.words").bottom, 1f)
             assertEquals("The row at the foot is away", !hadTheRowAtItsFoot, shows("row"))
@@ -566,6 +599,11 @@ class InkNavigationTest {
                 InkDestination("Progress", DesignR.drawable.ic_tab_progress, "tab.progress", "Records"),
                 InkDestination("Body", DesignR.drawable.ic_tab_body, "tab.body", "Records"),
             )
+
+        val NINE =
+            SEVEN +
+                InkDestination("Eighth", DesignR.drawable.ic_book, "tab.eighth", "Records") +
+                InkDestination("Ninth", DesignR.drawable.ic_book, "tab.ninth", "Records")
 
         val SETTINGS = InkDestination("Settings", DesignR.drawable.ic_gear, "nav.settings")
     }

@@ -496,12 +496,15 @@ fun MainScreen(
         covered = !stacks.tabsShow,
         foot = InkDestination(stringResource(SharedR.string.settings_title), DesignR.drawable.ic_gear, "nav.settings"),
         onFoot = stacks::openSettings,
-        modifier = modifier.ignoringSecondTap(stacks.top to covers.gone, fromTheFirst = false),
+        // Whatever a sheet or a menu was over: a page, the session's bar or the tabs.
+        modifier = modifier.ignoringSecondTap(covers.gone, fromTheFirst = false),
         row = { SessionBar(bar, onResume = ::openSession, clock) },
     ) {
         CompositionLocalProvider(LocalCovers provides covers) {
             NavDisplay(
                 entries,
+                // Another page stands under the finger at once.
+                Modifier.ignoringSecondTap(stacks.top, fromTheFirst = false),
                 transitionSpec = motion(otherwise = defaultTransitionSpec()),
                 popTransitionSpec = motion(otherwise = defaultPopTransitionSpec()),
                 onBack = stacks::back,

@@ -1,9 +1,6 @@
 package dev.svindland.stadig.macro
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,11 +25,13 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import dev.svindland.stadig.design.Covers
-import dev.svindland.stadig.design.InkTab
-import dev.svindland.stadig.design.InkTabBar
+import dev.svindland.stadig.design.InkDestination
+import dev.svindland.stadig.design.InkNavigation
 import dev.svindland.stadig.design.LocalCovers
-import dev.svindland.stadig.design.StackPage
+import dev.svindland.stadig.design.SubPage
 import dev.svindland.stadig.design.TabPage
 import dev.svindland.stadig.design.comesBackFromAPage
 import dev.svindland.stadig.design.ignoringSecondTap
@@ -48,6 +47,7 @@ import dev.svindland.stadig.macro.log.PICKED_DELETE
 import dev.svindland.stadig.macro.log.SelectionBar
 import dev.svindland.stadig.macro.log.rememberLogFocus
 import dev.svindland.stadig.macro.logger.LoggerSheet
+import dev.svindland.stadig.macro.plan.CHECK_INS_ROW
 import dev.svindland.stadig.macro.plan.CheckInsPage
 import dev.svindland.stadig.macro.plan.FinishLineSheet
 import dev.svindland.stadig.macro.plan.LifeModeSheet
@@ -98,15 +98,10 @@ import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import dev.svindland.stadig.macro.shared.R as SharedR
 
-/** One tab's page gives way to another's at once, as on iOS: neither is further in than the other. */
-private val AT_ONCE =
-    NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None } +
-        NavDisplay.popTransitionSpec { EnterTransition.None togetherWith ExitTransition.None }
-
 /**
- * The main screen: the tabs, and the page of the one that's shown. Each tab has a Navigation 3 back stack of its own ([MainTabs]), and
- * each of its entries its saveable state and a ViewModel store, for as long as it's on that stack, shown or not. So a tab is found as
- * it was left.
+ * The main screen: the tabs, at the foot or at the side as the window has room ([InkNavigation]), and the page of the one that's shown.
+ * Each tab has a Navigation 3 back stack of its own ([MainTabs]), and each of its entries its saveable state and a ViewModel store, for as
+ * long as it's on that stack, shown or not. So a tab is found as it was left.
  *
  * The stores are the activity's, by the text of each entry's key: the same key on two tabs would have one between them, which goes when
  * either tab's page does. A page that can be opened from two tabs needs a `contentKey` with the tab in it.
@@ -188,7 +183,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<LogKey>(sinceTheErase, metadata = AT_ONCE) {
+            entry<LogKey>(sinceTheErase) {
                 val shown by log.state.collectAsStateWithLifecycle()
                 val adding by quickAdd.state.collectAsStateWithLifecycle()
                 val logging by logger.state.collectAsStateWithLifecycle()
@@ -210,7 +205,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<PlanKey>(sinceTheErase, metadata = AT_ONCE) {
+            entry<PlanKey>(sinceTheErase) {
                 Tab(model, MacroComposerField.PLAN, onFind = { logger.open(words = it) }) {
                     PlanPage(
                         viewModel { MacroPlanViewModel(model) },
@@ -224,7 +219,7 @@ fun MainScreen(
                     )
                 }
             }
-            entry<ProgressKey>(sinceTheErase, metadata = AT_ONCE) {
+            entry<ProgressKey>(sinceTheErase) {
                 Tab(model, MacroComposerField.PROGRESS, onFind = { logger.open(words = it) }) {
                     ProgressPage(
                         viewModel { MacroProgressViewModel(model, createSavedStateHandle()) },
@@ -236,14 +231,13 @@ fun MainScreen(
                     )
                 }
             }
-            // What's over a tab's own page takes nothing more once it's closed.
             entry<CheckInsKey>(sinceTheErase) {
-                StackPage({ tabs.isOnTop(it) }) {
+                SubPage {
                     CheckInsPage(viewModel { MacroCheckInsViewModel(model) }, week, onBack = { tabs.close(it) })
                 }
             }
             entry<ShapeKey>(sinceTheErase) {
-                StackPage({ tabs.isOnTop(it) }) {
+                SubPage {
                     ShapePage(
                         viewModel { MacroShapeViewModel(model) },
                         from = stringResource(it.from.label),
@@ -257,31 +251,37 @@ fun MainScreen(
         MacroTab.entries.associateWith { tab ->
             key(tab) {
                 rememberDecoratedNavEntries(
-                    tabs.pages(tab),
+                    tabs.pages(tab).map { it.on(tab, pages, tabs::isOnTop) },
                     listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
-                    pages,
                 )
             }
         }
     val covers = remember { Covers() }
+    // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
+    val top = tabs.pages(tabs.shown).last()
     CompositionLocalProvider(LocalCovers provides covers) {
-        InkTabBar(
-            tabs = MacroTab.entries.map { InkTab(stringResource(it.label), it.icon, it.testTag) },
+        InkNavigation(
+            destinations = MacroTab.entries.map { InkDestination(stringResource(it.label), it.icon, it.testTag) },
             selected = tabs.shown.ordinal,
             onSelect = { tabs.choose(MacroTab.entries[it]) },
             atRoot = tabs.atRoot,
+            // Every page is some tab's.
+            covered = false,
             // Whatever a sheet or a menu was over: the page, the composer or the tabs.
             modifier = modifier.ignoringSecondTap(covers.gone, fromTheFirst = false),
-            row = {},
         ) {
             // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
             val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
-            // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
-            val top = tabs.pages(tabs.shown).last()
-            NavDisplay(shown, Modifier.ignoringSecondTap(top, fromTheFirst = false), onBack = tabs::back)
+            NavDisplay(
+                shown,
+                Modifier.ignoringSecondTap(top, fromTheFirst = false),
+                transitionSpec = motion(otherwise = defaultTransitionSpec()),
+                popTransitionSpec = motion(otherwise = defaultPopTransitionSpec()),
+                onBack = tabs::back,
+            )
         }
         PlanSheets(sheets)
         LoggerSheet(logger, loggersAmount, loggersQuickAdd, meals, model, opensOnTime = arguments.sheet == "time")
@@ -348,8 +348,8 @@ private fun selectionBar(
 }
 
 /**
- * A screen reader's focus goes with the page it's on. Once Your shape is closed, by Back or by its button, it's on the row that opened it. A
- * tab that's tapped meanwhile keeps it.
+ * A screen reader's focus goes with the page it's on, and a keyboard's too. Once Your shape or the check-ins are closed, by Back or by their
+ * button, they're on the row that opened that. A tab beside the page that one is on by then keeps it.
  */
 @Composable
 private fun BackOnTheRow(tabs: MainTabs) {
@@ -359,7 +359,10 @@ private fun BackOnTheRow(tabs: MainTabs) {
         snapshotFlow { tabs.shown to tabs.pages(tabs.shown).toList() }.collect { now ->
             val closed = before.second.lastOrNull().takeIf { now.first == before.first && it !in now.second }
             before = now
-            if (closed is ShapeKey) reader.comesBackFromAPage(SHAPE_ROW)
+            when (closed) {
+                is ShapeKey -> reader.comesBackFromAPage(SHAPE_ROW)
+                is CheckInsKey -> reader.comesBackFromAPage(CHECK_INS_ROW)
+            }
         }
     }
 }

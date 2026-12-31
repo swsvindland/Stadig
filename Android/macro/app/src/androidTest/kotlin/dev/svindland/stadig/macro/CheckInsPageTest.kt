@@ -93,6 +93,9 @@ class CheckInsPageTest {
     val app = ModelRule { real -> Answers(real).also { bridge = it } }
 
     @get:Rule(order = 1)
+    val reader = ReaderRule()
+
+    @get:Rule(order = 2)
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val screen by lazy { StateRestorationTester(rule) }
@@ -236,6 +239,22 @@ class CheckInsPageTest {
         systemBack()
         rule.waitUntil { !exists("checkIns.screen") }
         rule.onNodeWithTag("tab.plan").assertIsSelected()
+    }
+
+    @Test
+    fun aReaderComesBackToTheRow() {
+        openPlan()
+        reader.turn(on = true)
+        val row = rowToTheCheckIns()
+        reader.goTo(row)
+        row.performClick()
+        waitFor("checkIns.history")
+        rule.waitUntil { !exists("plan.screen") }
+        val back = rule.onNodeWithTag("checkIns.back")
+        reader.goTo(back)
+        back.performClick()
+        waitFor("plan.checkIn")
+        rule.waitUntil("It's on the row", 5_000) { reader.isOn(rule.onNodeWithTag("plan.checkIn")) }
     }
 
     /** However far down they've read, as in iOS's bar. */

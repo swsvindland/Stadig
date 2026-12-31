@@ -1,9 +1,11 @@
 package dev.svindland.stadig.lift.shared
 
+import dev.svindland.stadig.swift.AppProblem
 import dev.svindland.stadig.swift.BridgeResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -201,6 +203,36 @@ class SettingsViewModelTest {
             assertEquals(listOf(false, true), fake.settingCalls.map { it.on })
             assertEquals(stored, shown)
             assertEquals(stored, other.state.value.screen)
+        }
+
+    /** Neither page goes on showing it. It's one failure to the person, and one tap when it's tried again. */
+    @Test
+    fun aFailureIsOverOnBothPagesAndSaidOnce() =
+        runTest(dispatcher) {
+            open()
+            val other = SettingsViewModel(world.model)
+            world.show(this, other.state)
+            val said = mutableListOf<AppProblem>()
+            backgroundScope.launch { world.model.problem.collect { if (it != null) said += it } }
+            advanceUntilIdle()
+            val both = { listOf(shown, assertNotNull(other.state.value.screen)).map { it.conditioning } }
+            val hold = CompletableDeferred<Unit>()
+            fake.sheetHold = hold
+            fake.settingAnswers += STORAGE
+            settings.set("conditioning", false)
+            advanceUntilIdle()
+            other.set("conditioning", false)
+            advanceUntilIdle()
+            assertEquals(listOf(false, false), both())
+            hold.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(true, true), both())
+            said.single().again()
+            advanceUntilIdle()
+            assertEquals(listOf(false, false), both(), "Tried again from the root")
+            assertEquals(2, fake.settingCalls.size)
+            assertNull(world.model.problem.value)
+            assertEquals(1, said.size)
         }
 
     @Test

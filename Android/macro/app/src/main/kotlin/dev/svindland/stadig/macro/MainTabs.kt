@@ -2,6 +2,11 @@ package dev.svindland.stadig.macro
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -12,8 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.scene.Scene
+import dev.svindland.stadig.design.StackPage
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
 import kotlinx.serialization.Serializable
 import dev.svindland.stadig.design.R as DesignR
@@ -39,8 +47,8 @@ data object ProgressKey : NavKey
 data object CheckInsKey : NavKey
 
 /**
- * Your shape, over the tab it was opened [from], which the page names. It can be open over two, once the tabs stand at the side of a wide
- * window, and what a page keeps goes by its key's text: with the tab in that, each keeps its own.
+ * Your shape, over the tab it was opened [from], which the page names. It can be open over two, beside a wide window's tabs, and what a page
+ * keeps goes by its key's text: with the tab in that, each keeps its own.
  */
 @Serializable
 data class ShapeKey(
@@ -48,7 +56,7 @@ data class ShapeKey(
 ) : NavKey
 
 /**
- * The app's tabs, in the bar's order, each with the page it starts on. iOS has Supplements before Plan too: it comes here with its page,
+ * The app's tabs, in their order, each with the page it starts on. iOS has Supplements before Plan too: it comes here with its page,
  * so that no tab leads nowhere.
  */
 enum class MacroTab(
@@ -92,12 +100,12 @@ class MainTabs(
     var goesToWeight by mutableStateOf(false)
         private set
 
-    /** Whether the page is a tab's first one, which is where the bar is. */
+    /** Whether the page is a tab's first one, which is where a phone has its tabs. */
     val atRoot get() = pages(shown).size == 1
 
     fun pages(tab: MacroTab): NavBackStack<NavKey> = stacks.getValue(tab)
 
-    /** A tap in the bar: [tab] as it was left, or the first page of the one that's shown already. */
+    /** A tap on [tab]: that one as it was left, or the first page of the one that's shown already. */
     fun choose(tab: MacroTab) {
         goesToWeight = false
         if (tab == shown) toRoot(tab) else show(tab)
@@ -169,6 +177,40 @@ class MainTabs(
         if (tab == MacroTab.LOG) log.arrive()
     }
 }
+
+/** What an entry says of itself: the tab it's on. */
+private const val ON = "tab"
+
+/**
+ * This page on [tab], from [pages], which says there that it's on that one. Each is a [StackPage]: it takes nothing more once it isn't the
+ * one [onTop].
+ */
+internal fun NavKey.on(
+    tab: MacroTab,
+    pages: (NavKey) -> NavEntry<NavKey>,
+    onTop: (NavKey) -> Boolean,
+): NavEntry<NavKey> {
+    val page = pages(this)
+    return NavEntry(this, page.contentKey, page.metadata + (ON to tab)) {
+        StackPage({ onTop(this) }, beginsWithBack = this != tab.root) { page.Content() }
+    }
+}
+
+internal typealias Motion = AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform
+
+/**
+ * How one page gives way to another: at once between two tabs, as iOS's do, since neither is a page over the other, and [otherwise] as
+ * Navigation has it. It's by the tab and not by the page: beside a wide window's tabs one can be left on a page over its first, or for one
+ * that was.
+ */
+internal fun motion(otherwise: Motion): Motion =
+    {
+        if (initialState.metadata[ON] == targetState.metadata[ON]) {
+            otherwise()
+        } else {
+            EnterTransition.None togetherWith ExitTransition.None
+        }
+    }
 
 /**
  * The tabs, on [asked] to begin with, and otherwise on the one the app was left on, or Today. The one shown and every tab's pages come

@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -77,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.svindland.stadig.design.FocusAside
 import dev.svindland.stadig.design.InSight
 import dev.svindland.stadig.design.Ink
 import dev.svindland.stadig.design.LocalUndoHeight
@@ -179,6 +179,7 @@ internal fun WithComposer(
     val typing = held.isInUse
     val focus = LocalFocusManager.current
     val view = LocalView.current
+    // Where the focus goes as the field is closed with a key: the page is covered still, and Android would give it to the field again.
     val aside = remember { FocusAside() }
     val wayBack = remember { WayBack() }
     val close =
@@ -441,29 +442,6 @@ private enum class Whose { LAST, EITHER, OWN }
  * would go on into nothing, which is worse than a field that stands there a moment longer.
  */
 private val COMES_BACK = 1_500.milliseconds
-
-/**
- * Where the focus goes as the field is closed with a key. Android leaves no window without it then, and gives it to the first thing
- * there is: the field again, since the page is still covered. This is the page itself, which nothing else can give the focus to, and the
- * next Tab goes on to what's in it.
- */
-@Stable
-private class FocusAside {
-    private val requester = FocusRequester()
-    private var open by mutableStateOf(false)
-
-    val place =
-        Modifier
-            .focusRequester(requester)
-            .onFocusChanged { if (!it.isFocused) open = false }
-            .focusProperties { canFocus = open }
-            .focusTarget()
-
-    fun take() {
-        open = true
-        val _ = requester.requestFocus()
-    }
-}
 
 /**
  * Where Shift-Tab goes from the first thing in a composer: to the page before it, as Tab goes on from the last. The page is covered then,

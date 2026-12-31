@@ -95,9 +95,23 @@ class ReadersFocus internal constructor(
             }
     }
 
-    /** A keyboard's focus alone to the [place] that opened a page, once that page has gone. */
-    internal fun sendTheKeysTo(place: String) {
-        scope.launch { takeTheKeysTo(place) }
+    /** A keyboard's focus alone to the [place] that opened a page that's closed, if it's lost with that, and until somebody moves it. */
+    internal fun sendTheKeysToIfLost(place: String) {
+        scope.launch {
+            // It isn't lost before the page that closes has heard of it.
+            repeat(2) { withFrameNanos {} }
+            withTimeoutOrNull(LONG_ENOUGH) { while (keysAreLost() && !takesTheKeys(place)) withFrameNanos {} }
+        }
+    }
+
+    /**
+     * Whether a keyboard's focus is on nothing that's there for anybody: on a page that's on its way out, or on a page's own place
+     * ([FocusAside]). A finger needs none, and what it has the focus on, a field, is no loss.
+     */
+    internal fun keysAreLost(): Boolean {
+        if (view.isInTouchMode || !view.hasFocus()) return false
+        val page = rootThatStays() ?: return false
+        return page.first { it.config.getOrNull(SemanticsProperties.Focused) == true } == null
     }
 
     /** What a keyboard's focus was on may have gone, and it's on the first thing there is then. With a finger in use by now nothing takes it. */
@@ -317,6 +331,9 @@ class ReadersFocus internal constructor(
         view.accessibilityNodeProvider?.createAccessibilityNodeInfo(there.id)?.isAccessibilityFocused == true
 
     private fun root(): SemanticsNode? = (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode
+
+    /** The same without a page on its way out, whose semantics are cleared ([StackPage]). [root] has what was on it until it's gone. */
+    private fun rootThatStays(): SemanticsNode? = (view as? RootForTest)?.semanticsOwner?.rootSemanticsNode
 
     private fun find(place: String): SemanticsNode? = root()?.first { it.place() == place }
 

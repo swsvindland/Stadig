@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.svindland.stadig.design.Ink
+import dev.svindland.stadig.design.readersPlace
 import dev.svindland.stadig.design.resolve
 import dev.svindland.stadig.design.strings
 import dev.svindland.stadig.design.textLocale
@@ -32,6 +33,9 @@ import dev.svindland.stadig.macro.dayPatterns
 import dev.svindland.stadig.macro.shared.CheckInText
 import dev.svindland.stadig.macro.shared.MacroNextCheckIn
 import dev.svindland.stadig.design.R as DesignR
+
+/** Its place, for a focus that comes back from what it opens. */
+internal const val CHECK_INS_ROW = "checkIns"
 
 /** When the next weekly check-in is and what it does, on a row that opens those there have been (iOS's `NextCheckInRow`). */
 @Composable
@@ -45,6 +49,7 @@ internal fun CheckInRow(
         .clip(RoundedCornerShape(18.dp))
         .background(Ink.surface.resolve())
         .testTag("plan.checkIn")
+        .readersPlace(CHECK_INS_ROW)
         .clickable(role = Role.Button, onClick = onOpen)
         .heightIn(min = 60.dp)
         .padding(horizontal = 14.dp, vertical = 12.dp),
