@@ -37,6 +37,8 @@ struct SessionView: View {
             page = .step
         }
         .onChange(of: model.currentItemID) { path.removeAll() }
+        // And one for an exercise that's then swapped: its weight is the old one's.
+        .onChange(of: exerciseID) { path.removeAll() }
         .sheet(isPresented: $showingList) {
             NavigationStack {
                 ExerciseListView {
@@ -110,8 +112,17 @@ struct SessionView: View {
         }
     }
 
+    /// The exercise in front.
+    private var exerciseID: String? {
+        guard let live = model.live, let position = model.position else { return nil }
+        return live.items[position.item].exerciseID
+    }
+
+    /// A face of its own for each set of each exercise. A swap leaves the item and the set as they were, and a face that stayed would log the new
+    /// exercise with the old one's weight and reps.
     private func stepID(_ item: Int, _ set: Int) -> String {
-        "\(model.live?.items[item].id.uuidString ?? "")-\(set)"
+        guard let item = model.live?.items[item] else { return "\(set)" }
+        return "\(item.id.uuidString)-\(item.exerciseID)-\(set)"
     }
 
     /// The set face's band. Warm-ups, fast sets and timed sets log straight away; rep-outs ask for the reps; the
