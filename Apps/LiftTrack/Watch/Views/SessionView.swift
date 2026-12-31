@@ -22,30 +22,14 @@ struct SessionView: View {
     private enum Page { case controls, step }
 
     var body: some View {
-        TabView(selection: $page) {
-            if model.step != .finish {
-                SessionControls(
-                    exercises: { showingList = true },
-                    end: {
-                        page = .step
-                        model.wrapUp()
-                    },
-                    discard: { confirmingDiscard = true }
-                )
-                .tag(Page.controls)
+        // A ZStack, so the list and the question over it stay where they are as one gives way to the other.
+        ZStack {
+            if model.step == .finish {
+                NavigationStack { FinishView() }
+            } else {
+                pages
             }
-            NavigationStack(path: $path) {
-                step
-                    .navigationDestination(for: SessionRoute.self) { route in
-                        switch route {
-                        case .rate(let draft): RatingView(draft: draft) { path.append($0) }
-                        case .reps(let draft, let rating): RepsView(draft: draft, rating: rating)
-                        }
-                    }
-            }
-            .tag(Page.step)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
         // Logging moves the session on; whatever was pushed over the old step goes with it. So does a
         // rating left open when the phone puts another exercise first, so it can't land on that one.
         .onChange(of: model.step) {
@@ -73,6 +57,33 @@ struct SessionView: View {
         #endif
     }
 
+    /// Always the same two. When a paged TabView loses a page while it's on screen, or gets it back, the screen goes black, and a swipe on it can end
+    /// the app (watchOS 27). So Finish, which has no controls beside it, isn't one of them.
+    private var pages: some View {
+        TabView(selection: $page) {
+            SessionControls(
+                exercises: { showingList = true },
+                end: {
+                    page = .step
+                    model.wrapUp()
+                },
+                discard: { confirmingDiscard = true }
+            )
+            .tag(Page.controls)
+            NavigationStack(path: $path) {
+                step
+                    .navigationDestination(for: SessionRoute.self) { route in
+                        switch route {
+                        case .rate(let draft): RatingView(draft: draft) { path.append($0) }
+                        case .reps(let draft, let rating): RepsView(draft: draft, rating: rating)
+                        }
+                    }
+            }
+            .tag(Page.step)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
     @ViewBuilder private var step: some View {
         switch model.step {
         case .rest:
@@ -95,7 +106,7 @@ struct SessionView: View {
             HeatOnPhoneView(item: item)
                 .id(stepID(item, 0))
         case .finish, nil:
-            FinishView()
+            EmptyView()
         }
     }
 
