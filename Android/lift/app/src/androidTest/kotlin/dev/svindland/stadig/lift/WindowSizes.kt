@@ -26,7 +26,8 @@ enum class WindowSize(
 /**
  * Gives the phone another size while a test runs, as a turn or a fold does, and its own back after. The density stays, since another one
  * has the activity made again. Android holds a size to a multiple of the screen there is: this checkout's emulator gives all of these, and
- * the one at Android 12, which allows twice each side, only [WindowSize.SideSmall] and [WindowSize.FoldSmall].
+ * the one at Android 12, which allows twice each side, only [WindowSize.SideSmall] and [WindowSize.FoldSmall]. The others are to be had
+ * there with [HALF_AS_SHARP].
  *
  * If a run is killed meanwhile: `adb shell wm size reset`, and `adb shell wm density reset`.
  */
@@ -35,6 +36,9 @@ class WindowSizes : ExternalResource() {
     private val resources = instrumentation.targetContext.resources
     private var usual: Pair<Int, Int>? = null
     private var sharper = false
+
+    /** How sharp the phone is by itself. */
+    val own = resources.displayMetrics.densityDpi
 
     fun resize(size: WindowSize) = resize(size.across, size.down)
 
@@ -82,8 +86,11 @@ class WindowSizes : ExternalResource() {
         ParcelFileDescriptor.AutoCloseInputStream(output).use { val _ = it.readBytes() }
     }
 
-    private companion object {
+    companion object {
+        /** As many dots to an inch as give each window at Android 12 too. None is less than 400 dp a side by that: Android has no smaller screen. */
+        const val HALF_AS_SHARP = 80
+
         /** More than the bars take of a side, where the system leaves them out: of the height, or of the width with the buttons there. */
-        const val BARS = 100
+        private const val BARS = 100
     }
 }
