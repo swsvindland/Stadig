@@ -22,30 +22,14 @@ struct SessionView: View {
     private enum Page { case controls, step }
 
     var body: some View {
-        TabView(selection: $page) {
-            if model.step != .finish {
-                SessionControls(
-                    exercises: { showingList = true },
-                    end: {
-                        page = .step
-                        model.wrapUp()
-                    },
-                    discard: { confirmingDiscard = true }
-                )
-                .tag(Page.controls)
+        // A ZStack, so the list and the question over it stay where they are as one gives way to the other.
+        ZStack {
+            if model.step == .finish {
+                NavigationStack { FinishView() }
+            } else {
+                pages
             }
-            NavigationStack(path: $path) {
-                step
-                    .navigationDestination(for: SessionRoute.self) { route in
-                        switch route {
-                        case .rate(let draft): RatingView(draft: draft) { path.append($0) }
-                        case .reps(let draft, let rating): RepsView(draft: draft, rating: rating)
-                        }
-                    }
-            }
-            .tag(Page.step)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
         // Logging moves the session on; whatever was pushed over the old step goes with it. So does a
         // rating left open when the phone puts another exercise first, so it can't land on that one.
         .onChange(of: model.step) {
@@ -53,6 +37,8 @@ struct SessionView: View {
             page = .step
         }
         .onChange(of: model.currentItemID) { path.removeAll() }
+        // And one for an exercise that's then swapped: its weight is the old one's.
+        .onChange(of: exerciseID) { path.removeAll() }
         .sheet(isPresented: $showingList) {
             NavigationStack {
                 ExerciseListView {
@@ -71,6 +57,33 @@ struct SessionView: View {
             openDebugRoute()
         }
         #endif
+    }
+
+    /// Always the same two. When a paged TabView loses a page while it's on screen, or gets it back, the screen goes black, and a swipe on it can end
+    /// the app (watchOS 27). So Finish, which has no controls beside it, isn't one of them.
+    private var pages: some View {
+        TabView(selection: $page) {
+            SessionControls(
+                exercises: { showingList = true },
+                end: {
+                    page = .step
+                    model.wrapUp()
+                },
+                discard: { confirmingDiscard = true }
+            )
+            .tag(Page.controls)
+            NavigationStack(path: $path) {
+                step
+                    .navigationDestination(for: SessionRoute.self) { route in
+                        switch route {
+                        case .rate(let draft): RatingView(draft: draft) { path.append($0) }
+                        case .reps(let draft, let rating): RepsView(draft: draft, rating: rating)
+                        }
+                    }
+            }
+            .tag(Page.step)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
     }
 
     @ViewBuilder private var step: some View {
@@ -95,12 +108,21 @@ struct SessionView: View {
             HeatOnPhoneView(item: item)
                 .id(stepID(item, 0))
         case .finish, nil:
-            FinishView()
+            EmptyView()
         }
     }
 
+    /// The exercise in front.
+    private var exerciseID: String? {
+        guard let live = model.live, let position = model.position else { return nil }
+        return live.items[position.item].exerciseID
+    }
+
+    /// A face of its own for each set of each exercise. A swap leaves the item and the set as they were, and a face that stayed would log the new
+    /// exercise with the old one's weight and reps.
     private func stepID(_ item: Int, _ set: Int) -> String {
-        "\(model.live?.items[item].id.uuidString ?? "")-\(set)"
+        guard let item = model.live?.items[item] else { return "\(set)" }
+        return "\(item.id.uuidString)-\(item.exerciseID)-\(set)"
     }
 
     /// The set face's band. Warm-ups, fast sets and timed sets log straight away; rep-outs ask for the reps; the
