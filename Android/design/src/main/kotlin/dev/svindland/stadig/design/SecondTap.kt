@@ -59,29 +59,35 @@ import kotlinx.coroutines.launch
  * until the first has gone, nothing has moved under the finger.
  *
  * Where what's in it only moves with a step, [places] know what stood where: a tap on what was there already is held back by none.
+ *
+ * [holds] is whether the step that arrives is one to hold for. With one that isn't, the hold of the step before is over as well: a tab has a
+ * second tap to hold back as it comes to be shown, and none as another is chosen.
  */
 fun Modifier.ignoringSecondTap(
     step: Any,
     fromTheFirst: Boolean = true,
     places: PressPlaces? = null,
-): Modifier = this then SecondTapElement(step, fromTheFirst, places)
+    holds: Boolean = true,
+): Modifier = this then SecondTapElement(step, fromTheFirst, places, holds)
 
 private data class SecondTapElement(
     val step: Any,
     val fromTheFirst: Boolean,
     val places: PressPlaces?,
+    val holds: Boolean,
 ) : ModifierNodeElement<SecondTapNode>() {
     override fun create() = SecondTapNode(step, fromTheFirst, places)
 
     override fun update(node: SecondTapNode) {
         node.places = places
-        node.show(step)
+        node.show(step, holds)
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "ignoringSecondTap"
         properties["step"] = step
         properties["fromTheFirst"] = fromTheFirst
+        properties["holds"] = holds
     }
 }
 
@@ -109,7 +115,7 @@ fun CoversThePage() {
 /**
  * On what's in a menu, a picker or a sheet over a page. It's a window of its own, and the page hears nothing of an Enter that's pressed in
  * it. If that closes it, the next lands on the page, which holds it back as the second of the two. Where there's a hold on it too, this
- * goes after that, or an Enter that's held back there is told of.
+ * goes after that, or an Enter that's held back there is told of. An app's tabs are beside its pages, which hear nothing of theirs either.
  */
 fun Modifier.tellsOfEnter(): Modifier =
     onPreviewKeyEvent { event ->
@@ -118,7 +124,7 @@ fun Modifier.tellsOfEnter(): Modifier =
         false
     }
 
-/** When Enter was last pressed over a page, or let go of. There's one keyboard, and so one of these. */
+/** When Enter was last pressed over a page or beside it, or let go of. There's one keyboard, and so one of these. */
 private var enterOverAPage = LONG_AGO
 
 /** For a test: its clock starts anew, and this is from the one before. */
@@ -164,11 +170,20 @@ private class SecondTapNode(
         if (fromTheFirst) arrive()
     }
 
-    fun show(next: Any) {
+    fun show(
+        next: Any,
+        holds: Boolean,
+    ) {
         if (next == step) return
         step = next
+        if (!holds) return letGo()
         // Not on the page yet: attaching is its arrival.
         if (isAttached) arrive()
+    }
+
+    private fun letGo() {
+        arrived = LONG_AGO
+        arrivedSinceEnter = false
     }
 
     private fun arrive() {

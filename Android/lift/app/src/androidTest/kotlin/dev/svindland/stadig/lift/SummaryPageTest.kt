@@ -39,7 +39,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** The real Swift bridge, except that the summary it reads has lifts that moved and Strength: the sample lifter's has neither. */
+/** The summary as it is after a session where lifts moved, and Strength with them: the sample lifter's has neither. */
+internal fun SummaryScreen.withWhatMoved(): SummaryScreen =
+    copy(
+        moved =
+            listOf(
+                MovedView(name = "Barbell Back Squat", before = 98.4, after = 100.4, bestAmount = 70.0, bestReps = 9),
+                MovedView(name = "Bench press", before = 71.0, after = 72.5, bestAmount = null, bestReps = 6),
+            ),
+        strength =
+            StrengthMoveView(
+                before = 40,
+                after = 44,
+                gain = 4,
+                level = "Intermediate",
+                points = 16,
+                nextLevel = "Advanced",
+                lowerName = "Intermediate",
+                lowerScore = 40,
+                upperName = "Advanced",
+                upperScore = 60,
+                fromFraction = 0.2,
+                toFraction = 0.4,
+            ),
+    )
+
+/** The real Swift bridge, except that something moved in every session whose summary it reads. */
 private class MovedSummary(
     private val real: LiftAppBridge,
 ) : LiftAppBridge by real {
@@ -49,48 +74,8 @@ private class MovedSummary(
         zoneId: String,
     ): BridgeResult<SummaryScreen> =
         when (val answer = real.summary(sessionId, nowMillis, zoneId)) {
-            is BridgeResult.Ok -> {
-                BridgeResult.Ok(
-                    answer.value.copy(
-                        moved =
-                            listOf(
-                                MovedView(
-                                    name = "Barbell Back Squat",
-                                    before = 98.4,
-                                    after = 100.4,
-                                    bestAmount = 70.0,
-                                    bestReps = 9,
-                                ),
-                                MovedView(
-                                    name = "Bench press",
-                                    before = 71.0,
-                                    after = 72.5,
-                                    bestAmount = null,
-                                    bestReps = 6,
-                                ),
-                            ),
-                        strength =
-                            StrengthMoveView(
-                                before = 40,
-                                after = 44,
-                                gain = 4,
-                                level = "Intermediate",
-                                points = 16,
-                                nextLevel = "Advanced",
-                                lowerName = "Intermediate",
-                                lowerScore = 40,
-                                upperName = "Advanced",
-                                upperScore = 60,
-                                fromFraction = 0.2,
-                                toFraction = 0.4,
-                            ),
-                    ),
-                )
-            }
-
-            is BridgeResult.Failed -> {
-                answer
-            }
+            is BridgeResult.Ok -> BridgeResult.Ok(answer.value.withWhatMoved())
+            is BridgeResult.Failed -> answer
         }
 }
 

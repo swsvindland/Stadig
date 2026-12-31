@@ -2,6 +2,7 @@ package dev.svindland.stadig.lift
 
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -10,10 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.KeyInjectionScope
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -24,8 +27,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -60,6 +65,7 @@ import dev.svindland.stadig.lift.shared.RealLiftAppBridge
 import dev.svindland.stadig.lift.shared.RestAlarm
 import dev.svindland.stadig.lift.shared.SessionActions
 import dev.svindland.stadig.lift.shared.SessionRequest
+import dev.svindland.stadig.lift.shared.SummaryScreen
 import dev.svindland.stadig.lift.shared.TodayScreen
 import dev.svindland.stadig.swift.BridgeProblem
 import dev.svindland.stadig.swift.BridgeResult
@@ -112,6 +118,9 @@ private class Watched(
     @Volatile
     var progressHeld: CompletableDeferred<Unit>? = null
 
+    /** Whether something moved in the session whose summary is read: nothing did in the sample lifter's. */
+    val somethingMoved = AtomicBoolean()
+
     override suspend fun today(
         minutes: Int?,
         nowMillis: Long,
@@ -147,6 +156,16 @@ private class Watched(
         return real.progress(range, nowMillis, zoneId)
     }
 
+    override suspend fun summary(
+        sessionId: String,
+        nowMillis: Long,
+        zoneId: String,
+    ): BridgeResult<SummaryScreen> {
+        val answer = real.summary(sessionId, nowMillis, zoneId)
+        if (answer !is BridgeResult.Ok || !somethingMoved.get()) return answer
+        return BridgeResult.Ok(answer.value.withWhatMoved())
+    }
+
     override suspend fun session(
         request: SessionRequest,
         nowMillis: Long,
@@ -171,6 +190,9 @@ private class Watched(
         return real.finishSession(request, nowMillis, zoneId)
     }
 }
+
+/** As short as somebody presses it who presses it twice. */
+private fun KeyInjectionScope.enter() = pressKey(Key.Enter, pressDurationMillis = 30)
 
 /** What a page keeps while it's open. */
 private class Kept : ViewModel() {
@@ -463,13 +485,15 @@ class MainTabsTest {
         assertEquals("And it goes on from the page", "progress.rangeMonth", focused())
     }
 
-    /** Its way out is at its foot, and the row is the first thing there is by the time it's back. */
+    /** Its way out is at its foot, and after a session where something moved there's more to press above the row. */
     @Test
     fun theSummaryStaysWhereItWasToo() {
         window = 411 to 500
+        bridge.somethingMoved.set(true)
         host(sessionAt = "summary", initial = PUT_BACK, first = "summary.done")
         assertThePageStaysAt("summary.sets", opened = "sessionDetail.screen")
-        assertEquals("summary.sets", focused())
+        press(KeyEvent.KEYCODE_TAB)
+        assertEquals("And it goes on from the page", "summary.sources", focused())
     }
 
     /** No page has gone as the app opens, so it's for Android to say where a keyboard begins. */
@@ -620,6 +644,129 @@ class MainTabsTest {
         rule.doubleTap("logActivity.save", under = "tab.plan") { !exists("logActivity.save") }
         waitForNo("logActivity.save")
         rule.waitForIdle()
+        rule.onNodeWithTag("tab.today").assertIsSelected()
+    }
+
+    /** One of the [tabs] after another, as quickly as each is answered: the last comes within a double tap's time of the first. */
+    private fun inAHurry(
+        vararg tabs: String,
+        press: (String) -> Unit,
+    ) {
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        val began = rule.mainClock.currentTime
+        for (tab in tabs) {
+            press(tab)
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        }
+        val took = rule.mainClock.currentTime - began
+        assertTrue("$took ms", took < ViewConfiguration.getDoubleTapTimeout())
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** The tabs stay where they are as one opens, so a tap on another is meant for that one, and so is one on the first again. */
+    @Test
+    fun tabsTappedInAHurryEndOnTheLast() {
+        host()
+        for (size in listOf(null, 900 to 700)) {
+            rule.runOnIdle { window = size }
+            tap("tab.today")
+            inAHurry("tab.plan", "tab.progress") { rule.onNodeWithTag(it).performClick() }
+            rule.onNodeWithTag("tab.progress").assertIsSelected()
+            waitFor("progress.screen")
+            inAHurry("tab.plan", "tab.today", "tab.plan") { rule.onNodeWithTag(it).performClick() }
+            rule.onNodeWithTag("tab.plan").assertIsSelected()
+            waitFor("plan.screen")
+        }
+    }
+
+    /** Enter on the [tab], a key's way [towards] it from the one before. */
+    private fun goAndPress(
+        tab: String,
+        towards: Key,
+    ) {
+        if (focused() != tab) rule.onNode(isFocused()).performKeyInput { pressKey(towards, 10) }
+        assertEquals(tab, focused())
+        rule.onNodeWithTag(tab).performKeyInput { enter() }
+    }
+
+    /** A second Enter is held as a second tap is, and this one is another tab's. */
+    @Test
+    fun tabsPressedInAHurryEndOnTheLast() {
+        window = 900 to 700
+        host()
+        rule.letADoubleTapPass()
+        useTheKeys()
+        tabTo("tab.plan")
+        inAHurry("tab.plan", "tab.progress") { goAndPress(it, Key.DirectionDown) }
+        rule.onNodeWithTag("tab.progress").assertIsSelected()
+        waitFor("progress.screen")
+        // The last is the first again.
+        inAHurry("tab.plan", "tab.progress", "tab.plan") {
+            goAndPress(it, if (it == "tab.plan") Key.DirectionUp else Key.DirectionDown)
+        }
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        waitFor("plan.screen")
+    }
+
+    /** Why, open on Plan in a window with the tabs at its side, and Today shown. */
+    private fun leaveWhyOpenOnPlan() {
+        window = 900 to 700
+        host()
+        tap("tab.plan")
+        waitFor("plan.why")
+        tap("plan.why")
+        waitFor("plan.whyPage")
+        waitForNo("page.leaving")
+        tap("tab.today")
+    }
+
+    /** The first has the page as it was left, and the second would be the one that takes the tab to its first. */
+    @Test
+    fun aDoubleTapOnATabLeavesItsPageOpen() {
+        leaveWhyOpenOnPlan()
+        inAHurry("tab.plan", "tab.plan") { rule.onNodeWithTag(it).performClick() }
+        assertTrue("Why is open still", exists("plan.whyPage"))
+        tap("tab.today")
+        useTheKeys()
+        tabTo("tab.plan")
+        inAHurry("tab.plan", "tab.plan") { rule.onNodeWithTag(it).performKeyInput { enter() } }
+        assertTrue("After two of Enter too", exists("plan.whyPage"))
+        tap("tab.plan")
+        waitFor("plan.screen")
+    }
+
+    /** A bar is away over the page that was left open, and its Back has a keyboard's focus by the second. */
+    @Test
+    fun twoOfEnterInABarLeaveItsPageOpen() {
+        leaveWhyOpenOnPlan()
+        rule.runOnIdle { window = null }
+        rule.letADoubleTapPass()
+        useTheKeys()
+        tabTo("tab.plan")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("tab.plan").performKeyInput { enter() }
+        var frames = 0
+        while (focused() != "plan.back") {
+            assertTrue("${focused()} has it", frames++ < 15)
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.onNodeWithTag("plan.back").performKeyInput { enter() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("Why is open still", exists("plan.whyPage"))
+        assertFalse("Plan is under it", exists("plan.screen"))
+    }
+
+    /** Done is at the summary's foot, over where the tabs are back. */
+    @Test
+    fun aDoubleTapOnTheSummarysDonePressesNoTab() {
+        host(sessionAt = "summary", first = "summary.done")
+        val done = rule.onNodeWithTag("summary.done").fetchSemanticsNode().boundsInRoot
+        rule.doubleTap("summary.done", under = "tab.plan") { exists("tab.plan") }
+        val tab = rule.onNodeWithTag("tab.plan").fetchSemanticsNode().boundsInRoot
+        assertTrue("$done is where $tab is", done.overlaps(tab))
         rule.onNodeWithTag("tab.today").assertIsSelected()
     }
 

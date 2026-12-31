@@ -26,8 +26,8 @@ import androidx.compose.ui.semantics.testTag
  * A page that Back's gesture draws aside is on top until it's let go of, and takes what it always does.
  *
  * A keyboard's focus comes along to it from the page that goes, as it opens and as it's back. That's to a place of the page's own
- * ([FocusAside]): there may be nothing on it yet, and what's first there can be far over where the page was left. Where it [beginsWithBack]
- * it goes on to that, which is there from the start and in sight however far down the page is.
+ * ([FocusAside]): there may be nothing on it yet, and what's first there can be far over where the page was left. Where it [beginsWithBack],
+ * and that's there by then, it goes on to that, which is in sight however far down the page is.
  */
 @Composable
 fun StackPage(

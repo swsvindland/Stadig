@@ -248,8 +248,10 @@ internal fun InkTabs(
                     }
                 }
             }
-            Box { if (footIsThere) foot() }
-            Box { if (beside > 0) side() }
+            // Where these come back, what was under the finger was the page's. From one tab to another they stay, and take what they're given.
+            val held = Modifier.ignoringSecondTap(isThere, fromTheFirst = false).tellsOfEnter()
+            Box(held) { if (footIsThere) foot() }
+            Box(held) { if (beside > 0) side() }
         },
         modifier = modifier.clipToBounds().onConsumedWindowInsetsChanged { room.clearedBelow = it },
     ) { (pages, atTheFoot, atTheSide), constraints ->
@@ -482,6 +484,12 @@ private fun RowBesideTheTabs(
 @Composable
 private fun Modifier.ground() = background(Ink.surface.resolve()).pointerInput(Unit) {}
 
+/**
+ * On each tab, whether or not it's the one that's [shown]. The first of two quick taps shows the tab with the page that was left open on it,
+ * and the second would close that. It's held back on that tab alone: one on another, or on the one just left, is meant.
+ */
+private fun Modifier.leavesItsPageOpen(shown: Boolean) = ignoringSecondTap(shown, fromTheFirst = false, holds = shown)
+
 @Composable
 internal fun Bar(
     destinations: List<InkDestination>,
@@ -517,7 +525,7 @@ internal fun Bar(
                 selected = on,
                 onClick = { onSelect(index) },
                 icon = { Mark(place, spoken = wordless) },
-                modifier = Modifier.testTag(place.tag),
+                modifier = Modifier.leavesItsPageOpen(on).testTag(place.tag),
                 label = if (wordless) null else ({ Word(place.label, on, LocalContentColor.current, LABEL_SIZE, fit) }),
                 colors = colors,
             )
@@ -571,13 +579,14 @@ private fun Side(
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     destinations.forEachIndexed { index, place ->
                         val on = index == selected
-                        val inSight = if (on) Modifier.bringIntoViewRequester(shown) else Modifier
+                        val held = Modifier.leavesItsPageOpen(on)
+                        val tab = if (on) held.bringIntoViewRequester(shown) else held
                         if (look == Look.Sidebar) {
                             val before = destinations.getOrNull(index - 1)?.section
                             if (place.section != null && place.section != before) Heading(place.section)
-                            Item(place, on, inSight) { onSelect(index) }
+                            Item(place, on, tab) { onSelect(index) }
                         } else {
-                            NarrowItem(place, on, fit, inSight) { onSelect(index) }
+                            NarrowItem(place, on, fit, tab) { onSelect(index) }
                         }
                     }
                 }

@@ -3,11 +3,13 @@ package dev.svindland.stadig.macro
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -27,16 +29,19 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.svindland.stadig.design.forgetEnters
 import dev.svindland.stadig.macro.shared.MacroFoodsRequest
 import dev.svindland.stadig.macro.shared.MacroLogRequest
 import dev.svindland.stadig.macro.shared.MacroLogViewModel
@@ -80,6 +85,9 @@ class MainTabsTest {
     @After
     fun forgetTheTab() = preferences.edit(commit = true) { clear() }
 
+    @Before
+    fun beforeTheKeys() = forgetEnters()
+
     /** A key takes the whole phone out of touch mode, and the next test's fingers would find it so. */
     @After
     fun afterTheKeys() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
@@ -115,9 +123,8 @@ class MainTabsTest {
             }
         }
 
-    /** A tap within a double tap's time of the page before coming up is held. */
+    /** Whatever tab came up just before: the tabs stay where they are, and one tapped in a hurry is meant. */
     private fun choose(tab: String) {
-        rule.letADoubleTapPass()
         rule.onNodeWithTag(tab).performClick()
         waitFor(PAGES.getValue(tab))
     }
@@ -356,6 +363,7 @@ class MainTabsTest {
         rule.mainClock.advanceTimeBy(80)
         rule.onNodeWithTag("tab.plan").assertIsNotSelected()
         rule.mainClock.autoAdvance = true
+        rule.letADoubleTapPass()
         choose("tab.plan")
     }
 
@@ -401,6 +409,69 @@ class MainTabsTest {
         assertTrue("It's said on whichever tab is shown", exists("toast.undo"))
     }
 
+    /** One of the [tabs] after another, as quickly as each is answered: the last comes within a double tap's time of the first. */
+    private fun inAHurry(
+        vararg tabs: String,
+        press: (String) -> Unit,
+    ) {
+        rule.letADoubleTapPass()
+        rule.mainClock.autoAdvance = false
+        val began = rule.mainClock.currentTime
+        for (tab in tabs) {
+            press(tab)
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        }
+        val took = rule.mainClock.currentTime - began
+        assertTrue("$took ms", took < ViewConfiguration.getDoubleTapTimeout())
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    /** The tabs stay where they are as one opens, so a tap on another is meant for that one, and so is one on the first again. */
+    @Test
+    fun tabsTappedInAHurryEndOnTheLast() {
+        open(waitFor = "today.screen")
+        for (size in listOf(null, 900 to 700)) {
+            window = size
+            rule.waitForIdle()
+            inAHurry("tab.log", "tab.plan") { rule.onNodeWithTag(it).performClick() }
+            rule.onNodeWithTag("tab.plan").assertIsSelected()
+            waitFor("plan.place")
+            inAHurry("tab.log", "tab.today", "tab.log") { rule.onNodeWithTag(it).performClick() }
+            rule.onNodeWithTag("tab.log").assertIsSelected()
+            waitFor("log.date")
+        }
+    }
+
+    /** Enter on the [tab], a key's way [towards] it from the one before. */
+    private fun goAndPress(
+        tab: String,
+        towards: Key,
+    ) {
+        if (rule.focused() != tab) rule.onNode(isFocused()).performKeyInput { pressKey(towards, 10) }
+        assertEquals(tab, rule.focused())
+        rule.onNodeWithTag(tab).performKeyInput { pressKey(Key.Enter, 30) }
+    }
+
+    /** A second Enter is held as a second tap is, and this one is another tab's. */
+    @Test
+    fun tabsPressedInAHurryEndOnTheLast() {
+        window = 900 to 700
+        open(waitFor = "today.screen")
+        rule.letADoubleTapPass()
+        useTheKeys()
+        rule.tabTo("tab.plan")
+        inAHurry("tab.plan", "tab.progress") { goAndPress(it, Key.DirectionDown) }
+        rule.onNodeWithTag("tab.progress").assertIsSelected()
+        waitFor("progress.place")
+        // The last is the first again.
+        inAHurry("tab.plan", "tab.progress", "tab.plan") {
+            goAndPress(it, if (it == "tab.plan") Key.DirectionUp else Key.DirectionDown)
+        }
+        rule.onNodeWithTag("tab.plan").assertIsSelected()
+        waitFor("plan.place")
+    }
+
     @Test
     fun aWideWindowHasItsTabsBesideEachPage() {
         window = 900 to 700
@@ -411,6 +482,8 @@ class MainTabsTest {
         assertBesideTheTabs("progress.shapeScreen")
         rule.onNodeWithTag("nav.sidebar").performClick()
         assertBesideTheTabs("progress.shapeScreen")
+        // The tabs have moved, and hold a second tap for that.
+        rule.letADoubleTapPass()
         choose("tab.plan")
         assertBesideTheTabs("plan.screen", "tab.composer")
         rule.letADoubleTapPass()

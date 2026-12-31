@@ -260,8 +260,7 @@ fun MainScreen(
             }
         }
     val covers = remember { Covers() }
-    // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log, and one on a tab would
-    // close the page that was left open on it.
+    // Another page stands under the finger at once: a double tap on a day of this week would log what's there on Log.
     val top = tabs.pages(tabs.shown).last()
     CompositionLocalProvider(LocalCovers provides covers) {
         InkNavigation(
@@ -271,13 +270,14 @@ fun MainScreen(
             atRoot = tabs.atRoot,
             // Every page is some tab's.
             covered = false,
-            // Whatever a sheet or a menu was over, too: the page, the composer or the tabs.
-            modifier = modifier.ignoringSecondTap(top to covers.gone, fromTheFirst = false),
+            // Whatever a sheet or a menu was over: the page, the composer or the tabs.
+            modifier = modifier.ignoringSecondTap(covers.gone, fromTheFirst = false),
         ) {
             // Today's pages are under another tab's, so that Back, and the look back a gesture gives, find Today there.
             val shown = listOf(MacroTab.TODAY, tabs.shown).distinct().flatMap(entries::getValue)
             NavDisplay(
                 shown,
+                Modifier.ignoringSecondTap(top, fromTheFirst = false),
                 transitionSpec = motion(otherwise = defaultTransitionSpec()),
                 popTransitionSpec = motion(otherwise = defaultPopTransitionSpec()),
                 onBack = tabs::back,
